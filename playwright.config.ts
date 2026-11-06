@@ -10,27 +10,24 @@ export default defineConfig({
   use: { trace: 'retain-on-failure', channel: process.env.PLAYWRIGHT_CHANNEL || undefined },
   projects: [
     {
-      name: 'examples',
-      testMatch: ['contacts.spec.ts', 'http.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4175' },
-    },
-    {
       name: 'development',
-      testMatch: 'foundation.spec.ts',
+      testMatch: [
+        'foundation.spec.ts',
+        'login.spec.ts',
+        'session.spec.ts',
+        'contacts.spec.ts',
+        'http.spec.ts',
+      ],
       use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4173' },
     },
     {
       name: 'production',
-      testMatch: 'foundation.spec.ts',
+      // Production intentionally has no authentication adapter; exercise its closed login boundary.
+      testMatch: ['login.spec.ts'],
       use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4174' },
     },
   ],
   webServer: [
-    {
-      command: 'GVUETER_E2E=1 vp run dev:examples --host 127.0.0.1 --port 4175 --strictPort',
-      url: 'http://127.0.0.1:4175/examples/contacts/',
-      reuseExistingServer: false,
-    },
     {
       command: 'GVUETER_E2E=1 vp run dev --host 127.0.0.1 --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',

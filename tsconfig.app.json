@@ -14,13 +14,7 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "src/**/*.vue",
-    "examples/**/*.ts",
-    "examples/**/*.vue"
-  ],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"],
   "vueCompilerOptions": {
     "strictVModel": true,
     "checkUnknownComponents": true,

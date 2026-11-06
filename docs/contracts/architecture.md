@@ -12,6 +12,7 @@ src/
   bootstrap.ts               # 组合配置、状态、路由等初始化步骤
   App.vue
   pages/                     # 业务页面，私有组件和逻辑就近
+    system/contacts/         # 保留的联系人能力与页面查询组合
     system/users/
     system/roles/
   components/
@@ -23,10 +24,12 @@ src/
   layouts/                   # 后台布局、侧栏、标签栏
   router/                    # 源码路由定义、注册和守卫
   api/                       # 手写业务 API，按资源分组
+    contacts/                # 联系人请求、契约和查询键
     users/                   # 用户请求与用户查询键
     roles/
   http/                      # Axios、响应及传输错误处理
   query/                     # QueryClient、通用查询默认规则
+  mocks/                     # 开发专用 MSW、固定数据和故障控制
   auth/                      # 身份恢复、登录退出及会话协调
   permissions/               # CASL 能力与权限判断
   stores/                    # 标签、显示偏好等跨页客户端状态
@@ -36,7 +39,6 @@ src/
   types/                     # 共享纯类型及生成的 API 类型
   styles/                    # 全局样式和主题
   assets/                    # 图片、字体等静态资源
-examples/                    # 开发示例页面和独立模拟场景
 tests/e2e/                   # 跨页面浏览器流程
 tests/fixtures/              # 共享测试夹具
 openapi/                     # 显式同步并提交的接口规范快照
@@ -54,9 +56,15 @@ docs/                        # PRD、架构说明及接入文档
 
 ## 2. 自动导入、示例与验证
 
-Vue 常用函数与明确名单内的 shadcn-vue 基础 UI、自有公共组件可自动导入；自有组件解析到其公开入口。业务 API／逻辑／类型显式导入，页面私有组件不扫描。TS／渲染函数中的组件值显式从公开入口导入；Phase 1 的实际名单为 computed、shallowRef 和 Button，使用 unplugin-auto-import／unplugin-vue-components；声明位于 src/types 并随源码保存。后续扩展须同步名单与声明。
+2026-10-19 按用户确认扩展：Vue API 使用 unplugin-auto-import 的 Vue 预设；unplugin-vue-components 只解析 src/components/ui/*/index.ts 与 src/components/*/index.ts 中 `export { default as Name } from './Name.vue'` 形式的公开组件，运行时导入指向公开入口。工具使用 TypeScript 语法树识别多行导出并拒绝同名冲突，不执行组件入口代码；不扫描 pages／api／业务目录，不将未公开文件、类型或样式工具函数作为组件。
 
-局部组件／函数测试就近，跨页面浏览器测试及共享夹具集中。少量可运行开发示例使用固定可复现模拟数据，必须从生产入口、路由和构建依赖中排除，不默认成为第二套应用；可选真实接入按契约切换，不将模拟结果当真实验收。
+业务 API／逻辑／类型继续显式导入；TS／渲染函数中作为值使用的组件也显式导入。同一能力内部的相对组件引用与社区 UI 源码中的显式导入可保留。公共组件尚无公开入口时仍显式引用，例如内部 DiscardDialog。新增／变更公开导出后重启开发服务或构建，更新解析表与 src/types 中的生成声明。声明包含完整公开组件集合，与按需插入的运行时 import 分开，不做 app.component 全局注册。
+
+Executed（2026-10-19）：自动导入扩展后 `PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 任务通过，含 14 个测试文件共 56 项测试、14 项浏览器测试、类型／Lint／格式、依赖边界（144 modules、468 dependencies）、生产构建和示例隔离。66 个公开组件均有生成声明；测试覆盖私有页面／未公开组件／样式助手排除、同名冲突、全量声明一致性，以及不显式导入的泛型组件正负向编译。未新增依赖。
+
+2026-10-26 修订：取消独立 examples 目录、HTML 和启动模式。联系人位于 src/pages/system/contacts，传输和契约位于 src/api/contacts，查询组合留在页面内，保持 api 不依赖 UI／Query。App.vue 组合页面和通知出口，main.ts 装配 QueryClient 与当前本地身份适配器；不新增 Router／Pinia。
+
+局部组件／函数测试就近，跨页面浏览器测试及共享夹具集中。普通 vp run dev 在挂载前等待 src/mocks/browser.ts 启用 MSW；启动失败显示错误，不回退真实请求。开发故障面板通过 DEV 条件动态导入。生产构建包含联系人页面和 /api 请求，排除 src/mocks、固定数据和 MSW；生产浏览器流程使用明确的 HTTP 夹具，不将模拟结果当真实后端验收。
 
 提供快速／完整验收两个入口。快速支撑日常开发；完整交付覆盖类型、Lint／格式、边界、必要测试、Build 和关键浏览器流程，实际入口为 vp run verify／verify:all，职责见基础工程记录。违规导入的反例必须证明边界检查有效：API 不反依赖 UI／页面、通用能力不依赖业务、页面私有代码不能跨页引用。
 

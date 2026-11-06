@@ -1,6 +1,6 @@
 # gvueter-lite
 
-基于 Vite Plus 官方 Vue 3＋TypeScript 模板的 Admin 基础工程。已交付 Phase 1 工程基础，以及 Phase 2 的 SchemaForm、FormDialog、DataTable、Axios／Vue Query 和联系人 MSW 完整流程。生产入口仍为基础验证页，开发示例单独启动。完整布局、登录权限、FormDrawer、其余控件和真实接口留待后续。
+基于 Vite Plus 官方 Vue 3＋TypeScript 模板的 Admin 基础工程。已交付 Phase 1 工程基础，以及 Phase 2 的 SchemaForm、FormDialog、DataTable、Axios／Vue Query 和联系人完整流程。当前入口已接入 A 版精修外壳（侧栏、顶栏、多标签、菜单搜索、显示偏好），六个导航入口统一显示占位页；登录与外壳衔接已完成开发 Mock 验证。已有联系人能力保留在源码和独立测试夹具；开发环境启用 MSW，生产排除 Mock 且暂不开放登录。真实认证权限、页面缓存、账号工作区恢复、持久化偏好、FormDrawer、其余控件和真实接口留待后续。
 
 ## 开发
 
@@ -8,9 +8,8 @@ Node 24.22.0，pnpm 12.11.2。项目版本由 `.node-version`、`package.json` �
 
 ```sh
 vp install --frozen-lockfile
+# 启动后访问 /，进入经典侧栏外壳与首页占位
 vp run dev
-# 联系人完整流程：启动后访问 /examples/contacts/
-vp run dev:examples
 ```
 
 全局 Vite Plus 不是项目依赖的替代品；项目脚本使用本地 `vite-plus`。初始化前已执行 `vp upgrade`，再通过 `vp create vite:application -- --template vue-ts` 生成模板。因为仓库已有 PRD，在临时空目录生成后合入，未覆盖既有文档与 Git。
@@ -22,27 +21,31 @@ vp run verify               # 类型、Oxlint、Oxfmt、依赖边界
 vp run test                 # 组件、HTTP、查询、未知写入、类型负向样例与边界
 vp run build               # 生产构建
 vp exec playwright install chromium # 首次准备浏览器
-vp run verify:all           # 快检、测试、构建、产物隔离、开发/生产/示例浏览器流程
+vp run verify:all           # 快检、测试、构建、Mock 隔离、开发/生产浏览器流程
 ```
 
-`vp run lint:fix` 和 `vp run format` 显式写回，其余验证不修复源码。`build` 不代替 `type-check`。`test:e2e` 需要已有 `dist/`，自行启动 4173 开发服务、4174 生产预览和 4175 examples 服务；端口被占用时失败，不复用不明服务。完整验收需要 Chromium，缺失时明确失败。
+`vp run lint:fix` 和 `vp run format` 显式写回，其余验证不修复源码。`build` 不代替 `type-check`。`test:e2e` 需要已有 `dist/`，自行启动 4173 开发服务和 4174 生产预览；端口被占用时失败，不复用不明服务。完整验收需要 Chromium，缺失时明确失败。
 
 检查链不使用 ESLint 或其插件、解析器、兼容层。TypeScript 保持 strict；Vue 开启严格 v-model、未知组件与指令检查。合法的属性／原生事件可以透传到 shadcn 的 Reka Primitive，因此不启用要求所有透传属性均在 defineProps/defineEmits 声明的额外检查；已声明 prop 的类型和模板表达式仍由 vue-tsc 验证。vue-tsc 负责 Vue 模板类型，Oxlint 负责脚本规则；当前不启用 Oxlint typeAware/typeCheck，避免将独立 TypeScript 检查冒充 Vue SFC 类型检查。模板语法、交互和样式另由编译与浏览器验证。
 
 ## 目录与依赖
 
-- `src/App.vue`：单一最小验证页面，只有本地按钮状态，因此暂不拆分业务组件或 composable。
+- `src/App.vue`：按会话与路由组合恢复状态、独立登录页或外壳，共享通知出口；`src/main.ts` 装配 Session、QueryClient、Router，首次恢复期间先挂载状态页，守卫确认后才挂载受保护页面。
+- `src/layouts/`：A 版布局、导航组件、内存标签与占位内容；`src/router/`：同源路由／菜单定义；`src/config/brand.ts`：品牌配置。
 - `src/components/ui/`：官方 shadcn-vue 生成源码；自有封装位于 `form/`、`table/`、`modal/`。
 - `src/http/`、`src/query/`：传输边界、查询默认策略、写入保护与恢复。
-- `examples/contacts/`：独立开发入口、资源 API、MSW 与 IndexedDB；不进入生产入口。
+- `src/pages/system/contacts/`：保留的联系人页面和查询组合，当前未注册为应用业务路由。
+- `src/pages/auth/login/`：已确认设计的登录表单与会话状态页；`src/auth/` 协调恢复、登录、退出及身份隔离，`src/router/session-navigation.ts` 维护守卫和安全返回地址。开发环境通过 Mock 验证，生产尚未连接认证适配器。设计及验证记录见 [登录页交付说明](docs/prototypes/login-design/README.md)。
+- `src/api/contacts/`：联系人 HTTP 请求、查询键和接口契约。
+- `src/mocks/`：仅开发使用的 MSW、IndexedDB 和故障控制面板；不进入生产构建。
 - `src/styles/main.css`：Tailwind、组件主题和 shadcn-vue 状态 variants。
 - `src/types/`：自动导入声明随源码保存，干净安装无需先启动开发服务。Vite 插件更新声明后，应将变化一同纳入版本管理。
-- `scripts/`：验证工程规则的测试；`tests/e2e/`：开发／生产页面冒烟与联系人完整流程。
+- `scripts/`：验证工程规则的测试；`tests/e2e/`：开发／生产外壳与导航、联系人夹具、HTTP 流程；`tests/fixtures/contacts.html` 仅供开发测试访问。
 - `dependency-cruiser.config.mjs`：基于解析后依赖的方向规则，包含类型导入、再导出、字面量动态导入和 Vue 脚本。
 
-自动导入名单只有 Vue 的 `computed`、`shallowRef` 和 UI 的 `Button`。不扫描页面私有组件；业务与类型仍显式导入，渲染函数内的组件也需显式导入。拓展名单时同步检查插件配置与生成声明。
+Vue API 使用 `unplugin-auto-import` 的 Vue 预设。基础 UI 与公共组件仅从 `src/components/ui/*/index.ts`、`src/components/*/index.ts` 中明确的 Vue 组件导出自动解析，统一从公开入口导入；不扫描页面或业务目录，也不解析未公开组件、类型和样式工具函数。业务 API／逻辑、类型、脚本／渲染函数中的组件值继续显式导入，同一能力内部的相对组件导入可保留。
 
-边界规则阻止 API 依赖 UI／页面、公共能力依赖业务、HTTP 依赖导航，以及跨资源页面的私有引用。页面边界以已规划的 `pages/<group>/<resource>/` 为单位，例如 `pages/system/users/`；新增不同层级的页面布局时必须先扩展规则及反例。动态拼接的导入路径不属于静态解析保证范围。自动导入组件由受控名单限定，依赖分析器不独立推断模板中未导入的组件。
+边界规则阻止 API 依赖 UI／页面、公共能力依赖业务、HTTP 依赖导航，以及跨资源页面的私有引用。页面边界以已规划的 `pages/<group>/<resource>/` 为单位，例如 `pages/system/users/`；新增不同层级的页面布局时必须先扩展规则及反例。动态拼接的导入路径不属于静态解析保证范围。自动导入组件由公开入口导出限定，依赖分析器不独立推断模板中未导入的组件；工具测试验证公开入口范围和同名冲突。
 
 全部直接依赖（含开发依赖）的版本范围统一声明在 `pnpm-workspace.yaml` 的默认 `catalog` 中，`package.json` 只使用 `catalog:` 引用；具体安装版本由 `pnpm-lock.yaml` 锁定。启用 `catalogMode: strict`，新增依赖通过 `vp add <包名>`（开发依赖加 `-D`）接入 catalog；升级时更新 catalog 中的版本范围并运行 `vp install`，同时审查锁文件。CI 使用 `vp install --frozen-lockfile`。
 
@@ -56,16 +59,44 @@ HTTP 使用原生 Axios 实例与拦截器，提供 `get/post/put/patch/delete`�
 
 组件源码来自 shadcn-vue CLI 2.8.2 的 reka-nova 样式，不代表最终设计定稿。全局样式使用系统字体，避免外部字体请求。Phase 2 所需的状态 variants 已从该版本的 CSS 收录到全局样式，未把整个 CLI 加为运行依赖。以后新增组件时按生成结果审查实际 CSS 与包依赖。
 
-## 联系人示例
+## 联系人页面
 
-示例从 53 条固定联系人开始，支持搜索草稿、服务端分页／单列排序、当前页选择、新增／编辑、字段校验和保存刷新。顶部“模拟场景”可验证读取失败、明确拒绝、保存成功后刷新失败、响应丢失及延迟响应；数据和场景在本机 IndexedDB 保存，使用“重置示例”恢复。
+2026-10-26 曾将联系人直接接入项目首页；2026-11-05 按用户确认改为 A 版外壳，所有业务导航继续占位。联系人实现保留，浏览器回归访问开发专用 `/tests/fixtures/contacts.html`，该测试入口不进入生产构建。开发 Mock 从 53 条固定联系人开始，支持搜索草稿、服务端分页／单列排序、当前页选择、新增／编辑、字段校验和保存刷新。开发专用“模拟场景”可验证读取失败、明确拒绝、保存成功后刷新失败、响应丢失及延迟响应；数据和场景在本机 IndexedDB 保存，使用“重置模拟数据”恢复。
 
-未知写入在发送前登记最小 sessionStorage 标记，阻止相关目标重复写入；关闭或同标签刷新后仍可核实。自动核实每个操作至多一次，手动核实不重发写入。存储失效明确提示，当前内存保护继续有效。固定示例身份不代表正式认证和后端幂等已验收。
+未知写入在发送前登记最小 sessionStorage 标记，阻止相关目标重复写入；关闭或同标签刷新后仍可核实。自动核实每个操作至多一次，手动核实不重发写入。存储失效明确提示，当前内存保护继续有效。当前保留本地固定身份适配器，不代表正式认证和后端幂等已验收。联系人能力请求 `/api/contacts` 和 `/api/operations/:operationId`，实际服务仍需按契约接入；当前生产占位页不发起这些请求。
 
-新资源接入可参考 `examples/contacts/ContactsExample.vue` 的字段、列和容器组合，以及 `api.ts` 的查询工厂、DTO 和核实函数。公开类型从 `src/components/form` 与 `src/components/table` 导出。
+新资源接入可参考 `src/pages/system/contacts/ContactsPage.vue` 的字段、列和容器组合，同目录 `queries.ts` 的查询工厂，以及 `src/api/contacts/` 的 DTO 与核实函数。公开类型从 `src/components/form` 与 `src/components/table` 导出。
 
 Executed（2026-10-16）：`PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 通过，包含 39 项测试、12 项浏览器测试、生产构建和产物隔离；独立目录冻结锁文件安装及类型检查通过。详细证据与未验证范围见 Phase 2 文档。
 
 HTTP 重构初次验收（2026-10-16）：同一完整命令通过，当时为 52 项测试与 14 项浏览器测试；新增真实 HTTP 文件／进度／取消场景，隔离目录冻结锁文件离线安装通过。此前加入的 qs、@types/qs 已按后续决定移除，参数编码使用 Axios 原生能力；认证和真实后端验收继续按契约推进。
 
 提交前复验 Executed（2026-10-19）：移除 qs 后 `PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 全部通过，当前为 53 项测试、14 项浏览器测试，含类型／Lint／格式、依赖边界、生产构建与示例隔离。
+
+新增或调整公共组件时，在所属 index.ts 明确导出组件，重启开发服务或执行 vp run build 刷新解析表和生成声明，并提交 src/types/auto-imports.d.ts、src/types/components.d.ts 的变化。仅新建私有 .vue 文件不会使它成为自动导入组件。干净安装可先运行类型检查，不必启动开发服务；构建按实际使用生成 import，不调用 app.component 全局注册。
+
+自动导入扩展验收 Executed（2026-10-19）：完整 verify:all 通过，56 项测试、14 项浏览器测试；66 个公开组件具有生成声明。类型／Lint／格式、依赖边界、生产构建与示例隔离均通过；未新增依赖。
+
+项目内页面迁移验收 Executed（2026-10-26）：`PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 任务通过，56 项测试、14 项浏览器测试、类型／Lint／格式、依赖边界和生产 Mock 排除全部通过。开发／生产首页均完成新增与校验；另以冷预构建缓存复验联系人完整流程、文件进度和请求取消。未新增依赖，未接真实后端。
+
+## A 版布局与导航（2026-11-05）
+
+`/`、`/contacts`、`/examples/forms`、`/examples/tables`、`/system/users`、`/system/roles` 只渲染静态占位，不挂载联系人编辑或其他业务组件。菜单、URL、面包屑、多标签共用路由记录；支持直接访问、刷新、浏览器前进后退，未知地址保留外壳并可回首页。首页固定，关闭当前标签先选左邻；提供关闭其他／全部。占位页无查询可重取，暂不展示刷新入口。
+
+设计尺寸为侧栏 224px／折叠 72px、顶栏 60px、标签栏 44px；最小桌面宽度 1120px，窄屏允许整体横向滚动。侧栏折叠后支持悬停、焦点和方向键展开子菜单，Esc 关闭。品牌在 `src/config/brand.ts` 配置。底部原型评审工具未接入应用。
+
+本轮只实现布局与导航，不新增认证或权限逻辑。Header 已恢复头像占位、姓名与个人信息弹层；当前使用明确标注的示例用户，尚未接入登录身份。标签及折叠／标签显示设置只存在于当前应用内存；刷新恢复默认，不宣称已完成完整外壳契约中的账号归属恢复、权限过滤、KeepAlive、编辑关闭保护、语言／主题和跨窗口偏好同步。
+
+路由采用 Vue Router HTML5 history。部署时未知的非静态文件路径需回退 `index.html`，参见 [Vue Router 官方部署说明](https://router.vuejs.org/guide/essentials/history-mode.html)；当前 Vite 开发与预览支持直接访问。此处未部署服务器。
+
+Executed（2026-11-05，A 版接入）：`PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 通过，59 项单元／组件／工程测试、16 项浏览器测试、类型／Lint／格式／依赖边界、生产构建与 Mock 隔离均通过。最后修正二级菜单 38px 样式后，重新通过 verify、build、check:production 和开发／生产 4 项外壳浏览器测试。Inspected：真实应用 1440px 展开、折叠、偏好抽屉截图；1280px 无横向溢出，900px 保持 1120px 最小宽度并允许滚动。未接真实后端、认证权限或部署生产环境。
+
+视觉精简（2026-11-05）：保留 A 的经典侧栏结构及导航能力；品牌仅展示在左上角，移除重复页脚／装饰账号，菜单和标签通过浅底色与留白表达层级。方形折叠按钮保留在侧栏和 Header 交界处，缩小为 28px，使用侧栏底色且不加外框／阴影。占位页不再使用装饰骨架线条，显示偏好只展示可操作开关。当前截图见 `docs/prototypes/application-shell-lite.png`。
+
+参考色调调整（2026-11-05）：以 `/Users/guoxk/me/i/pen/basic.pen` 的浅色语义变量为准，外壳使用暖石灰背景 `#FAFAF9`、白色表面、浅灰侧栏 `#F5F5F4` 与紫罗兰强调色 `#7C3AED`；选中态为 `#F5F3FF` / `#5B21B6`。颜色通过 `.shell-theme` 同步到导航和弹层，既有业务夹具主题保持独立。顶栏 56px、标签栏 40px，二级菜单 36px；方形折叠按钮保持交界处居中。占位说明直接放在内容画布上，取消大块空卡片。该版取代上文早期深色视觉，未修改参考设计文件。最新截图为 `docs/prototypes/application-shell-basic.png`。
+
+比例与间距精修（2026-11-05）：保留已确认的 basic 配色；当前侧栏 224px／折叠 72px、顶栏 60px、标签栏 44px，工具控件 36px、页签 32px。补回侧栏右边线、对齐的品牌／顶栏底线、标签栏底线及二级菜单短引导线，选中页签有浅紫细描边；折叠按钮仍为交界处居中的 28px 方形。业务页面与占位组件未改动。最新截图 `docs/prototypes/application-shell-refined.png`。
+
+折叠侧栏与个人信息块（2026-11-05）：保持已确认色调与 224px／72px 侧栏比例。折叠图标按钮统一 44px，分组以短分隔线区分；二级浮层宽 208px，与侧栏间隔 8px，包含标题、浅紫选中态和 Lucide 勾选图标。透明鼠标通道跨过浮层间隙，保留键盘导航、Esc 与焦点恢复。交界处的方形按钮分别使用 Lucide `PanelLeftClose` / `PanelRightClose`。Header 右侧恢复 Lucide 头像占位、姓名和可打开的个人信息弹层，目前为“示例用户／预览账号”；未接认证、个人资料编辑或退出登录逻辑，业务页不变。截图为 `docs/prototypes/application-shell-account.png` 与 `application-shell-account-collapsed.png`。
+
+动画与标签菜单（2026-11-05）：侧栏宽度使用 240ms 过渡，交界按钮跟随同一网格列；二级展开为 200ms，文字和浮层轻微淡入淡出，遵循 prefers-reduced-motion。移除标签栏右侧操作按钮，改为标签右键菜单，关闭当前／其他均针对右键目标，首页不可关闭，保留标签小叉并支持 Shift+F10。Executed：verify、build、3 项应用组件测试、开发／生产 6 项浏览器测试通过；包含动画中间帧与按钮边界同步、减少动态效果、非当前标签右键操作和键盘菜单。Inspected：正式应用预览。最新无右侧操作入口截图为 `docs/prototypes/application-shell-motion.png`。

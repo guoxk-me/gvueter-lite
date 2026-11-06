@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 
+// AI modified: a real same-origin test document exercises HTTP without starting the app's Mock worker.
+test.beforeEach(async ({ page }) => {
+  await page.goto('/tests/fixtures/http.html');
+});
+
 test('browser HTTP handles file progress, multipart upload, binary errors', async ({ page }) => {
   let uploadContentType = '';
   let uploadBody = '';
@@ -49,7 +54,6 @@ test('browser HTTP handles file progress, multipart upload, binary errors', asyn
   if (!address || typeof address === 'string') throw new Error('HTTP fixture failed to listen');
   const baseURL = `http://127.0.0.1:${address.port}`;
   try {
-    await page.goto('/');
     await expect(page.locator('main')).toBeVisible();
     const result = await page.evaluate(async (baseURL) => {
       const modulePath = '/src/http/index.ts';
@@ -127,7 +131,6 @@ test('browser cancellation after dispatch does not report a successful response'
     await pending;
     await route.fulfill({ status: 200, body: 'late' }).catch(() => undefined);
   });
-  await page.goto('/');
   await expect(page.locator('main')).toBeVisible();
   try {
     const kind = await page.evaluate(async () => {

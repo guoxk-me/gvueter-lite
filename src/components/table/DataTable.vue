@@ -3,17 +3,7 @@
   lang="ts"
   generic="T extends object, S extends object = Record<string, never>, C = undefined"
 >
-import {
-  computed,
-  onActivated,
-  onDeactivated,
-  onBeforeUnmount,
-  shallowRef,
-  watch,
-  nextTick,
-  useSlots,
-  type VNodeChild,
-} from 'vue';
+import type { VNodeChild } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import {
   useTable,
@@ -25,18 +15,7 @@ import {
 } from '@tanstack/vue-table';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useQueryRuntime } from '@/query/runtime';
-import { SchemaForm, type FormField, type FormHandle, type SubmitValues } from '@/components/form';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import type { FormField, FormHandle, SubmitValues } from '@/components/form';
 import type {
   DataTableColumn,
   DataTableHandle,

@@ -1,24 +1,8 @@
 <script setup lang="ts" generic="T extends object, F extends readonly FormField<T>[], R = unknown">
-import {
-  computed,
-  nextTick,
-  toRaw,
-  onBeforeUnmount,
-  shallowRef,
-  readonly,
-  useSlots,
-  useId,
-  useTemplateRef,
-  watch,
-  type VNodeChild,
-} from 'vue';
+import type { VNodeChild } from 'vue';
 import { useForm } from '@tanstack/vue-form';
 import { ApiError } from '@/http/api-error';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { Field, FieldGroup, FieldLabel, FieldDescription } from '@/components/ui/field';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import { readField, omitField } from './field-path';
 import type {

@@ -74,11 +74,11 @@ test('Oxlint rejects a debugger statement in normal TypeScript', () => {
   }
 }, 30_000);
 
-test('public generic components infer Vue slot values and reject invalid contexts and row types', () => {
+test('auto-imported generic components retain slot inference and reject private components and bad contracts', () => {
   const fixture = mkdtempSync(resolve('node_modules/.component-contract-'));
   const source = `<script setup lang="ts">
-import { SchemaForm, FormDialog, type FormField } from '@/components/form';
-import { DataTable, type DataTableColumn } from '@/components/table';
+import type { FormField } from '@/components/form';
+import type { DataTableColumn } from '@/components/table';
 type Values = { name: string; enabled: boolean };
 type Context = { mode: 'create' } | { mode: 'edit'; id: string };
 const fields = [{ name: 'name', label: 'Name', control: 'input' }, { name: 'enabled', label: 'Enabled', control: 'switch' }] as const satisfies readonly FormField<Values>[];
@@ -100,7 +100,11 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
     const config = {
       extends: resolve('tsconfig.app.json'),
       compilerOptions: { incremental: false, tsBuildInfoFile: undefined },
-      include: ['./*.vue'],
+      include: [
+        './*.vue',
+        resolve('src/types/components.d.ts'),
+        resolve('src/types/auto-imports.d.ts'),
+      ],
     };
     writeFileSync(join(fixture, 'tsconfig.json'), JSON.stringify(config));
     const check = () =>
@@ -123,6 +127,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
 <SchemaForm :initial-values="initialValues" :fields="fields"><template #field-name="scope"><button @click="scope.update(false)">{{ scope.value.toFixed() }}</button></template></SchemaForm>
 <FormDialog :open="false" :context="{ mode: 'edit' }" :load="load" :submit="save" :fields="fields" />
 <DataTable table-id="test" :query="query" :columns="columns"><template #cell-name="{ row }">{{ row.absent }}</template></DataTable>
+<PrivatePage />
 </template>`,
     );
     const invalid = check();
@@ -133,6 +138,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
     expect(diagnostics).toContain('boolean');
     expect(diagnostics).toContain('id');
     expect(diagnostics).toContain('absent');
+    expect(diagnostics).toContain('PrivatePage');
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

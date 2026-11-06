@@ -1,5 +1,67 @@
-import { createApp } from 'vue';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { toast } from 'vue-sonner';
+import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
+import {
+  createSession,
+  sessionKey,
+  sessionEventKey,
+  unavailableSessionGateway,
+} from './auth/session';
+import { installSessionNavigation } from './router/session-navigation';
 import './styles/main.css';
-import App from './App.vue';
+import 'vue-sonner/style.css';
+import { createAppRouter } from './router';
 
-createApp(App).mount('#app');
+// AI modified: one application entry serves development and production; only mocks are dev-only.
+async function start() {
+  let gateway = unavailableSessionGateway;
+  if (import.meta.env.DEV) {
+    const { startMocks } = await import('./mocks/browser');
+    gateway = await startMocks();
+  }
+  let storage: Storage | undefined;
+  try {
+    storage = sessionStorage;
+  } catch {
+    /* The runtime reports unavailable persistence. */
+  }
+  // AI modified: verified identity drives Query cleanup; Mock is selected only by the development entry.
+  const sessionStorageArea = {
+    getItem: (key: string) => localStorage.getItem(key),
+    setItem: (key: string, content: string) => localStorage.setItem(key, content),
+    removeItem: (key: string) => localStorage.removeItem(key),
+  };
+  const session = createSession(gateway, sessionStorageArea);
+  const runtime = createQueryRuntime({
+    identity: session.identity,
+    storage,
+    notify: (message, tone = 'error') => toast[tone](message),
+  });
+  const { default: App } = await import('./App.vue');
+  // AI modified: resolve direct URLs before mounting so navigation never flashes the wrong page.
+  const router = createAppRouter();
+  installSessionNavigation(router, session);
+  const app = createApp(App)
+    .provide(sessionKey, session)
+    .provide(queryRuntimeKey, runtime)
+    .use(VueQueryPlugin, { queryClient: runtime.client })
+    .use(router);
+  // Mount the restoration gate immediately; the guard still waits before mounting protected pages.
+  app.mount('#app');
+  window.addEventListener('storage', (event) => {
+    if (event.key === sessionEventKey) session.changedElsewhere();
+  });
+  const verifySession = () => {
+    if (document.visibilityState === 'visible' && session.status.value === 'authenticated')
+      void session.restore(true);
+  };
+  window.addEventListener('focus', verifySession);
+  document.addEventListener('visibilitychange', verifySession);
+}
+void start().catch((error) => {
+  const root = document.getElementById('app');
+  if (root) {
+    root.setAttribute('role', 'alert');
+    root.textContent = `应用启动失败：${error instanceof Error ? error.message : '未知错误'}`;
+  }
+});

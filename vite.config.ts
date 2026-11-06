@@ -5,23 +5,33 @@ import AutoImport from 'unplugin-auto-import/vite';
 import Components from 'unplugin-vue-components/vite';
 import { defineConfig } from 'vite-plus';
 import { msw } from 'msw/vite';
+import { discoverPublicComponents } from './scripts/component-auto-imports.ts';
 
-export default defineConfig(({ mode }) => ({
-  // AI modified: simultaneous app/example servers must never overwrite each other's dependency cache.
+const root = fileURLToPath(new URL('.', import.meta.url));
+const publicComponents = discoverPublicComponents(root);
+const componentImports = new Map(publicComponents.map((component) => [component.name, component]));
+
+export default defineConfig(({ mode, command, isPreview }) => ({
+  // AI modified: browser tests keep their dependency cache separate from an active dev server.
   cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
   optimizeDeps: {
-    entries: mode === 'examples' ? ['examples/contacts/index.html'] : ['index.html'],
+    entries: ['index.html'],
+    // AI modified: auto-imported UI is discovered after scanning; prebundle its shared Vue runtime up front.
+    include: ['vue', 'reka-ui', '@lucide/vue', '@vueuse/core'],
   },
   plugins: [
-    // AI modified: only the independent development example enables network interception.
-    ...(mode === 'examples' ? [msw()] : []),
+    // AI modified: normal development uses mocks; production never installs interception.
+    ...(command === 'serve' && !isPreview ? [msw()] : []),
     {
-      name: 'production-example-isolation',
+      name: 'production-mock-isolation',
       apply: 'build',
       generateBundle() {
         // AI modified: verify module ownership, including code whose strings would be minified away.
         for (const id of this.getModuleIds()) {
-          if (id.includes('/examples/') || /[/]node_modules[/].*(msw|mockServiceWorker)/.test(id)) {
+          if (
+            id.includes('/src/mocks/') ||
+            /[/]node_modules[/].*(msw|mockServiceWorker)/.test(id)
+          ) {
             this.error(`Development-only module in production: ${id}`);
           }
         }
@@ -30,15 +40,16 @@ export default defineConfig(({ mode }) => ({
     vue(),
     tailwindcss(),
     AutoImport({
-      imports: [{ vue: ['computed', 'shallowRef'] }],
+      // AI modified: use the maintained Vue preset; business modules are never scanned.
+      imports: ['vue'],
       dts: 'src/types/auto-imports.d.ts',
     }),
     Components({
-      // AI modified: explicit public entries prevent private page components leaking globally.
+      // AI modified: public entry exports drive both runtime imports and clean-install types.
       dirs: [],
-      resolvers: [
-        (name) => (name === 'Button' ? { name, from: '@/components/ui/button' } : undefined),
-      ],
+      resolvers: [(name) => componentImports.get(name)],
+      types: publicComponents.map(({ name, from }) => ({ from, names: [name] })),
+      syncMode: 'overwrite',
       dts: 'src/types/components.d.ts',
     }),
   ],

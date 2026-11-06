@@ -1,4 +1,3 @@
-import { readonly, shallowRef } from 'vue';
 import { z } from 'zod';
 
 export const operationStorageKey = 'gvueter:pending-writes:v1';

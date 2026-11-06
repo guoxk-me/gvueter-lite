@@ -1,0 +1,70 @@
+<script setup lang="ts">
+// AI modified: align the brand with the header and use fine structural dividers to define the sidebar.
+import { RouterLink } from 'vue-router';
+import { appBrand } from '../config/brand';
+import { menuGroups, pageRoutes, type MenuGroup } from '../router/routes';
+import SidebarLink from './SidebarLink.vue';
+import SidebarGroup from './SidebarGroup.vue';
+defineProps<{ collapsed: boolean }>();
+const expanded = reactive({ components: true, system: true });
+const flyout = shallowRef<MenuGroup | null>(null);
+const rootPages = pageRoutes.filter((page) => !page.meta.group);
+const groups = menuGroups.map((group) => ({
+  ...group,
+  pages: pageRoutes.filter((page) => page.meta.group === group.id),
+}));
+</script>
+<template>
+  <aside
+    id="app-sidebar"
+    :data-collapsed="collapsed"
+    aria-label="侧边菜单"
+    class="min-w-0 flex h-full flex-col border-r border-border bg-sidebar text-muted-foreground"
+  >
+    <RouterLink
+      to="/"
+      :aria-label="`${appBrand.name} ${appBrand.edition} 首页`"
+      class="flex h-14 shrink-0 border-b border-border items-center gap-2.5 overflow-hidden whitespace-nowrap px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
+      <!-- AI modified: keep the mark anchored during collapse; only the wordmark fades away. -->
+      <img :src="appBrand.logoUrl" alt="" width="32" height="32" class="size-8 shrink-0" />
+      <div class="relative flex min-w-0 items-center">
+        <span :aria-hidden="collapsed" class="shell-menu-label flex items-baseline gap-1.5">
+          <span class="text-[18px] font-semibold tracking-[-.6px] text-foreground">{{
+            appBrand.name
+          }}</span>
+          <span class="text-[11px] font-normal text-stone-500">{{ appBrand.edition }}</span>
+        </span>
+      </div>
+    </RouterLink>
+    <nav
+      aria-label="主导航"
+      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-4 pb-4 [scrollbar-width:thin]"
+      @scroll="flyout = null"
+    >
+      <!-- AI modified: keep section labels mounted so their space can collapse continuously. -->
+      <div class="shell-section" :aria-hidden="collapsed">
+        <div class="min-h-0 overflow-hidden">
+          <p class="shell-menu-label px-3 text-[11px] tracking-wide text-stone-500">工作空间</p>
+        </div>
+      </div>
+      <SidebarLink v-for="page in rootPages" :key="page.name" :page="page" :collapsed="collapsed" />
+      <div class="shell-section shell-section--group" :aria-hidden="collapsed">
+        <div class="min-h-0 overflow-hidden">
+          <p class="shell-menu-label px-3 text-[11px] tracking-wide text-stone-500">示例与管理</p>
+        </div>
+      </div>
+      <div>
+        <SidebarGroup
+          v-for="group in groups"
+          :key="group.id"
+          v-model:expanded="expanded[group.id]"
+          v-model:flyout="flyout"
+          :group="group"
+          :pages="group.pages"
+          :collapsed="collapsed"
+        />
+      </div>
+    </nav>
+  </aside>
+</template>

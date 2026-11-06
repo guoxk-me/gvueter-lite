@@ -3,15 +3,6 @@
   lang="ts"
   generic="T extends object, F extends readonly FormField<T>[], C extends EditorContext, R"
 >
-import { computed, readonly, onBeforeUnmount, shallowRef, watch, useTemplateRef } from 'vue';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { copySnapshot } from '@/composables/state-snapshot';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import SchemaForm from './SchemaForm.vue';

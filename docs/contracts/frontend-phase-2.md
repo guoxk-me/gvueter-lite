@@ -1,5 +1,7 @@
 # Phase 2：核心组件与 Mock 完整流程
 
+> 2026-10-26 当前入口修订：用户决定取消独立 examples 目录和模式。联系人已迁入 src/pages/system/contacts，API 与契约在 src/api/contacts，查询组合在页面 queries.ts，MSW 与故障控制在 src/mocks。普通 `vp run dev` 访问 `/`，生产也包含联系人页面；仅开发 Mock 被排除。下文最初验收的隔离结果属于当时的历史证据，当前入口以本修订为准。
+
 日期：2026-10-16。状态：本方案规定的 Phase 2 已实施并完成本地验收；实际记录见第 8 节。后续首版能力及真实联调不计为完成。返回 [PRD](../prd.md)。承接 [Q226](../decisions/226-frontend-delivery-order.md) 与 [Phase 1](frontend-foundation.md)。
 
 后续 HTTP 封装已按用户认可的 [客户端设计](http-client-redesign.md) 迁移到原生 Axios 拦截器与方法入口；该设计记录新增能力和 HTTP 重构／移除 qs 后的验收。本文件第 8 节保留 Phase 2 最初验收证据。
@@ -14,15 +16,15 @@
 
 新增依赖精确版本统一进入默认 pnpm catalog：@tanstack/vue-form 1.33.5、@tanstack/vue-query 5.104.3、@tanstack/vue-table 9.3.1、Zod 4.6.7、Axios 1.20.0、vue-sonner 2.0.9；MSW 3.0.3 为开发依赖。保留既有版本范围与 Vite Plus core alias，不安装 ESLint 或额外框架可选 peer。
 
-表单使用 Standard Schema，无旧 Zod adapter；Table 使用 v9 useTable／tableFeatures。shadcn-vue 基础源码与自有封装分开。公共代码按 form／table／modal／http／query 归属，业务示例在 examples/contacts。
+表单使用 Standard Schema，无旧 Zod adapter；Table 使用 v9 useTable／tableFeatures。shadcn-vue 基础源码与自有封装分开。公共代码按 form／table／modal／http／query 归属，联系人页面在 src/pages/system/contacts，资源 API 在 src/api/contacts。
 
-新增 dev:examples，examples mode 独立 HTML 入口、QueryClient、通知和固定示例身份；MSW 的 msw/vite 插件提供 virtual:msw，等待启用后挂载，失败不请求真实服务。生产入口不能引用示例；独立 CSS 扫描示例，生产构建不包含示例数据、地址或 worker。示例纳入类型、Lint、格式、边界和测试，不新增 Router／Pinia。
+统一使用根 index.html 和 src/main.ts 装配 QueryClient、通知及当前本地固定身份；开发时等待 src/mocks/browser.ts 通过 virtual:msw 启用 Mock，再挂载应用，失败不回退真实请求。生产包含联系人页面和资源 API，排除 Mock 模块、种子及故障面板。所有源码纳入类型、Lint、格式、边界和测试，不新增 Router／Pinia。
 
 ## 3. 示例与接口
 
 Contact={id:string,name:string,email:string,enabled:boolean}；编辑模型无 id。默认空姓名／邮箱、enabled=true。姓名非空且最长 50，邮箱有效且最长 254；不隐式 trim 或改大小写。Mock 邮箱不区分大小写判重。搜索={keyword:string,enabledOnly:boolean}。固定 53 条种子记录，显式重置，无随机失败。
 
-接口均为示例专属：GET /_examples/api/contacts、GET /_examples/api/contacts/:id、POST /_examples/api/contacts、PATCH /_examples/api/contacts/:id、GET /_examples/api/operations/:operationId。列表参数 keyword／enabledOnly／page／pageSize／sortBy／sortOrder，页码从 1 开始；姓名／邮箱可排序，ID 保证稳定次序。成功 {data}，分页 data={records,total}；错误 {code,message,fieldErrors?,requestId} 与正确 HTTP 状态。
+当前联系人客户端契约：GET /api/contacts、GET /api/contacts/:id、POST /api/contacts、PATCH /api/contacts/:id、GET /api/operations/:operationId。列表参数 keyword／enabledOnly／page／pageSize／sortBy／sortOrder，页码从 1 开始；姓名／邮箱可排序，ID 保证稳定次序。成功 {data}，分页 data={records,total}；错误 {code,message,fieldErrors?,requestId} 与正确 HTTP 状态。开发 Mock 实现这些接口，生产需要实际服务提供相同契约；不据此宣称真实联调完成。
 
 Mock 用独立 IndexedDB 保存联系人及操作记录，与客户端 sessionStorage 未决标记分离。写成功后丢失响应必须真实保存，刷新不重置服务器状态。本契约不作为正式后端 OpenAPI。
 
@@ -63,7 +65,7 @@ sessionStorage 白名单仅含版本、账号、操作／资源／动作／目�
 ## 5. 实施与验收顺序
 
 1. 文档及范围落地；安装依赖，先完成强类型正负样例。
-2. 示例入口、HTTP、Query 和固定 Mock 数据。
+2. 项目入口、HTTP、Query 和开发 Mock 数据。
 3. SchemaForm、确认和 FormDialog，验证加载、失败、锁定和重开。
 4. DataTable 与联系人组合，验证搜索、分页、选择、插槽和刷新。
 5. 未知写入登记、核实、刷新恢复、存储失败和身份隔离。
@@ -81,13 +83,13 @@ vp run verify 包含示例类型／边界；verify:all 包含测试、构建、�
 
 ```sh
 vp install --frozen-lockfile
-vp run dev:examples
-# 打开 http://localhost:5173/examples/contacts/，端口以启动输出为准
+vp run dev
+# 打开 http://localhost:5173/，端口以启动输出为准
 ```
 
-示例通过顶部“模拟场景”显式选择正常、读取失败、保存明确失败、保存成功但刷新失败、响应丢失、响应丢失且暂不能核实、写入成功但延迟响应。场景与数据一起保存在示例 IndexedDB；“重置示例”显式恢复 53 条种子和正常场景。在编辑或写入进行中禁止重置。独立控制接口 GET／POST /_examples/api/scenario 与 POST /_examples/api/reset 不对正式业务开放。
+开发页面通过“模拟场景”显式选择正常、读取失败、保存明确失败、保存成功但刷新失败、响应丢失、响应丢失且暂不能核实、写入成功但延迟响应。场景与数据一起保存在开发 IndexedDB；“重置模拟数据”显式恢复 53 条种子和正常场景。在编辑或写入进行中禁止重置。控制接口 GET／POST /_mock/contacts/scenario 与 POST /_mock/contacts/reset 仅由开发 Mock 提供。
 
-入口文件是 [examples/contacts/main.ts](../../examples/contacts/main.ts)，完整调用样例是 [ContactsExample.vue](../../examples/contacts/ContactsExample.vue)。生产入口仍为 Phase 1 的最小页面。
+入口文件是 [src/main.ts](../../src/main.ts)，完整页面是 [ContactsPage.vue](../../src/pages/system/contacts/ContactsPage.vue)。开发与生产均显示联系人页面，开发故障面板从生产构建排除。
 
 ### 公共代码分工
 
@@ -101,8 +103,9 @@ vp run dev:examples
 | [http/client.ts](../../src/http/client.ts)／[api-error.ts](../../src/http/api-error.ts) | Axios 与响应边界校验，传输错误证据及读取重试分类 |
 | [query/runtime.ts](../../src/query/runtime.ts) | QueryClient、身份代次、统一通知、身份就绪后的恢复 |
 | [use-resource-mutation.ts](../../src/query/use-resource-mutation.ts)／[operation-registry.ts](../../src/query/operation-registry.ts) | 写入冲突登记、核实、白名单持久化、旧任务隔离 |
-| [examples/contacts/api.ts](../../examples/contacts/api.ts) | 联系人资源请求、查询键、编辑 DTO、只读核实 |
-| [handlers.ts](../../examples/contacts/handlers.ts)／[mock-store.ts](../../examples/contacts/mock-store.ts) | MSW HTTP 接口与独立持久化的模拟服务状态 |
+| [src/api/contacts/index.ts](../../src/api/contacts/index.ts) | 联系人资源请求、查询键、编辑 DTO、只读核实 |
+| [queries.ts](../../src/pages/system/contacts/queries.ts) | 页面查询工厂与详情缓存读取；API 不依赖表格或 QueryClient |
+| [handlers.ts](../../src/mocks/contacts/handlers.ts)／[mock-store.ts](../../src/mocks/contacts/mock-store.ts) | MSW HTTP 接口与独立持久化的模拟服务状态 |
 
 ### FormDialog 调用约束
 
@@ -161,8 +164,8 @@ vp run dev:examples
 - vue-demi 0.14.10 的 postinstall 已检查为选择当前 Vue 适配文件，仅批准该精确版本；没有广泛放开依赖安装脚本。pnpm 对指定 Vue Query 5.104.3／query-core 5.104.3 保留精确 minimumReleaseAgeExclude，不修改全局发布年龄策略。
 - NativeSelect 生成源码的 update:modelValue 参数修复为 Vue emits 元组。Input／Switch／Field／Dialog／AlertDialog／Table／Checkbox 等仍以生成源码为基础，自有行为集中于 form／table／modal。
 - `src/styles/main.css` 收录 shadcn-vue 2.8.2 `dist/tailwind.css` 的状态 variants，供 checked／unchecked／open／closed 等生成类使用；不将整个 CLI 加为运行依赖。生成器附加的外部字体导入已移除，继续使用系统字体。后续重新生成组件时同步检查状态 CSS 和依赖。
-- Vite 按模式隔离预构建缓存；Playwright 进一步使用单独的 E2E 缓存，避免并行开发／示例服务互相覆盖依赖文件。普通开发扫描 index.html，examples 模式扫描独立入口。
-- `virtual:msw` 是唯一静态解析例外，仅允许 examples/contacts/main.ts 引用；其他未解析导入仍报错。生产构建额外检查模块所有权，产物脚本检查示例路径、固定数据与 worker。
+- Vite 按模式隔离预构建缓存；Playwright 进一步使用单独的 E2E 缓存，避免覆盖普通开发依赖文件。统一扫描根 index.html，并预先收录 Vue、Reka UI、Lucide 与 VueUse，避免自动组件解析晚于扫描导致冷启动混用 Vue 运行时。
+- `virtual:msw` 是唯一静态解析例外，仅允许 src/mocks/browser.ts 引用；其他未解析导入仍报错。生产构建检查 Mock 模块所有权，产物脚本检查固定数据、故障面板、控制地址与 worker。
 
 ## 8. 实际交付与验收记录
 
@@ -192,3 +195,17 @@ Executed，2026-10-16：本方案的本地完整流程已实现。实际安装�
 Inspected：成功缓存更新和失败通知分开；联系人 DTO 显式构造；HTTP 无自动重试和 UI 副作用；客户端标记白名单不含凭据或编辑值。字段配置可为响应式对象，Zod 校验读取原始 schema，避免代理破坏 Zod 内部不可配置属性。确认动作在捕获阶段记录决定，避免底层关闭事件先将确认当作取消。
 
 Assumed／未验证边界：固定示例身份只能证明前端代次隔离，不能证明正式认证、权限、Cookie／CSRF、跨标签协调、真实后端事务／幂等／核实、部署或上线完成。浏览器验收使用本机 Chrome，未运行 Firefox／Safari；干净安装复用了本机包缓存，未模拟空下载缓存。FormDrawer、其余七类控件、跨字段与远程联动、列布局持久化、URL／路由／标签及正式业务仍按 PRD 后续阶段补齐。没有提交、推送或部署。
+
+## 9. 迁入项目首页（2026-10-26）
+
+按用户决定，取消 examples 目录、独立 HTML、dev:examples 命令和第三个浏览器服务。联系人页面位于 src/pages/system/contacts，资源传输／Schema／查询键位于 src/api/contacts，查询工厂和详情缓存读取位于页面 queries.ts。App.vue 只组合页面和通知出口，main.ts 创建并注入 QueryClient；公共 form／table／http／query 的行为契约保持原有范围。
+
+普通开发启动时等待 src/mocks/browser.ts 启用 MSW；页面内的开发故障控制由 DEV 条件动态导入。联系人请求统一使用 /api，写入发送 X-Operation-Id；开发控制接口使用 /_mock/contacts。这些是当前客户端与 Mock 契约，真实服务仍需对齐。保留已有 IndexedDB 名称与本地身份标识，避免同一 origin 下目录迁移丢弃状态。
+
+生产包含联系人页面、资源请求及 Query 初始化，构建和产物检查排除 Mock、固定数据、控制面板和 worker。边界检查只允许 main.ts 与联系人页引用指定的开发接入点，公共模块不依赖 Mock。API 仍只依赖传输及契约，页面查询组合不反向进入 API。
+
+Executed：`PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 任务退出 0；14 个测试文件共 56 项测试、14 项浏览器流程、类型／Oxlint／Oxfmt、146 个模块／484 条依赖的边界检查、生产构建与产物检查均通过。开发和生产根路径均验证列表、新增、校验与保存；生产用显式 HTTP 夹具，不启用 MSW。另清理 E2E 预构建缓存后，联系人完整流程、真实 HTTP 文件进度及请求取消三项回归通过。
+
+Inspected：未新增依赖，catalog 与锁文件没有变化；独立 examples 目录和启动命令已移除，当前文档本地链接无缺失。首次浏览器运行暴露自动导入依赖晚发现导致的 Vue 运行时混用，已通过预收录 UI 依赖修复；HTTP 测试改用 tests/fixtures/http.html，避免应用 Mock 的 Service Worker 干扰真实进度和 Playwright 请求拦截。
+
+未验证：正式身份、权限、后端操作核实和幂等、部署与其他浏览器。当前为本地应用页面及 Mock 验收；没有提交、推送或部署。

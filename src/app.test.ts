@@ -1,16 +1,94 @@
-import { mount } from '@vue/test-utils';
-import { expect, test } from 'vite-plus/test';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory } from 'vue-router';
+import { afterEach, expect, test } from 'vite-plus/test';
+import { createAppRouter } from './router';
 import App from './App.vue';
+import { createSession, sessionKey } from './auth/session';
+import { installSessionNavigation } from './router/session-navigation';
 
-test('the generated UI button updates the visible live status', async () => {
-  const wrapper = mount(App);
-  try {
-    expect(wrapper.get('[role="status"]').text()).toBe('等待验证');
-    await wrapper.get('button').trigger('click');
-    expect(wrapper.get('[role="status"]').text()).toBe('已响应 1 次');
-    await wrapper.get('button').trigger('click');
-    expect(wrapper.get('[role="status"]').text()).toBe('已响应 2 次');
-  } finally {
-    wrapper.unmount();
-  }
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+});
+async function openApp(path = '/') {
+  const router = createAppRouter(createMemoryHistory());
+  const account = {
+    authContext: 'test-session',
+    expiresAt: Date.now() + 60_000,
+    user: { id: 'demo-user', username: 'demo-user', displayName: '示例用户', roleName: '预览账号' },
+  };
+  let isLoggedIn = path !== '/login';
+  const session = createSession({
+    restore: async () => (isLoggedIn ? account : null),
+    login: async () => {
+      isLoggedIn = true;
+      return account;
+    },
+    logout: async () => undefined,
+  });
+  installSessionNavigation(router, session);
+  cleanups.push(() => session.dispose());
+  await router.push(path);
+  await router.isReady();
+  const wrapper = mount(App, {
+    global: {
+      plugins: [router],
+      provide: { [sessionKey as symbol]: session },
+      stubs: { Toaster: true },
+    },
+  });
+  cleanups.push(() => wrapper.unmount());
+  await flushPromises();
+  return { wrapper, router, session };
+}
+// AI modified: exercise URL-driven composition rather than duplicating navigation state in tests.
+test('login has a standalone layout and returning home restores the existing shell', async () => {
+  const { wrapper, router, session } = await openApp('/login');
+  expect(wrapper.get('h1').text()).toBe('登录');
+  expect(wrapper.find('aside').exists()).toBe(false);
+  expect(wrapper.find('nav[aria-label="已打开的页面"]').exists()).toBe(false);
+  expect(document.title).toBe('登录 · Gvueter Lite');
+  await session.login({ username: 'demo-user', password: 'demo-only', remember: false });
+  await router.replace('/');
+  await flushPromises();
+  expect(wrapper.get('h1').text()).toBe('首页');
+  expect(wrapper.find('aside').exists()).toBe(true);
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').findAll('a')).toHaveLength(1);
+  expect(document.title).toBe('首页 · Gvueter Lite');
+});
+test('direct links render placeholders and query changes reuse the existing tab', async () => {
+  const { wrapper, router } = await openApp('/examples/forms?mode=first');
+  expect(wrapper.get('h1').text()).toBe('表单示例');
+  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件示例');
+  expect(wrapper.find('main table').exists()).toBe(false);
+  expect(wrapper.text()).not.toContain('新增联系人');
+  await router.push('/examples/forms?mode=second');
+  await flushPromises();
+  const tabs = wrapper.get('nav[aria-label="已打开的页面"]');
+  expect(tabs.findAll('a')).toHaveLength(2);
+  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/examples/forms?mode=second');
+});
+test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
+  const { wrapper, router } = await openApp();
+  await router.push('/examples/forms');
+  await router.push('/contacts');
+  await router.push('/system/users');
+  await flushPromises();
+  await wrapper.get('button[aria-label="关闭表单示例标签"]').trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.path).toBe('/system/users');
+  await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.path).toBe('/contacts');
+  expect(wrapper.get('h1').text()).toBe('联系人管理');
+  expect(wrapper.find('button[aria-label="关闭首页标签"]').exists()).toBe(false);
+});
+test('unknown routes keep the shell, create no error tab and can return home', async () => {
+  const { wrapper, router } = await openApp('/unknown');
+  expect(wrapper.get('h1').text()).toBe('页面不存在');
+  expect(wrapper.find('aside').exists()).toBe(true);
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').findAll('a')).toHaveLength(1);
+  await wrapper.get('main a').trigger('click');
+  await flushPromises();
+  expect(router.currentRoute.value.path).toBe('/');
 });

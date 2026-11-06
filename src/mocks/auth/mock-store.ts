@@ -1,0 +1,46 @@
+import type { AccountSession } from '../../api/auth/contracts';
+export type AuthScenario =
+  | 'normal'
+  | 'restore-failure'
+  | 'login-failure'
+  | 'logout-failure'
+  | 'logout-unknown'
+  | 'slow-restore';
+interface MockSessionState {
+  session: AccountSession | null;
+  scenario: AuthScenario;
+}
+let database: Promise<IDBDatabase> | undefined;
+function openDatabase() {
+  database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('gvueter-auth-mock-v1', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('server');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return database;
+}
+// AI modified: dev-only atomic storage models a shared server session across refreshes and tabs.
+// It is not credential storage and does not simulate HttpOnly Cookie security or browser-close behavior.
+export async function accessSessionServer<T>(visit: (state: MockSessionState) => T): Promise<T> {
+  const db = await openDatabase();
+  return new Promise<T>((resolve, reject) => {
+    const transaction = db.transaction('server', 'readwrite');
+    const store = transaction.objectStore('server');
+    const read = store.get('state');
+    let answer: T;
+    read.onsuccess = () => {
+      try {
+        const state: MockSessionState = read.result ?? { session: null, scenario: 'normal' };
+        answer = visit(state);
+        store.put(state, 'state');
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
+    };
+    transaction.oncomplete = () => resolve(answer);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(new Error('模拟会话事务中止'));
+  });
+}

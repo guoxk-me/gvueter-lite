@@ -1,0 +1,224 @@
+import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { createSession, logoutPendingKey, type Session } from './session';
+import type { AccountSession, SessionGateway } from '../api/auth/contracts';
+import { ApiError } from '../http';
+import { createQueryRuntime } from '../query/runtime';
+
+const sessions: Session[] = [];
+afterEach(() => {
+  sessions.splice(0).forEach((session) => session.dispose());
+  vi.useRealTimers();
+});
+const credentials = { username: 'demo-user', password: 'demo-only', remember: false };
+function account(authContext = 'account-a'): AccountSession {
+  return {
+    authContext,
+    expiresAt: Date.now() + 60_000,
+    user: { id: authContext, username: authContext, displayName: '测试用户', roleName: '预览账号' },
+  };
+}
+function memoryStorage() {
+  const entries = new Map<string, string>();
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, content: string) => {
+      entries.set(key, content);
+    },
+    removeItem: (key: string) => {
+      entries.delete(key);
+    },
+  };
+}
+function gateway(overrides: Partial<SessionGateway> = {}): SessionGateway {
+  return {
+    restore: async () => account(),
+    login: async () => account(),
+    logout: async () => undefined,
+    ...overrides,
+  };
+}
+function create(gateway: SessionGateway, storage = memoryStorage()) {
+  const session = createSession(gateway, storage);
+  sessions.push(session);
+  return session;
+}
+
+test('concurrent restoration shares one request and never exposes an unknown identity', async () => {
+  let resolve!: (account: AccountSession) => void;
+  const restore = vi.fn(
+    () =>
+      new Promise<AccountSession>((accept) => {
+        resolve = accept;
+      }),
+  );
+  const session = create(gateway({ restore }));
+  const first = session.restore();
+  const second = session.restore();
+  expect(session.status.value).toBe('restoring');
+  expect(session.identity.value).toBeNull();
+  expect(restore).toHaveBeenCalledTimes(1);
+  resolve(account());
+  await Promise.all([first, second]);
+  expect(session.status.value).toBe('authenticated');
+  expect(session.identity.value?.context).toBe('account-a');
+});
+
+test('recovery failures preserve retry semantics instead of treating 5xx as logout', async () => {
+  const restore = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('服务不可用'))
+    .mockResolvedValue(account());
+  const session = create(gateway({ restore }));
+  await session.restore();
+  expect(session.status.value).toBe('recovery-error');
+  expect(session.identity.value).toBeNull();
+  await session.reenter();
+  expect(session.status.value).toBe('authenticated');
+});
+
+test('unknown logout clears account caches immediately and survives refresh until confirmed', async () => {
+  const storage = memoryStorage();
+  const logout = vi.fn().mockRejectedValueOnce(new Error('断网')).mockResolvedValue(undefined);
+  const api = gateway({ logout });
+  const session = create(api, storage);
+  await session.restore();
+  const runtime = createQueryRuntime({ identity: session.identity, notify: () => undefined });
+  runtime.client.setQueryData(['account-a', 'private'], { secret: 'old account' });
+  const exiting = session.logout();
+  expect(session.identity.value).toBeNull();
+  expect(runtime.client.getQueryData(['account-a', 'private'])).toBeUndefined();
+  await exiting;
+  expect(session.status.value).toBe('logout-pending');
+  expect(storage.getItem(logoutPendingKey)).toBe('account-a');
+  const restore = vi.fn(api.restore);
+  const refreshed = create(gateway({ restore, logout }), storage);
+  await refreshed.restore();
+  expect(restore).not.toHaveBeenCalled();
+  expect(refreshed.status.value).toBe('logout-pending');
+  await refreshed.logout();
+  expect(logout).toHaveBeenLastCalledWith('account-a', expect.any(AbortSignal));
+  expect(refreshed.status.value).toBe('anonymous');
+  expect(storage.getItem(logoutPendingKey)).toBeNull();
+  runtime.dispose();
+});
+
+test('late restoration cannot resurrect an account after leaving for login', async () => {
+  let resolve!: (account: AccountSession) => void;
+  const session = create(
+    gateway({
+      restore: () =>
+        new Promise((accept) => {
+          resolve = accept;
+        }),
+    }),
+  );
+  const restoring = session.restore();
+  session.goToLogin();
+  resolve(account());
+  await restoring;
+  expect(session.status.value).toBe('anonymous');
+  expect(session.account.value).toBeNull();
+});
+
+test('cross-window context change requires explicit reentry and never reuses the old account', async () => {
+  const restore = vi.fn().mockResolvedValueOnce(account('a')).mockResolvedValue(account('b'));
+  const session = create(gateway({ restore }));
+  await session.restore();
+  await session.restore(true);
+  expect(session.status.value).toBe('changed');
+  expect(session.identity.value).toBeNull();
+  await session.restore();
+  expect(session.status.value).toBe('changed');
+  await session.reenter();
+  expect(session.identity.value?.context).toBe('b');
+});
+
+test('logout context mismatch does not claim success or log out a new account', async () => {
+  const storage = memoryStorage();
+  const session = create(
+    gateway({
+      logout: async () => {
+        throw new ApiError({
+          kind: 'http',
+          status: 409,
+          code: 'AUTH_CONTEXT_CHANGED',
+          message: 'changed',
+        });
+      },
+    }),
+    storage,
+  );
+  await session.restore();
+  await session.logout();
+  expect(session.status.value).toBe('logout-pending');
+  expect(session.message.value).toContain('未退出其他账号');
+  expect(storage.getItem(logoutPendingKey)).toBe('account-a');
+});
+
+test('login failures retain anonymous state, prevent duplicates and allow another attempt', async () => {
+  const login = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('用户名或密码不正确'))
+    .mockResolvedValue(account());
+  const session = create(gateway({ restore: async () => null, login }));
+  await session.restore();
+  const first = session.login(credentials);
+  expect(await session.login(credentials)).toBe(false);
+  await expect(first).rejects.toThrow('用户名或密码不正确');
+  expect(session.status.value).toBe('anonymous');
+  expect(session.isSigningIn.value).toBe(false);
+  expect(await session.login(credentials)).toBe(true);
+  expect(login).toHaveBeenCalledTimes(2);
+});
+
+test('expired sessions are verified and disappear when the server no longer recognizes them', async () => {
+  vi.useFakeTimers();
+  const restore = vi
+    .fn()
+    .mockResolvedValueOnce({ ...account(), expiresAt: Date.now() + 1000 })
+    .mockResolvedValue(null);
+  const session = create(gateway({ restore }));
+  await session.restore();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(session.status.value).toBe('anonymous');
+  expect(session.identity.value).toBeNull();
+});
+
+test('opening login from an uncertain logout retains the refresh barrier until login succeeds', async () => {
+  const storage = memoryStorage();
+  const api = gateway({
+    logout: async () => {
+      throw new Error('offline');
+    },
+    login: async () => account('new-context'),
+  });
+  const session = create(api, storage);
+  await session.restore();
+  await session.logout();
+  session.goToLogin();
+  expect(session.status.value).toBe('anonymous');
+  expect(storage.getItem(logoutPendingKey)).toBe('account-a');
+  const refreshed = create(api, storage);
+  await refreshed.restore();
+  expect(refreshed.status.value).toBe('logout-pending');
+  await session.login(credentials);
+  expect(storage.getItem(logoutPendingKey)).toBeNull();
+  expect(session.identity.value?.context).toBe('new-context');
+});
+
+test('unwritable storage cannot expose a restored account or send a login request', async () => {
+  const storage = {
+    ...memoryStorage(),
+    setItem() {
+      throw new Error('storage blocked');
+    },
+  };
+  const login = vi.fn(async () => account());
+  const session = create(gateway({ login }), storage);
+  await session.restore();
+  expect(session.status.value).toBe('recovery-error');
+  expect(session.identity.value).toBeNull();
+  session.goToLogin();
+  await expect(session.login(credentials)).rejects.toThrow('无法保存本地会话状态');
+  expect(login).not.toHaveBeenCalled();
+});

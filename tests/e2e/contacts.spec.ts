@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
-async function openExample(page: Page) {
-  await page.goto('/examples/contacts/');
+async function openContacts(page: Page) {
+  // AI modified: keep contact regression coverage isolated from the placeholder-only application.
+  await page.goto('/tests/fixtures/contacts.html');
   await expect(page.getByText('共 53 条', { exact: false })).toBeVisible();
 }
 async function createContact(page: Page, email = 'new@example.test') {
@@ -22,7 +23,7 @@ async function scenario(page: Page, label: string) {
 test('search drafts, paging, selection, create/edit and keyboard validation', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await openExample(page);
+  await openContacts(page);
   await page.getByLabel('搜索姓名或邮箱').fill('contact53@');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await expect(page.getByText('第 2 页', { exact: false })).toBeVisible();
@@ -65,7 +66,7 @@ test('search drafts, paging, selection, create/edit and keyboard validation', as
 test('discard cancellation, reset and server field errors preserve the correct draft', async ({
   page,
 }) => {
-  await openExample(page);
+  await openContacts(page);
   const dialog = await createContact(page, 'CONTACT1@example.test');
   await dialog.getByRole('button', { name: '取消', exact: true }).click();
   await page.getByRole('button', { name: '继续编辑', exact: true }).click();
@@ -83,7 +84,7 @@ test('discard cancellation, reset and server field errors preserve the correct d
 test('explicit failure retains input, successful write closes despite refresh failure', async ({
   page,
 }) => {
-  await openExample(page);
+  await openContacts(page);
   await scenario(page, 'save-rejected');
   const dialog = await createContact(page);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -105,9 +106,9 @@ test('unknown write protection survives close and reload; manual verification ne
 }) => {
   let checks = 0;
   page.on('request', (request) => {
-    if (request.url().includes('/_examples/api/operations/')) checks++;
+    if (request.url().includes('/api/operations/')) checks++;
   });
-  await openExample(page);
+  await openContacts(page);
   await scenario(page, 'unknown-pending');
   const dialog = await createContact(page);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -135,7 +136,7 @@ test('unknown write protection survives close and reload; manual verification ne
 test('reload during an in-flight committed write restores and verifies the marker', async ({
   page,
 }) => {
-  await openExample(page);
+  await openContacts(page);
   await scenario(page, 'slow-save');
   const dialog = await createContact(page);
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
@@ -143,7 +144,7 @@ test('reload during an in-flight committed write restores and verifies the marke
   await expect
     .poll(() =>
       page.evaluate(async () => {
-        const response = await fetch('/_examples/api/contacts?page=1&pageSize=20');
+        const response = await fetch('/api/contacts?page=1&pageSize=20');
         const body = await response.json();
         return body.data.total;
       }),
@@ -159,7 +160,7 @@ for (const viewport of [
 ]) {
   test(`desktop layout ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await openExample(page);
+    await openContacts(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -175,11 +176,11 @@ for (const viewport of [
 test('read failures retry once and retain old rows with a single notification', async ({
   page,
 }) => {
-  await openExample(page);
+  await openContacts(page);
   await scenario(page, 'read-failure');
   let reads = 0;
   page.on('request', (request) => {
-    if (request.url().includes('/_examples/api/contacts?')) reads++;
+    if (request.url().includes('/api/contacts?')) reads++;
   });
   await page.getByRole('button', { name: '刷新', exact: true }).click();
   await expect(page.getByText('列表暂时无法读取，请重试', { exact: true })).toHaveCount(1);
@@ -192,7 +193,7 @@ test('read failures retry once and retain old rows with a single notification', 
   await expect(page.getByText('共 53 条', { exact: false })).toBeVisible();
 });
 test('automatic confirmation never re-enables the same uncertain submission', async ({ page }) => {
-  await openExample(page);
+  await openContacts(page);
   await scenario(page, 'unknown');
   const dialog = await createContact(page);
   let writes = 0;
@@ -211,7 +212,7 @@ test('automatic confirmation never re-enables the same uncertain submission', as
 test('generated state styles paint switches, checkboxes and modal transitions', async ({
   page,
 }) => {
-  await openExample(page);
+  await openContacts(page);
   const toggle = page.getByRole('switch', { name: '仅显示启用联系人', exact: true });
   const background = () => toggle.evaluate((element) => getComputedStyle(element).backgroundColor);
   const off = await background();

@@ -4,6 +4,8 @@
 
 后续进展：2026-10-16，[Phase 2](frontend-phase-2.md) 的联系人 Mock 完整流程已完成本地验收；本文件保留 Phase 1 当时的范围与证据。
 
+2026-10-26 后续修订：基础验证首页已由联系人页面替代，取消独立 examples 模式。当前开发和生产使用相同页面，开发 Mock 单独隔离；本文件原有 Phase 1 证据保留为历史记录。
+
 ## 1. 本阶段交付
 
 形成可重复安装、开发启动、生产构建与检查的 Vue 工程，用一个明确标记为基础验证用途的最小页面，验证 Vue SFC、样式、shadcn-vue 基础组件及工程检查的接入。
@@ -105,7 +107,7 @@ Inspected：项目由官方 Vue＋TypeScript 模板生成，保留 Vite Plus 的
 
 TypeScript strict 与 noUncheckedIndexedAccess 均开启。Vue 开启严格 v-model、未知组件和指令检查；允许合法原生属性／事件透传到 Reka Primitive，不要求全部透传属性在 defineProps／defineEmits 重复声明。已声明 prop 的错误类型、脚本类型错误和模板表达式错误均经负向样例验证。Oxlint typeAware／typeCheck 当前未启用，SFC 类型检查由 vue-tsc 承担。
 
-自动导入限定 `computed`、`shallowRef` 与 `Button`，组件只解析到公开入口，不扫描页面私有目录。声明随源码保存，干净安装先运行 type-check 可通过，无需先启动开发服务。测试分别覆盖组件真实交互、类型／lint／模板编译负向样例和解析后的依赖方向。
+Phase 1 初始验收时自动导入限定 `computed`、`shallowRef` 与 `Button`，组件只解析到公开入口，不扫描页面私有目录。声明随源码保存，干净安装先运行 type-check 可通过，无需先启动开发服务。测试分别覆盖组件真实交互、类型／lint／模板编译负向样例和解析后的依赖方向。
 
 Executed：以下验收实际通过。
 
@@ -115,3 +117,5 @@ Executed：以下验收实际通过。
 - Oxfmt 写回后只读检查通过，未修改历史文档。另用 ego-browser 实际点击并观察到“已响应 1 次”；截图调用超时，因此不将截图列为验收证据。
 
 环境与范围限制：本机旧 pnpm／Corepack 的 pnpm 12 下载路径存在冲突，本次用 Vite Plus 管理的工具完成安装；日常统一使用 `vp run`／`vp exec`。额外 Chromium 下载未完成，实际浏览器验收使用已安装 Chrome 的隔离上下文；默认浏览器运行仍须先准备 Chromium，或指定 Chrome。页面私有边界当前按规划的 `pages/<group>/<resource>/` 判断，动态拼接导入不能由静态依赖解析保证；新增目录形态须同步规则和反例。完整 Vue 模板 lint、业务 Mock 流程、真实接口、CI 托管工作流和部署不计入本次通过项。未提交或推送 Git。
+
+2026-10-19 后续扩展：已按用户确认改用 Vue API 预设，以及由基础 UI／公共组件 index.ts 的公开 Vue 导出驱动的自动组件解析。当前规则及声明维护见 [工程架构契约](architecture.md#2-自动导入示例与验证)，上述最小名单仅保留为 Phase 1 历史记录。

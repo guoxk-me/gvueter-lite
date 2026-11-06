@@ -70,13 +70,17 @@ test('the production dependency graph satisfies the same rules', () => {
   ).not.toThrow();
 }, 30_000);
 
-test('production cannot import example sources or the MSW virtual bootstrap', () => {
+// AI modified: dev-only import exceptions must not allow mocks into shared or transport code.
+test('application cannot import tests, mock internals or the MSW virtual bootstrap', () => {
   const check = checkFixture({
-    'src/main.ts': 'import "../examples/contacts/seed"; import "virtual:msw"; import "./missing";',
-    'examples/contacts/seed.ts': 'export const contacts = [];',
+    'src/main.ts': 'import "../tests/seed"; import "virtual:msw"; import "./missing";',
+    'tests/seed.ts': 'export const contacts = [];',
+    'src/http/request.ts': 'import "../mocks/contacts/seed";',
+    'src/mocks/contacts/seed.ts': 'export const contacts = [];',
   });
   expect(check.status).toBeGreaterThan(0);
-  expect(check.stdout).toContain('production-not-examples-or-tests');
+  expect(check.stdout).toContain('application-not-tests');
+  expect(check.stdout).toContain('mock-entry-only');
   expect(check.stdout).toContain('mock-virtual-entry-only');
   expect(check.stdout).toContain('no-unresolved');
 });

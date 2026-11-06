@@ -1,0 +1,66 @@
+import type { Router } from 'vue-router';
+import type { Session } from '../auth/session';
+import { pageRoutes } from './routes';
+
+// AI modified: return destinations are known local pages, never arbitrary URLs or auth loops.
+export function safeReturnPath(candidate: unknown): string {
+  if (
+    typeof candidate !== 'string' ||
+    !candidate.startsWith('/') ||
+    candidate.startsWith('//') ||
+    candidate.includes('\\') ||
+    [...candidate].some((character) => character.charCodeAt(0) <= 32)
+  )
+    return '/';
+  try {
+    const target = new URL(candidate, 'https://app.invalid');
+    if (
+      target.origin !== 'https://app.invalid' ||
+      !pageRoutes.some((page) => page.path === target.pathname)
+    )
+      return '/';
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return '/';
+  }
+}
+export function installSessionNavigation(router: Router, session: Session) {
+  let pendingNavigations = 0;
+  router.beforeEach(async (to) => {
+    pendingNavigations++;
+    try {
+      await session.restore(session.status.value === 'authenticated');
+      if (to.name === 'session-status') return true;
+      const target = safeReturnPath(to.name === 'login' ? to.query.redirect : to.fullPath);
+      if (
+        ['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(
+          session.status.value,
+        )
+      )
+        return { name: 'session-status', query: { redirect: target }, replace: true };
+      if (session.status.value === 'authenticated') return to.name === 'login' ? target : true;
+      return to.meta.public ? true : { name: 'login', query: { redirect: target }, replace: true };
+    } finally {
+      pendingNavigations--;
+    }
+  });
+  // Account invalidation also hides and leaves an already-open page, not only future navigations.
+  watch(
+    session.status,
+    (status) => {
+      // An in-flight guard owns its destination; a background check owns the currently displayed URL.
+      if (pendingNavigations) return;
+      const route = router.currentRoute.value;
+      if (!route.matched.length || route.name === 'session-status') return;
+      const target =
+        status === 'signing-out'
+          ? '/'
+          : safeReturnPath(route.name === 'login' ? route.query.redirect : route.fullPath);
+      if (['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(status))
+        void router.replace({ name: 'session-status', query: { redirect: target } });
+      else if (status === 'anonymous' && !route.meta.public)
+        void router.replace({ name: 'login', query: { redirect: target } });
+    },
+    { flush: 'sync' },
+  );
+}

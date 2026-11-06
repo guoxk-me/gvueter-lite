@@ -1,0 +1,1430 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "rHbSK",
+      "x": 0,
+      "y": 0,
+      "name": "A · 分组表单 / 推荐",
+      "clip": true,
+      "width": 1440,
+      "height": 1000,
+      "fill": "$canvas",
+      "children": [
+        {
+          "type": "frame",
+          "id": "o5lzso",
+          "name": "侧边导航",
+          "width": 224,
+          "height": "fill_container",
+          "fill": "$surface",
+          "stroke": "$line",
+          "strokeWidth": {
+            "right": 1
+          },
+          "layout": "vertical",
+          "gap": 30,
+          "padding": [
+            24,
+            16
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "rn1zj",
+              "name": "文字品牌",
+              "width": "fill_container",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "UAUeD",
+                  "name": "Gvueter",
+                  "fill": "$ink",
+                  "content": "Gvueter",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font",
+                  "fontSize": 21,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "e1Jyy",
+                  "name": "Lite 标记",
+                  "fill": "$soft",
+                  "cornerRadius": 4,
+                  "padding": [
+                    2,
+                    6
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "uHvP9",
+                      "name": "Lite",
+                      "fill": "$muted",
+                      "content": "Lite",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 10,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Ppvhq",
+              "name": "菜单",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "C2gqM0",
+                  "name": "业务管理",
+                  "fill": "$muted",
+                  "content": "业务管理",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "A4ATGg",
+                  "name": "联系人管理菜单",
+                  "width": "fill_container",
+                  "height": 40,
+                  "gap": 10,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "E7PqEX",
+                      "name": "contact-round",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "contact-round",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "j1ThNr",
+                      "name": "联系人管理",
+                      "fill": "$ink",
+                      "content": "联系人管理",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "kFfTR",
+                  "name": "菜单组间距",
+                  "width": 1,
+                  "height": 16
+                },
+                {
+                  "type": "frame",
+                  "id": "fIyGL",
+                  "name": "组件示例分组",
+                  "width": "fill_container",
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nZIgs",
+                      "name": "blocks",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "blocks",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "bhfR5",
+                      "name": "组件示例",
+                      "fill": "$ink",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "组件示例",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "Ry9k0",
+                      "name": "chevron-down",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "chevron-down",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "isufi",
+                  "name": "表单示例选中菜单",
+                  "width": "fill_container",
+                  "height": 38,
+                  "fill": "$soft",
+                  "cornerRadius": 6,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16,
+                    0,
+                    38
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "z1OLo",
+                      "name": "表单示例",
+                      "fill": "$ink",
+                      "content": "表单示例",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Nh2Iu",
+              "name": "导航底部弹性区",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "bALFW",
+              "name": "模板版本",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "G6rQOt",
+                  "name": "Gvueter Lite",
+                  "fill": "$muted",
+                  "content": "Gvueter Lite",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "icon",
+                  "id": "IrXJZ",
+                  "name": "panel-left-close",
+                  "width": 17,
+                  "height": 17,
+                  "icon": "panel-left-close",
+                  "library": "lucide",
+                  "fill": "$muted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "zfkxL",
+          "name": "应用内容",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "IExIX",
+              "name": "顶部栏",
+              "width": "fill_container",
+              "height": 64,
+              "fill": "$surface",
+              "stroke": "$line",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 20,
+              "padding": [
+                0,
+                28
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "oG6CW",
+                  "name": "panel-left",
+                  "width": 18,
+                  "height": 18,
+                  "icon": "panel-left",
+                  "library": "lucide",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "text",
+                  "id": "bzxTq",
+                  "name": "组件示例",
+                  "fill": "$muted",
+                  "content": "组件示例",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "icon",
+                  "id": "suVtq",
+                  "name": "chevron-right",
+                  "width": 13,
+                  "height": 13,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "text",
+                  "id": "y6AW5",
+                  "name": "表单示例",
+                  "fill": "$ink",
+                  "content": "表单示例",
+                  "lineHeight": 1.5,
+                  "fontFamily": "$font",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "EXirX",
+                  "name": "顶部弹性间隔",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "Q7W9d",
+                  "name": "sun",
+                  "width": 18,
+                  "height": 18,
+                  "icon": "sun",
+                  "library": "lucide",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "icon",
+                  "id": "cNEiO",
+                  "name": "settings-2",
+                  "width": 18,
+                  "height": 18,
+                  "icon": "settings-2",
+                  "library": "lucide",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "frame",
+                  "id": "o4VpwG",
+                  "name": "演示账号头像",
+                  "width": 28,
+                  "height": 28,
+                  "fill": "$soft",
+                  "cornerRadius": 14,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "NFnsX",
+                      "name": "演",
+                      "fill": "$ink",
+                      "content": "演",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 11,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "rehJh",
+              "name": "页面主体",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 24,
+              "padding": 32,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "eJFMg",
+                  "name": "页面标题与容器入口",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "tjPds",
+                      "name": "页面说明",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "OVFQb",
+                          "name": "表单示例",
+                          "fill": "$ink",
+                          "content": "表单示例",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AmnYe",
+                          "name": "体验基础控件、表单校验，以及弹窗与抽屉两种编辑方式。",
+                          "fill": "$muted",
+                          "content": "体验基础控件、表单校验，以及弹窗与抽屉两种编辑方式。",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YdIBs",
+                      "name": "表单容器入口",
+                      "gap": 10,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "H0mxAY",
+                          "name": "弹窗表单",
+                          "height": 36,
+                          "fill": "$surface",
+                          "cornerRadius": 6,
+                          "stroke": "$line",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "f4Z9mj",
+                              "name": "panels-top-left",
+                              "width": 15,
+                              "height": 15,
+                              "icon": "panels-top-left",
+                              "library": "lucide",
+                              "fill": "$ink"
+                            },
+                            {
+                              "type": "text",
+                              "id": "vyqly",
+                              "name": "弹窗表单",
+                              "fill": "$ink",
+                              "content": "弹窗表单",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "OzI0F",
+                          "name": "抽屉表单",
+                          "height": 36,
+                          "fill": "$ink",
+                          "cornerRadius": 6,
+                          "stroke": "$ink",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "lZxrA",
+                              "name": "panel-right",
+                              "width": 15,
+                              "height": 15,
+                              "icon": "panel-right",
+                              "library": "lucide",
+                              "fill": "#FFFFFF"
+                            },
+                            {
+                              "type": "text",
+                              "id": "oWhsb",
+                              "name": "抽屉表单",
+                              "fill": "#FFFFFF",
+                              "content": "抽屉表单",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Ip2G3",
+                  "name": "基础表单区域",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 10,
+                  "stroke": "$line",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "i9zpfK",
+                      "name": "表单区域标题",
+                      "width": "fill_container",
+                      "padding": [
+                        20,
+                        24
+                      ],
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GQ7JP",
+                          "name": "基础表单",
+                          "fill": "$ink",
+                          "content": "基础表单",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 16,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "I4Ui2",
+                          "name": "* 为必填项",
+                          "fill": "$muted",
+                          "content": "* 为必填项",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "m7Sxf",
+                      "name": "分隔线",
+                      "width": "fill_container",
+                      "height": 1,
+                      "fill": "$line"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "JTqZz",
+                      "name": "分组字段",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 22,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "BwuwJ",
+                          "name": "基本信息",
+                          "fill": "$ink",
+                          "content": "基本信息",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uuPYo",
+                          "name": "显示名称 * / 登录密码 *",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "WzhOY",
+                              "name": "显示名称 *字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "oy2zs",
+                                  "name": "显示名称 *",
+                                  "fill": "$ink",
+                                  "content": "显示名称 *",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qWVis",
+                                  "name": "显示名称 *控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "EH0oA",
+                                      "name": "林晓",
+                                      "fill": "$ink",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "林晓",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "V3e5bL",
+                              "name": "登录密码 *字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "zvPei",
+                                  "name": "登录密码 *",
+                                  "fill": "$ink",
+                                  "content": "登录密码 *",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "UVcPG",
+                                  "name": "登录密码 *控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "AsOv5",
+                                      "name": "••••••••••••",
+                                      "fill": "$ink",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "••••••••••••",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "BCMiR",
+                                      "name": "eye-off",
+                                      "width": 16,
+                                      "height": 16,
+                                      "icon": "eye-off",
+                                      "library": "lucide",
+                                      "fill": "$muted"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "JLNz2",
+                          "name": "所属分组 / 开始日期",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "UTiMv",
+                              "name": "所属分组字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "VFQAM",
+                                  "name": "所属分组",
+                                  "fill": "$ink",
+                                  "content": "所属分组",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "ba6YB",
+                                  "name": "所属分组控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "uzRvT",
+                                      "name": "运营组",
+                                      "fill": "$ink",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "运营组",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "s03rI",
+                                      "name": "chevron-down",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "chevron-down",
+                                      "library": "lucide",
+                                      "fill": "$muted"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "D8WXeS",
+                              "name": "开始日期字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "EEO3u",
+                                  "name": "开始日期",
+                                  "fill": "$ink",
+                                  "content": "开始日期",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "I48ybA",
+                                  "name": "开始日期控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "tgt0a",
+                                      "name": "2026-11-05",
+                                      "fill": "$ink",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "2026-11-05",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "EZx3K",
+                                      "name": "calendar-days",
+                                      "width": 16,
+                                      "height": 16,
+                                      "icon": "calendar-days",
+                                      "library": "lucide",
+                                      "fill": "$muted"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bePz2",
+                          "name": "排序权重 / 兴趣标签",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "GHwGc",
+                              "name": "排序权重字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "j8A2P",
+                                  "name": "排序权重",
+                                  "fill": "$ink",
+                                  "content": "排序权重",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "vI3Jg",
+                                  "name": "排序权重控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "gSLM1",
+                                      "name": "10",
+                                      "fill": "$ink",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "content": "10",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "QoaYy",
+                                      "name": "数值增减",
+                                      "layout": "vertical",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "F870jB",
+                                          "name": "chevron-up",
+                                          "width": 11,
+                                          "height": 11,
+                                          "icon": "chevron-up",
+                                          "library": "lucide",
+                                          "fill": "$muted"
+                                        },
+                                        {
+                                          "type": "icon",
+                                          "id": "t2JXsE",
+                                          "name": "chevron-down",
+                                          "width": 11,
+                                          "height": 11,
+                                          "icon": "chevron-down",
+                                          "library": "lucide",
+                                          "fill": "$muted"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "F3BzG0",
+                              "name": "兴趣标签字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "O0BF9",
+                                  "name": "兴趣标签",
+                                  "fill": "$ink",
+                                  "content": "兴趣标签",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "L0DvJ4",
+                                  "name": "兴趣标签控件",
+                                  "width": "fill_container",
+                                  "height": 38,
+                                  "fill": "$surface",
+                                  "cornerRadius": 6,
+                                  "stroke": "$line",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "lLYBH",
+                                      "name": "产品标签",
+                                      "fill": "$soft",
+                                      "cornerRadius": 4,
+                                      "gap": 5,
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "KdfEh",
+                                          "name": "产品",
+                                          "fill": "$ink",
+                                          "content": "产品",
+                                          "lineHeight": 1.5,
+                                          "fontFamily": "$font",
+                                          "fontSize": 12,
+                                          "fontWeight": "normal"
+                                        },
+                                        {
+                                          "type": "icon",
+                                          "id": "V8hRW",
+                                          "name": "x",
+                                          "width": 11,
+                                          "height": 11,
+                                          "icon": "x",
+                                          "library": "lucide",
+                                          "fill": "$muted"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "KIP23",
+                                      "name": "设计标签",
+                                      "fill": "$soft",
+                                      "cornerRadius": 4,
+                                      "gap": 5,
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "l45nUO",
+                                          "name": "设计",
+                                          "fill": "$ink",
+                                          "content": "设计",
+                                          "lineHeight": 1.5,
+                                          "fontFamily": "$font",
+                                          "fontSize": 12,
+                                          "fontWeight": "normal"
+                                        },
+                                        {
+                                          "type": "icon",
+                                          "id": "WXl6F",
+                                          "name": "x",
+                                          "width": 11,
+                                          "height": 11,
+                                          "icon": "x",
+                                          "library": "lucide",
+                                          "fill": "$muted"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "erVfL",
+                                      "name": "弹性间隔",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "icon",
+                                      "id": "uwWJ3",
+                                      "name": "chevron-down",
+                                      "width": 14,
+                                      "height": 14,
+                                      "icon": "chevron-down",
+                                      "library": "lucide",
+                                      "fill": "$muted"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x1eKX7",
+                          "name": "个人简介字段",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jpddB",
+                              "name": "个人简介",
+                              "fill": "$ink",
+                              "content": "个人简介",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qq4Xy",
+                              "name": "个人简介控件",
+                              "width": "fill_container",
+                              "height": 80,
+                              "fill": "$surface",
+                              "cornerRadius": 6,
+                              "stroke": "$line",
+                              "strokeWidth": 1,
+                              "gap": 8,
+                              "padding": [
+                                10,
+                                12
+                              ],
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "WAdq3",
+                                  "name": "请输入简介，最多 200 字",
+                                  "fill": "$muted",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "请输入简介，最多 200 字",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "urbaD",
+                          "name": "分隔线",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "$line"
+                        },
+                        {
+                          "type": "text",
+                          "id": "inW4l",
+                          "name": "偏好设置",
+                          "fill": "$ink",
+                          "content": "偏好设置",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x477xd",
+                          "name": "状态类控件",
+                          "width": "fill_container",
+                          "gap": 24,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "UqEei",
+                              "name": "启用状态字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "DqYSq",
+                                  "name": "启用状态",
+                                  "fill": "$ink",
+                                  "content": "启用状态",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Q2LpS",
+                                  "name": "启用开关",
+                                  "width": 36,
+                                  "height": 20,
+                                  "fill": "$ink",
+                                  "cornerRadius": 12,
+                                  "padding": 2,
+                                  "justifyContent": "end",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "ellipse",
+                                      "id": "h79kh",
+                                      "name": "开关圆点",
+                                      "fill": "#FFFFFF",
+                                      "width": 16,
+                                      "height": 16
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "paEqs",
+                              "name": "消息通知字段",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 8,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "GqC3z",
+                                  "name": "消息通知",
+                                  "fill": "$ink",
+                                  "content": "消息通知",
+                                  "lineHeight": 1.5,
+                                  "fontFamily": "$font",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "Ofr0N",
+                                  "name": "确认选项",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "sejak",
+                                      "name": "已选复选框",
+                                      "width": 16,
+                                      "height": 16,
+                                      "fill": "$ink",
+                                      "cornerRadius": 4,
+                                      "justifyContent": "center",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "dz69t",
+                                          "name": "check",
+                                          "width": 12,
+                                          "height": 12,
+                                          "icon": "check",
+                                          "library": "lucide",
+                                          "fill": "#FFFFFF"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "ETDQz",
+                                      "name": "接收产品更新通知",
+                                      "fill": "$ink",
+                                      "content": "接收产品更新通知",
+                                      "lineHeight": 1.5,
+                                      "fontFamily": "$font",
+                                      "fontSize": 13,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zXjR2",
+                      "name": "表单操作区",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "gap": 10,
+                      "padding": [
+                        16,
+                        24
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "pt3Tp",
+                          "name": "提交表单",
+                          "height": 36,
+                          "fill": "$ink",
+                          "cornerRadius": 6,
+                          "stroke": "$ink",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "gLOAs",
+                              "name": "提交表单",
+                              "fill": "#FFFFFF",
+                              "content": "提交表单",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IEZ1j",
+                          "name": "重置",
+                          "height": 36,
+                          "fill": "$surface",
+                          "cornerRadius": 6,
+                          "stroke": "$line",
+                          "strokeWidth": 1,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "tyRMi",
+                              "name": "重置",
+                              "fill": "$ink",
+                              "content": "重置",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$font",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "M4E02P",
+                          "name": "提交结果仅用于当前页面演示。",
+                          "fill": "$muted",
+                          "content": "提交结果仅用于当前页面演示。",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$font",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "U6cZTr",
+                  "name": "容器使用提示",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "Iphow",
+                      "name": "info",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "info",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "LPYDH",
+                      "name": "弹窗与抽屉使用相同字段；关闭时会检查尚未保存的修改。",
+                      "fill": "$muted",
+                      "content": "弹窗与抽屉使用相同字段；关闭时会检查尚未保存的修改。",
+                      "lineHeight": 1.5,
+                      "fontFamily": "$font",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "canvas": {
+      "type": "color",
+      "value": "#F6F7F8"
+    },
+    "surface": {
+      "type": "color",
+      "value": "#FFFFFF"
+    },
+    "ink": {
+      "type": "color",
+      "value": "#18181B"
+    },
+    "muted": {
+      "type": "color",
+      "value": "#71717A"
+    },
+    "line": {
+      "type": "color",
+      "value": "#E4E4E7"
+    },
+    "soft": {
+      "type": "color",
+      "value": "#F4F4F5"
+    },
+    "success": {
+      "type": "color",
+      "value": "#16804A"
+    },
+    "danger": {
+      "type": "color",
+      "value": "#DC2626"
+    },
+    "font": {
+      "type": "string",
+      "value": "Noto Sans SC"
+    }
+  },
+  "fileToken": "2dd37fc7-1406-430c-a7fd-256e08e385af"
+}

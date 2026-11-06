@@ -1,4 +1,4 @@
-import { inject, shallowRef, watch, type InjectionKey, type Ref } from 'vue';
+import type { InjectionKey, Ref } from 'vue';
 import { QueryCache, QueryClient } from '@tanstack/vue-query';
 import { ApiError } from '@/http';
 import { canRetryRead } from './error-policy';

@@ -2,11 +2,11 @@
 export default {
   // AI modified: enforce architectural directions on resolved imports, including type-only edges.
   forbidden: [
-    // AI modified: Vite resolves this one virtual entry, exclusively in the example bootstrap.
+    // AI modified: only the development bootstrap can reference the MSW virtual entry.
     {
       name: 'mock-virtual-entry-only',
       severity: 'error',
-      from: { pathNot: '^examples/contacts/main\\.ts$' },
+      from: { pathNot: '^src/mocks/browser\\.ts$' },
       to: { path: '^virtual:msw$' },
     },
     {
@@ -46,10 +46,17 @@ export default {
       to: { path: '^src/pages/', pathNot: '^src/pages/$1/' },
     },
     {
-      name: 'production-not-examples-or-tests',
+      name: 'application-not-tests',
       severity: 'error',
       from: { path: '^src/', pathNot: '\\.test\\.ts$' },
-      to: { path: '(^|/)(examples|tests)/|\\.test\\.ts$' },
+      to: { path: '(^|/)tests/|\\.test\\.ts$' },
+    },
+    {
+      // AI modified: mocks have two explicit dev-only import points; shared code cannot use them.
+      name: 'mock-entry-only',
+      severity: 'error',
+      from: { pathNot: '^src/(mocks/|main\\.ts$|pages/system/contacts/ContactsPage\\.vue$)' },
+      to: { path: '^src/mocks/' },
     },
   ],
   options: {

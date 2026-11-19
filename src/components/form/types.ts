@@ -98,6 +98,7 @@ export interface FormHandle<R = unknown> {
   submit: () => Promise<SubmitOutcome<R>>;
   reset: () => Promise<GuardOutcome>;
   focusField: (name: string) => boolean;
+  restoreField: (name: string) => boolean;
   readonly isDirty: boolean;
   readonly isSubmitting: boolean;
 }

@@ -203,3 +203,46 @@ test('field slots share focus and unfinished-input protection and take priority 
   await handle.submit();
   expect(save).toHaveBeenCalledWith({ name: '' });
 });
+
+// AI modified: single-condition removal must not submit or discard neighboring drafts.
+test('restoring a hidden nested field clears only its value and dirty baseline', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { keyword: '', filters: { owner: '' } },
+    fields: [
+      { name: 'keyword', label: '关键词', control: 'input' },
+      { name: 'filters.owner', label: '负责人', control: 'input', submitWhenHidden: true },
+    ],
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  await wrapper.findAll('input')[0]!.setValue('applied');
+  await wrapper.findAll('input')[1]!.setValue('林安');
+  await handle.submit();
+  await wrapper.findAll('input')[0]!.setValue('draft');
+  await wrapper.setProps({
+    fields: [
+      { name: 'keyword', label: '关键词', control: 'input' },
+      {
+        name: 'filters.owner',
+        label: '负责人',
+        control: 'input',
+        hidden: true,
+        submitWhenHidden: true,
+      },
+    ],
+  });
+  await wrapper.setProps({ protectReset: true });
+  expect(handle.restoreField('filters.owner')).toBe(false);
+  await wrapper.setProps({ protectReset: false });
+  expect(handle.restoreField('filters.owner')).toBe(true);
+  expect(handle.restoreField('__proto__.polluted')).toBe(false);
+  expect(handle.restoreField('missing')).toBe(false);
+  expect(handle.isDirty).toBe(true);
+  expect(wrapper.get('input').element.value).toBe('draft');
+  expect(save).toHaveBeenCalledTimes(1);
+  await wrapper.get('input').setValue('applied');
+  expect(handle.isDirty).toBe(false);
+  await handle.submit();
+  expect(save).toHaveBeenLastCalledWith({ keyword: 'applied', filters: { owner: '' } });
+});

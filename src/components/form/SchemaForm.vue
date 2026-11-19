@@ -1,10 +1,29 @@
 <script setup lang="ts" generic="T extends object, F extends readonly FormField<T>[], R = unknown">
-import type { VNodeChild } from 'vue';
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  readonly,
+  shallowRef,
+  toRaw,
+  useId,
+  useSlots,
+  useTemplateRef,
+  watch,
+  type VNodeChild,
+} from 'vue';
+
+import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
+
 import { useForm } from '@tanstack/vue-form';
 import { ApiError } from '@/http/api-error';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
-import { readField, omitField } from './field-path';
+import { readField, omitField, writeField } from './field-path';
 import type {
   FormSlots,
   FormField,
@@ -32,7 +51,8 @@ const emit = defineEmits<{ saved: [saved: R] }>();
 defineSlots<FormSlots<T, R>>();
 const slots = useSlots();
 const initial = copySnapshot(props.initialValues);
-const baseline = shallowRef(snapshotKey(initial));
+// AI modified: retain field-level baselines so one restored filter does not accept other drafts.
+const baseline = shallowRef(copySnapshot(initial));
 const errors = shallowRef<Record<string, string[]>>({});
 const serverErrors = shallowRef<Record<string, string>>({});
 const touched = shallowRef<ReadonlySet<string>>(new Set());
@@ -70,7 +90,7 @@ const form = useForm({
 const engineValues = form.useSelector((state) => state.values);
 const values = computed(() => engineValues.value as T);
 const isDirty = computed(
-  () => drafts.value.size > 0 || snapshotKey(values.value) !== baseline.value,
+  () => drafts.value.size > 0 || snapshotKey(values.value) !== snapshotKey(baseline.value),
 );
 function state(condition?: FieldState<T>): boolean {
   return typeof condition === 'function' ? condition(values.value) : Boolean(condition);
@@ -142,7 +162,7 @@ async function submit(): Promise<SubmitOutcome<R>> {
     // The engine invokes onSubmit indirectly; TypeScript cannot track that callback assignment.
     const submitted = outcome as SubmitOutcome<R>;
     if (submitted.status === 'success') {
-      baseline.value = snapshotKey(values.value);
+      baseline.value = copySnapshot(values.value);
       drafts.value = new Set();
       // Success cleanup is independent from consumers' notification callbacks.
       try {
@@ -198,7 +218,7 @@ async function reset(): Promise<GuardOutcome> {
   if (!alive || !props.active || isSubmitting.value) return { status: 'blocked' };
   revision++;
   form.reset(copySnapshot(initial) as Record<string, unknown>);
-  baseline.value = snapshotKey(initial);
+  baseline.value = copySnapshot(initial);
   errors.value = {};
   serverErrors.value = {};
   drafts.value = new Set();
@@ -207,6 +227,33 @@ async function reset(): Promise<GuardOutcome> {
     ? '本次保存曾出现未知结果，请关闭窗口并核实后重新打开。'
     : '';
   return { status: 'completed' };
+}
+// AI modified: removing one applied filter must preserve all other unsubmitted edits.
+function restoreField(name: string): boolean {
+  const field = props.fields.find((entry) => entry.name === name);
+  if (
+    !alive ||
+    !props.active ||
+    props.blocked ||
+    isSubmitting.value ||
+    hasUnknownOutcome.value ||
+    (props.protectReset && isDirty.value) ||
+    !field ||
+    state(field.disabled) ||
+    state(field.readonly)
+  )
+    return false;
+  const original = readField(initial, name);
+  const nextBaseline = copySnapshot(baseline.value);
+  if (!writeField(nextBaseline, name, original)) return false;
+  revision++;
+  form.setFieldValue(name, original);
+  baseline.value = nextBaseline;
+  errors.value = { ...errors.value, [name]: [] };
+  serverErrors.value = { ...serverErrors.value, [name]: '' };
+  drafts.value = new Set([...drafts.value].filter((path) => path !== name));
+  touched.value = new Set([...touched.value].filter((path) => path !== name));
+  return true;
 }
 function fieldContext(field: FormField<T>): FieldContext<string | boolean> {
   const current = readField(values.value, field.name);
@@ -232,7 +279,7 @@ function fieldContext(field: FormField<T>): FieldContext<string | boolean> {
     readonly: state(field.readonly),
     isSubmitting: isSubmitting.value,
     inputId,
-    descriptionId: `${inputId}-description`,
+    descriptionId: field.description ? `${inputId}-description` : '',
     errorId: `${inputId}-error`,
     errors: [
       ...(errors.value[field.name] ?? []),
@@ -299,6 +346,7 @@ defineExpose({
   submit,
   reset,
   focusField,
+  restoreField,
   isDirty,
   isSubmitting: readonly(isSubmitting),
 });
@@ -324,24 +372,36 @@ defineExpose({
           :disabled="context.disabled"
           :readonly="context.readonly"
           :aria-invalid="Boolean(context.errors.length)"
-          :aria-describedby="`${context.descriptionId} ${context.errorId}`"
+          :aria-describedby="
+            [context.descriptionId, context.errors.length ? context.errorId : '']
+              .filter(Boolean)
+              .join(' ') || undefined
+          "
           @update:model-value="(next) => context.update(String(next))"
           @blur="context.blur"
         />
-        <Switch
-          v-else
-          v-bind="field.props"
-          :id="context.inputId"
-          :ref="(el) => registerElement(field.name, el)"
-          :model-value="context.value === true"
-          :disabled="context.disabled || context.readonly"
-          :aria-readonly="context.readonly"
-          :aria-invalid="Boolean(context.errors.length)"
-          :aria-describedby="`${context.descriptionId} ${context.errorId}`"
-          @update:model-value="context.update"
-          @blur="context.blur"
-        />
-        <FieldDescription :id="context.descriptionId">{{ field.description }}</FieldDescription>
+        <div v-else data-slot="field-switch-control" class="flex items-center">
+          <Switch
+            v-bind="field.props"
+            :id="context.inputId"
+            :ref="(el) => registerElement(field.name, el)"
+            :model-value="context.value === true"
+            :disabled="context.disabled || context.readonly"
+            :aria-readonly="context.readonly"
+            :aria-invalid="Boolean(context.errors.length)"
+            :aria-describedby="
+              [context.descriptionId, context.errors.length ? context.errorId : '']
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
+            @update:model-value="context.update"
+            @blur="context.blur"
+          />
+        </div>
+        <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
+        <FieldDescription v-if="field.description" :id="context.descriptionId">{{
+          field.description
+        }}</FieldDescription>
         <p
           v-if="context.errors.length"
           :id="context.errorId"

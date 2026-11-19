@@ -1,4 +1,18 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { onBeforeUnmount, shallowRef } from 'vue';
+
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog';
+
 const isOpen = shallowRef(false);
 let resolveDecision: ((accepted: boolean) => void) | undefined;
 // AI modified: all discard entry points await the same confirmation, including unmount cancellation.

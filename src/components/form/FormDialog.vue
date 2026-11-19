@@ -3,6 +3,18 @@
   lang="ts"
   generic="T extends object, F extends readonly FormField<T>[], C extends EditorContext, R"
 >
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, onBeforeUnmount, readonly, shallowRef, useTemplateRef, watch } from 'vue';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+
 import { copySnapshot } from '@/composables/state-snapshot';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import SchemaForm from './SchemaForm.vue';

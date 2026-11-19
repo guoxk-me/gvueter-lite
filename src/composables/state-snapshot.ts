@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { toRaw } from 'vue';
 // AI modified: form/query contracts use JSON business values, independent from Vue proxies.
 export function copySnapshot<T>(source: T): T {
   if (source === undefined) return source;

@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { readonly, shallowRef } from 'vue';
 import { z } from 'zod';
 
 export const operationStorageKey = 'gvueter:pending-writes:v1';

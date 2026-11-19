@@ -39,13 +39,12 @@ vp run verify:all           # 快检、测试、构建、Mock 隔离、开发/�
 - `src/api/contacts/`：联系人 HTTP 请求、查询键和接口契约。
 - `src/mocks/`：仅开发使用的 MSW、IndexedDB 和故障控制面板；不进入生产构建。
 - `src/styles/main.css`：Tailwind、组件主题和 shadcn-vue 状态 variants。
-- `src/types/`：自动导入声明随源码保存，干净安装无需先启动开发服务。Vite 插件更新声明后，应将变化一同纳入版本管理。
 - `scripts/`：验证工程规则的测试；`tests/e2e/`：开发／生产外壳与导航、联系人夹具、HTTP 流程；`tests/fixtures/contacts.html` 仅供开发测试访问。
 - `dependency-cruiser.config.mjs`：基于解析后依赖的方向规则，包含类型导入、再导出、字面量动态导入和 Vue 脚本。
 
-Vue API 使用 `unplugin-auto-import` 的 Vue 预设。基础 UI 与公共组件仅从 `src/components/ui/*/index.ts`、`src/components/*/index.ts` 中明确的 Vue 组件导出自动解析，统一从公开入口导入；不扫描页面或业务目录，也不解析未公开组件、类型和样式工具函数。业务 API／逻辑、类型、脚本／渲染函数中的组件值继续显式导入，同一能力内部的相对组件导入可保留。
+Vue API、类型和所有组件统一显式导入。基础 UI 与公共组件从 `src/components/ui/*/index.ts`、`src/components/*/index.ts` 公开入口导入；同一能力内部可以使用相对导入。`defineProps`、`defineEmits` 等 Vue 编译期宏保持框架原生用法，无需导入。
 
-边界规则阻止 API 依赖 UI／页面、公共能力依赖业务、HTTP 依赖导航，以及跨资源页面的私有引用。页面边界以已规划的 `pages/<group>/<resource>/` 为单位，例如 `pages/system/users/`；新增不同层级的页面布局时必须先扩展规则及反例。动态拼接的导入路径不属于静态解析保证范围。自动导入组件由公开入口导出限定，依赖分析器不独立推断模板中未导入的组件；工具测试验证公开入口范围和同名冲突。
+边界规则阻止 API 依赖 UI／页面、公共能力依赖业务、HTTP 依赖导航，以及跨资源页面的私有引用。页面边界以已规划的 `pages/<group>/<resource>/` 为单位，例如 `pages/system/users/`；新增不同层级的页面布局时必须先扩展规则及反例。动态拼接的导入路径不属于静态解析保证范围。组件依赖通过显式 import 纳入依赖分析；类型检查拒绝未导入的组件，工具测试验证泛型组件契约与缺失导入。
 
 全部直接依赖（含开发依赖）的版本范围统一声明在 `pnpm-workspace.yaml` 的默认 `catalog` 中，`package.json` 只使用 `catalog:` 引用；具体安装版本由 `pnpm-lock.yaml` 锁定。启用 `catalogMode: strict`，新增依赖通过 `vp add <包名>`（开发依赖加 `-D`）接入 catalog；升级时更新 catalog 中的版本范围并运行 `vp install`，同时审查锁文件。CI 使用 `vp install --frozen-lockfile`。
 
@@ -73,9 +72,7 @@ HTTP 重构初次验收（2026-10-16）：同一完整命令通过，当时为 5
 
 提交前复验 Executed（2026-10-19）：移除 qs 后 `PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 全部通过，当前为 53 项测试、14 项浏览器测试，含类型／Lint／格式、依赖边界、生产构建与示例隔离。
 
-新增或调整公共组件时，在所属 index.ts 明确导出组件，重启开发服务或执行 vp run build 刷新解析表和生成声明，并提交 src/types/auto-imports.d.ts、src/types/components.d.ts 的变化。仅新建私有 .vue 文件不会使它成为自动导入组件。干净安装可先运行类型检查，不必启动开发服务；构建按实际使用生成 import，不调用 app.component 全局注册。
-
-自动导入扩展验收 Executed（2026-10-19）：完整 verify:all 通过，56 项测试、14 项浏览器测试；66 个公开组件具有生成声明。类型／Lint／格式、依赖边界、生产构建与示例隔离均通过；未新增依赖。
+2026-11-17 按用户要求移除全部自动导入：删除 Vue API／组件注入插件、生成声明及组件发现脚本。新增或调整公共组件时，在所属 index.ts 明确导出，并在使用处显式 import；无需生成或提交全局声明。
 
 项目内页面迁移验收 Executed（2026-10-26）：`PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 任务通过，56 项测试、14 项浏览器测试、类型／Lint／格式、依赖边界和生产 Mock 排除全部通过。开发／生产首页均完成新增与校验；另以冷预构建缓存复验联系人完整流程、文件进度和请求取消。未新增依赖，未接真实后端。
 

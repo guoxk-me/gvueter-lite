@@ -74,11 +74,12 @@ test('Oxlint rejects a debugger statement in normal TypeScript', () => {
   }
 }, 30_000);
 
-test('auto-imported generic components retain slot inference and reject private components and bad contracts', () => {
+// AI modified: explicit imports must preserve generic contracts and reject undeclared components.
+test('explicitly imported generic components retain slot inference and reject missing imports and bad contracts', () => {
   const fixture = mkdtempSync(resolve('node_modules/.component-contract-'));
   const source = `<script setup lang="ts">
-import type { FormField } from '@/components/form';
-import type { DataTableColumn } from '@/components/table';
+import { SchemaForm, FormDialog, type FormField } from '@/components/form';
+import { DataTable, type DataTableColumn } from '@/components/table';
 type Values = { name: string; enabled: boolean };
 type Context = { mode: 'create' } | { mode: 'edit'; id: string };
 const fields = [{ name: 'name', label: 'Name', control: 'input' }, { name: 'enabled', label: 'Enabled', control: 'switch' }] as const satisfies readonly FormField<Values>[];
@@ -100,11 +101,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
     const config = {
       extends: resolve('tsconfig.app.json'),
       compilerOptions: { incremental: false, tsBuildInfoFile: undefined },
-      include: [
-        './*.vue',
-        resolve('src/types/components.d.ts'),
-        resolve('src/types/auto-imports.d.ts'),
-      ],
+      include: ['./*.vue'],
     };
     writeFileSync(join(fixture, 'tsconfig.json'), JSON.stringify(config));
     const check = () =>
@@ -128,6 +125,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
 <FormDialog :open="false" :context="{ mode: 'edit' }" :load="load" :submit="save" :fields="fields" />
 <DataTable table-id="test" :query="query" :columns="columns"><template #cell-name="{ row }">{{ row.absent }}</template></DataTable>
 <PrivatePage />
+<Button />
 </template>`,
     );
     const invalid = check();
@@ -139,6 +137,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
     expect(diagnostics).toContain('id');
     expect(diagnostics).toContain('absent');
     expect(diagnostics).toContain('PrivatePage');
+    expect(diagnostics).toContain('Button');
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

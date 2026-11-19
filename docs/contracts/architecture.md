@@ -54,13 +54,11 @@ docs/                        # PRD、架构说明及接入文档
 - config 管开发默认与部署输入校验；可变偏好由 stores 及持久化负责；locales 管前端文案。Vue 组件 PascalCase，其他文件 kebab-case，严格 TypeScript，避免 any。
 - 自有公共能力显式维护小型公开入口，内部直接相对导入；不设全项目总入口、万能 utils、空分层、packages 工作区或插件平台。
 
-## 2. 自动导入、示例与验证
+## 2. 显式导入、示例与验证
 
-2026-10-19 按用户确认扩展：Vue API 使用 unplugin-auto-import 的 Vue 预设；unplugin-vue-components 只解析 src/components/ui/*/index.ts 与 src/components/*/index.ts 中 `export { default as Name } from './Name.vue'` 形式的公开组件，运行时导入指向公开入口。工具使用 TypeScript 语法树识别多行导出并拒绝同名冲突，不执行组件入口代码；不扫描 pages／api／业务目录，不将未公开文件、类型或样式工具函数作为组件。
+2026-11-17 按用户要求统一显式导入，替代此前的自动导入方案。Vue API 与类型从 vue 导入；基础 UI 和公共能力组件从 src/components/ui/*/index.ts、src/components/*/index.ts 的公开入口导入。同一能力内部保留相对引用，页面私有组件在使用处显式导入。Vue 的 defineProps、defineEmits 等编译期宏保持原生用法。
 
-业务 API／逻辑／类型继续显式导入；TS／渲染函数中作为值使用的组件也显式导入。同一能力内部的相对组件引用与社区 UI 源码中的显式导入可保留。公共组件尚无公开入口时仍显式引用，例如内部 DiscardDialog。新增／变更公开导出后重启开发服务或构建，更新解析表与 src/types 中的生成声明。声明包含完整公开组件集合，与按需插入的运行时 import 分开，不做 app.component 全局注册。
-
-Executed（2026-10-19）：自动导入扩展后 `PLAYWRIGHT_CHANNEL=chrome vp run verify:all` 8/8 任务通过，含 14 个测试文件共 56 项测试、14 项浏览器测试、类型／Lint／格式、依赖边界（144 modules、468 dependencies）、生产构建和示例隔离。66 个公开组件均有生成声明；测试覆盖私有页面／未公开组件／样式助手排除、同名冲突、全量声明一致性，以及不显式导入的泛型组件正负向编译。未新增依赖。
+不再配置自动导入插件、扫描组件导出或维护全局生成声明。新增／变更公开导出后，在消费文件更新 import；依赖分析器直接检查这些依赖，vue-tsc 检查未导入组件与泛型组件契约。工具测试覆盖显式导入的泛型插槽推断、错误属性以及缺失组件导入。
 
 2026-10-26 修订：取消独立 examples 目录、HTML 和启动模式。联系人位于 src/pages/system/contacts，传输和契约位于 src/api/contacts，查询组合留在页面内，保持 api 不依赖 UI／Query。App.vue 组合页面和通知出口，main.ts 装配 QueryClient 与当前本地身份适配器；不新增 Router／Pinia。
 

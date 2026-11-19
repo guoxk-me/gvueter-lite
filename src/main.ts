@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { createApp } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';

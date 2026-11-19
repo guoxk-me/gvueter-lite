@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { watch } from 'vue';
 import type { Router } from 'vue-router';
 import type { Session } from '../auth/session';
 import { pageRoutes } from './routes';

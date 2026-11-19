@@ -1,15 +1,8 @@
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
-import AutoImport from 'unplugin-auto-import/vite';
-import Components from 'unplugin-vue-components/vite';
 import { defineConfig, type Plugin } from 'vite-plus';
 import { msw } from 'msw/vite';
-import { discoverPublicComponents } from './scripts/component-auto-imports.ts';
-
-const root = fileURLToPath(new URL('.', import.meta.url));
-const publicComponents = discoverPublicComponents(root);
-const componentImports = new Map(publicComponents.map((component) => [component.name, component]));
 
 // AI modified: an inactive mock worker must return a recoverable API error instead of Vite's HTML fallback.
 const mockApiFallback: Plugin = {
@@ -36,7 +29,7 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
   optimizeDeps: {
     entries: ['index.html'],
-    // AI modified: auto-imported UI is discovered after scanning; prebundle its shared Vue runtime up front.
+    // AI modified: prebundle shared UI dependencies to keep a single Vue runtime during development.
     include: ['vue', 'reka-ui', '@lucide/vue', '@vueuse/core'],
   },
   plugins: [
@@ -57,21 +50,9 @@ export default defineConfig(({ mode, command, isPreview }) => ({
         }
       },
     },
+    // AI modified: Vue APIs and components are imported in source; no import-injection plugins.
     vue(),
     tailwindcss(),
-    AutoImport({
-      // AI modified: use the maintained Vue preset; business modules are never scanned.
-      imports: ['vue'],
-      dts: 'src/types/auto-imports.d.ts',
-    }),
-    Components({
-      // AI modified: public entry exports drive both runtime imports and clean-install types.
-      dirs: [],
-      resolvers: [(name) => componentImports.get(name)],
-      types: publicComponents.map(({ name, from }) => ({ from, names: [name] })),
-      syncMode: 'overwrite',
-      dts: 'src/types/components.d.ts',
-    }),
   ],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   fmt: {
@@ -80,7 +61,6 @@ export default defineConfig(({ mode, command, isPreview }) => ({
       'docs/**',
       'pnpm-lock.yaml',
       'dist/**',
-      'src/types/*.d.ts',
       'test-results/**',
       'playwright-report/**',
     ],
@@ -91,7 +71,7 @@ export default defineConfig(({ mode, command, isPreview }) => ({
     rules: { 'no-debugger': 'error', 'typescript/no-explicit-any': 'error' },
     // AI modified: vue-tsc owns SFC types; lint never loads an ESLint compatibility plugin.
     options: { typeAware: false, typeCheck: false },
-    ignorePatterns: ['src/types/*.d.ts', 'dist/**', 'test-results/**', 'playwright-report/**'],
+    ignorePatterns: ['dist/**', 'test-results/**', 'playwright-report/**'],
   },
   test: {
     environment: 'happy-dom',

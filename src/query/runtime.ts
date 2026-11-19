@@ -1,4 +1,6 @@
-import type { InjectionKey, Ref } from 'vue';
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { inject, shallowRef, watch, type InjectionKey, type Ref } from 'vue';
+
 import { QueryCache, QueryClient } from '@tanstack/vue-query';
 import { ApiError } from '@/http';
 import { canRetryRead } from './error-policy';

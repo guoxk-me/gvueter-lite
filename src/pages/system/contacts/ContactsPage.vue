@@ -1,8 +1,16 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, defineAsyncComponent, h, onBeforeUnmount, shallowRef } from 'vue';
+
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { DataTable, type DataTableColumn, type TableRequest } from '@/components/table';
+import { Badge } from '@/components/ui/badge';
+import { FormDialog, type FormField } from '@/components/form';
+
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
-import type { DataTableColumn, TableRequest } from '@/components/table';
-import type { FormField } from '@/components/form';
+
 import { useQueryRuntime } from '@/query/runtime';
 import { useResourceMutation } from '@/query/use-resource-mutation';
 import { contactKeys, saveContact, verifyContact } from '@/api/contacts';

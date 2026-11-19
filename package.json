@@ -49,8 +49,6 @@
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
     "typescript": "catalog:",
-    "unplugin-auto-import": "catalog:",
-    "unplugin-vue-components": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "vue-tsc": "catalog:"

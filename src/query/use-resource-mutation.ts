@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, shallowRef, watch } from 'vue';
 import { onlineManager, useMutation } from '@tanstack/vue-query';
 import { ApiError } from '@/http';
 import { isDefiniteRejection } from './error-policy';

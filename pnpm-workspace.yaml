@@ -1,6 +1,7 @@
 # AI modified: centralize direct dependency versions and enforce catalog use on add.
 catalogMode: strict
 catalog:
+  '@internationalized/date': '3.12.4'
   '@tanstack/vue-form': '1.33.5'
   '@tanstack/vue-query': '5.104.3'
   '@tanstack/vue-table': '9.3.1'

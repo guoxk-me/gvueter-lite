@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { House, X } from '@lucide/vue';
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+
 import {
-  ContextMenuRoot,
+  ContextMenu,
   ContextMenuTrigger,
-  ContextMenuPortal,
   ContextMenuContent,
+  ContextMenuGroup,
   ContextMenuItem,
-} from 'reka-ui';
+} from '@/components/ui/context-menu';
+import { Button } from '@/components/ui/button';
+
+import { House, X } from '@lucide/vue';
+import { useResizeObserver } from '@vueuse/core';
 import { RouterLink } from 'vue-router';
 import type { PageTab } from './use-shell-navigation';
 const props = defineProps<{ tabs: PageTab[]; activeName?: string; busy: boolean }>();
@@ -55,28 +61,43 @@ function openKeyboardMenu(event: KeyboardEvent) {
     }),
   );
 }
-// AI modified: active labels remain visible when the open-tab strip overflows; links retain browser navigation semantics.
+// AI modified: track both scrolling and available width so the selected tab survives breakpoint and sidebar changes.
+const canScrollLeft = shallowRef(false);
+const canScrollRight = shallowRef(false);
+function updateScrollHints() {
+  const strip = tabbar.value;
+  if (!strip) return;
+  canScrollLeft.value = strip.scrollLeft > 1;
+  canScrollRight.value = strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
+}
+function revealActiveTab() {
+  const active = tabbar.value?.querySelector<HTMLElement>('[data-active="true"]');
+  active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  updateScrollHints();
+}
+useResizeObserver(tabbar, revealActiveTab);
 watch(
   () => [props.activeName, props.tabs.length],
   async () => {
     await nextTick();
-    const active = tabbar.value?.querySelector<HTMLElement>('[aria-current="page"]');
-    active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    revealActiveTab();
   },
 );
 </script>
 <template>
-  <!-- AI modified: subtract the tab's 12px inset and 1px border from the shared 32px content baseline. -->
+  <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
+  <!-- AI modified: align tab labels with the responsive content gutter, accounting for the tab inset and border. -->
   <div
-    class="relative flex h-11 shrink-0 items-end bg-card pr-6 pl-[calc(1.25rem-1px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border"
+    class="relative flex h-11 min-w-0 shrink-0 items-end bg-card pr-[var(--shell-content-gutter)] pl-[calc(var(--shell-content-gutter)-13px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border"
   >
     <nav
       ref="tabbar"
+      @scroll.passive="updateScrollHints"
       aria-label="已打开的页面"
       class="relative flex h-full min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none]"
     >
       <!-- AI modified: each context menu targets the clicked tab, including inactive tabs, without navigating first. -->
-      <ContextMenuRoot v-for="tab in tabs" :key="tab.name">
+      <ContextMenu v-for="tab in tabs" :key="tab.name">
         <ContextMenuTrigger as-child>
           <div
             :data-page-tab="tab.name"
@@ -95,18 +116,20 @@ watch(
               :data-tab-name="tab.name"
               :aria-current="tab.name === activeName ? 'page' : undefined"
               class="flex h-full items-center gap-2 rounded-t-lg px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              :class="tab.name !== 'home' && 'pr-9'"
+              :class="tab.name !== 'home' && 'pr-10 md:pr-9'"
               ><House v-if="tab.name === 'home'" :size="14" aria-hidden="true" />{{
                 tab.title
               }}</RouterLink
             >
-            <!-- AI modified: expand the close target while preserving its icon center and tab width. -->
-            <button
+            <!-- AI modified: reserve more room for touch close controls without crowding the page label. -->
+            <Button
+              variant="ghost"
               v-if="tab.name !== 'home'"
               type="button"
               :aria-label="`关闭${tab.title}标签`"
               :disabled="busy"
-              class="shell-tab-close absolute inset-y-0 right-[3px] my-auto flex size-6 items-center justify-center rounded-md text-stone-500 transition-opacity duration-150 hover:bg-stone-200/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 motion-reduce:transition-none"
+              size="icon"
+              class="shell-tab-close absolute inset-y-0 right-[3px] my-auto flex size-8 items-center justify-center rounded-md text-stone-500 transition-opacity duration-150 hover:bg-stone-200/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 md:size-6 motion-reduce:transition-none"
               :class="
                 tab.name !== activeName &&
                 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
@@ -114,24 +137,25 @@ watch(
               @click="emit('close', [tab.name])"
             >
               <X :size="12" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         </ContextMenuTrigger>
-        <ContextMenuPortal
-          ><ContextMenuContent
-            :side-offset="6"
-            :data-tab-menu="tab.name"
-            @close-auto-focus.prevent="restoreMenuFocus(tab.name)"
-            class="shell-theme shell-popover z-50 min-w-36 rounded-[10px] border border-border bg-popover p-1 text-[13px] text-muted-foreground shadow-[0_6px_20px_-6px_#1c19171f]"
-          >
+        <ContextMenuContent
+          :side-offset="6"
+          :data-tab-menu="tab.name"
+          @close-auto-focus.prevent="restoreMenuFocus(tab.name)"
+          class="shell-theme shell-popover min-w-36 rounded-[10px] border border-border bg-popover p-1 text-[13px] text-muted-foreground shadow-[0_6px_20px_-6px_#1c19171f]"
+        >
+          <ContextMenuGroup>
+            <!-- AI modified: touch menu rows match the 44px mobile actions while desktop stays compact. -->
             <ContextMenuItem
-              class="cursor-default rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40"
+              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
               :disabled="busy || tab.name === 'home'"
               @select="emit('close', [tab.name])"
               >关闭当前</ContextMenuItem
             >
             <ContextMenuItem
-              class="cursor-default rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40"
+              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
               :disabled="
                 busy ||
                 !tabs.some((pageTab) => pageTab.name !== 'home' && pageTab.name !== tab.name)
@@ -147,7 +171,7 @@ watch(
               >关闭其他</ContextMenuItem
             >
             <ContextMenuItem
-              class="cursor-default rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40"
+              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
               :disabled="busy || tabs.length === 1"
               @select="
                 emit(
@@ -157,10 +181,23 @@ watch(
               "
               >关闭全部</ContextMenuItem
             >
-          </ContextMenuContent></ContextMenuPortal
+          </ContextMenuGroup></ContextMenuContent
         >
-      </ContextMenuRoot>
+      </ContextMenu>
     </nav>
+    <!-- AI modified: subtle non-interactive edges expose hidden tabs without consuming toolbar space. -->
+    <span
+      v-if="canScrollLeft"
+      aria-hidden="true"
+      data-scroll-edge="start"
+      class="pointer-events-none absolute inset-y-px left-[calc(var(--shell-content-gutter)-13px)] w-3 bg-linear-to-r from-card to-transparent"
+    />
+    <span
+      v-if="canScrollRight"
+      aria-hidden="true"
+      data-scroll-edge="end"
+      class="pointer-events-none absolute inset-y-px right-[var(--shell-content-gutter)] w-3 bg-linear-to-l from-card to-transparent"
+    />
   </div>
 </template>
 

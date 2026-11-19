@@ -58,15 +58,20 @@ test('login has a standalone layout and returning home restores the existing she
 });
 test('direct links render placeholders and query changes reuse the existing tab', async () => {
   const { wrapper, router } = await openApp('/examples/forms?mode=first');
-  expect(wrapper.get('h1').text()).toBe('表单示例');
+  // AI modified: a single header title identifies the main content without a duplicate body heading.
+  expect(wrapper.findAll('h1')).toHaveLength(1);
+  expect(wrapper.get('header h1').text()).toBe('表单示例');
+  expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
   expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件示例');
   expect(wrapper.find('main table').exists()).toBe(false);
   expect(wrapper.text()).not.toContain('新增联系人');
+  const pageContent = wrapper.get('.shell-page').element;
   await router.push('/examples/forms?mode=second');
   await flushPromises();
   const tabs = wrapper.get('nav[aria-label="已打开的页面"]');
   expect(tabs.findAll('a')).toHaveLength(2);
   expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/examples/forms?mode=second');
+  expect(wrapper.get('.shell-page').element).toBe(pageContent);
 });
 test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
   const { wrapper, router } = await openApp();

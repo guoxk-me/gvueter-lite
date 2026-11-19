@@ -1,3 +1,5 @@
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter, isNavigationFailure } from 'vue-router';
 import { appBrand } from '../config/brand';
 import { menuGroups, pageRoutes, type ShellPage } from '../router/routes';

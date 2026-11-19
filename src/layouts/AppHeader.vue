@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { ChevronRight, Search, SlidersHorizontal, Maximize, Minimize } from '@lucide/vue';
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, shallowRef } from 'vue';
+
+import { Button } from '@/components/ui/button';
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+
+import { ChevronRight, Search, SlidersHorizontal, Maximize, Minimize, Menu } from '@lucide/vue';
 import { useFullscreen } from '@vueuse/core';
-import {
-  TooltipContent,
-  TooltipPortal,
-  TooltipProvider,
-  TooltipRoot,
-  TooltipTrigger,
-} from 'reka-ui';
 import { toast } from 'vue-sonner';
 import HeaderAccount from './HeaderAccount.vue';
-defineProps<{ title: string; parent: string }>();
-const emit = defineEmits<{ search: []; settings: [] }>();
+defineProps<{ title: string; parent: string; isNavigationOpen: boolean; isModalOpen: boolean }>();
+const emit = defineEmits<{ search: []; settings: []; menu: [] }>();
 const { isFullscreen, isSupported, toggle } = useFullscreen();
 // AI modified: advertise the platform's search modifier without changing the existing shortcut behavior.
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
@@ -41,39 +40,53 @@ async function toggleFullscreen() {
 // AI modified: a compact, borderless header groups the quiet breadcrumb with the page tabs below.
 </script>
 <template>
-  <header class="flex h-14 shrink-0 items-center gap-4 bg-card pr-6 pl-8">
+  <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
+  <!-- AI modified: shared content gutters and compact tools keep the header aligned at each viewport width. -->
+  <header
+    class="flex h-14 min-w-0 shrink-0 items-center gap-2 bg-card px-3 md:gap-4 md:px-[var(--shell-content-gutter)]"
+  >
+    <Button
+      variant="ghost"
+      size="icon"
+      class="size-10 shrink-0 md:hidden"
+      aria-label="打开导航菜单"
+      aria-controls="mobile-navigation"
+      :aria-expanded="isNavigationOpen"
+      @click="emit('menu')"
+    >
+      <Menu aria-hidden="true" />
+    </Button>
     <nav
       aria-label="面包屑"
-      class="flex items-center gap-2.5 whitespace-nowrap text-xs text-stone-500"
+      class="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-stone-500"
     >
-      <span>{{ parent }}</span
-      ><ChevronRight :size="12" aria-hidden="true" /><span
-        aria-current="page"
-        class="font-normal"
-        >{{ title }}</span
-      >
+      <span class="hidden md:inline">{{ parent }}</span
+      ><ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 md:block" />
+      <h1 id="shell-page-title" aria-current="page" class="truncate font-normal">{{ title }}</h1>
     </nav>
-    <div class="ml-auto flex items-center gap-2">
-      <button
+    <!-- AI modified: keep 8px between tools and a modest 12px separation around the search and account groups. -->
+    <div class="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+      <Button
+        variant="ghost"
         type="button"
         aria-label="搜索菜单"
         :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'"
-        class="mr-2 flex h-9 w-[208px] items-center gap-2 rounded-lg border border-border/70 bg-background px-3 text-[13px] text-muted-foreground hover:bg-stone-200/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-stone-200/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-[208px] lg:justify-start lg:border lg:border-border/70 lg:bg-background lg:px-3"
         @click="emit('search')"
       >
-        <Search :size="16" aria-hidden="true" /><span>搜索菜单...</span
-        ><kbd class="ml-auto pl-2 font-sans text-[11px] text-stone-500">{{
+        <Search :size="16" aria-hidden="true" /><span class="hidden lg:inline">搜索菜单...</span
+        ><kbd class="ml-auto hidden pl-2 font-sans text-xs text-muted-foreground lg:block">{{
           isMac ? '⌘ K' : 'Ctrl K'
         }}</kbd>
-      </button>
+      </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
-        <TooltipRoot>
+        <Tooltip>
           <TooltipTrigger as-child>
             <Button
               variant="ghost"
               size="icon"
-              class="size-9 rounded-lg text-muted-foreground aria-disabled:opacity-50"
+              class="hidden size-9 rounded-lg text-muted-foreground aria-disabled:opacity-50 md:inline-flex"
               :aria-disabled="!canFullscreen || isFullscreenPending"
               :aria-label="fullscreenLabel"
               :aria-pressed="isFullscreen"
@@ -81,40 +94,30 @@ async function toggleFullscreen() {
               ><component :is="isFullscreen ? Minimize : Maximize" aria-hidden="true"
             /></Button>
           </TooltipTrigger>
-          <TooltipPortal>
-            <TooltipContent
-              side="bottom"
-              :side-offset="8"
-              class="shell-popover z-50 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground shadow-sm"
-            >
-              {{ fullscreenHint }}
-            </TooltipContent>
-          </TooltipPortal>
-        </TooltipRoot>
-        <TooltipRoot>
+
+          <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+            {{ fullscreenHint }}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
           <TooltipTrigger as-child>
             <Button
               variant="ghost"
               size="icon"
-              class="size-9 rounded-lg text-muted-foreground"
+              class="size-10 rounded-lg text-muted-foreground md:size-9"
               aria-label="显示偏好"
               @click="emit('settings')"
               ><SlidersHorizontal aria-hidden="true"
             /></Button>
           </TooltipTrigger>
-          <TooltipPortal>
-            <TooltipContent
-              side="bottom"
-              :side-offset="8"
-              class="shell-popover z-50 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground shadow-sm"
-            >
-              显示偏好
-            </TooltipContent>
-          </TooltipPortal>
-        </TooltipRoot>
+
+          <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+            显示偏好
+          </TooltipContent>
+        </Tooltip>
       </TooltipProvider>
-      <div class="ml-2 border-l border-border pl-3">
-        <HeaderAccount />
+      <div class="ml-1 border-l border-border pl-1 md:pl-2">
+        <HeaderAccount :is-modal-open="isModalOpen" />
       </div>
     </div>
   </header>

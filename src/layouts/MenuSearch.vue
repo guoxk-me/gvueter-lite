@@ -1,4 +1,24 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogClose,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+  InputGroupButton,
+} from '@/components/ui/input-group';
+
 import { useOverlayFocus } from './use-overlay-focus';
 import { X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
@@ -10,12 +30,23 @@ function focusQuery() {
   document.getElementById('menu-query')?.focus();
 }
 const query = shallowRef('');
+// AI modified: clearing a search returns typing focus after either reset button disappears.
+function clearQuery() {
+  query.value = '';
+  focusQuery();
+}
 const activeIndex = shallowRef(0);
 const results = useTemplateRef<HTMLElement>('results');
 const router = useRouter();
-const matches = computed(() =>
-  pageRoutes.filter((page) => page.meta.title.includes(query.value.trim())),
-);
+// AI modified: group labels visible in search results also lead to their child pages.
+const matches = computed(() => {
+  const keyword = query.value.trim();
+  return pageRoutes.filter((page) => {
+    const groupTitle =
+      menuGroups.find((group) => group.id === page.meta.group)?.title ?? '工作空间';
+    return page.meta.title.includes(keyword) || groupTitle.includes(keyword);
+  });
+});
 const activePage = computed(() => matches.value[activeIndex.value]);
 watch(open, (isOpen) => {
   if (isOpen) {
@@ -59,23 +90,21 @@ async function navigate(name: string) {
       @close-auto-focus.prevent="restoreFocus"
       :show-close-button="false"
       overlay-class="shell-overlay"
-      class="shell-theme shell-popover top-[min(12vh,96px)] flex max-h-[84dvh] translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[520px]"
+      class="shell-theme shell-popover shell-search-dialog top-[min(12vh,96px)] flex max-h-[84dvh] translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[520px]"
     >
-      <DialogHeader class="shrink-0 flex-row items-center justify-between px-5 py-3"
+      <DialogHeader
+        class="shell-search-header shrink-0 flex-row items-center justify-between px-5 py-3"
         ><DialogTitle class="text-base font-semibold">搜索菜单</DialogTitle
         ><DialogClose as-child
-          ><Button variant="ghost" size="icon" aria-label="关闭搜索"
+          ><Button variant="ghost" size="icon" class="size-10 md:size-8" aria-label="关闭搜索"
             ><X aria-hidden="true" /></Button></DialogClose
       ></DialogHeader>
       <DialogDescription class="sr-only">输入菜单名称，选择要打开的页面。</DialogDescription>
       <div class="flex min-h-0 flex-col px-5 pb-3">
-        <label for="menu-query" class="sr-only">菜单名称</label>
-        <div class="relative shrink-0">
-          <Search
-            :size="16"
-            aria-hidden="true"
-            class="absolute top-3.5 left-3 text-stone-500"
-          /><Input
+        <Label for="menu-query" class="sr-only">菜单名称</Label>
+        <!-- AI modified: addons share the input height and keep the clear action reachable without absolute offsets. -->
+        <InputGroup class="h-[42px] shrink-0">
+          <InputGroupInput
             id="menu-query"
             role="combobox"
             aria-autocomplete="list"
@@ -88,53 +117,96 @@ async function navigate(name: string) {
             @update:model-value="query = String($event)"
             autofocus
             placeholder="输入菜单名称"
-            class="h-[42px] rounded-lg pl-9 text-[13px]"
+            class="h-full"
             @keydown="chooseResult"
           />
-        </div>
-        <div
-          id="menu-results"
-          ref="results"
-          role="listbox"
-          class="mt-3 flex min-h-0 flex-col gap-1 overflow-y-auto [scrollbar-width:thin]"
-          aria-label="搜索结果"
-        >
-          <button
-            v-for="(page, index) in matches"
-            :key="page.name"
-            :id="`menu-result-${page.name}`"
-            type="button"
-            role="option"
-            :aria-selected="index === activeIndex"
-            :tabindex="-1"
-            class="flex shrink-0 items-center gap-3 rounded-lg p-[11px] text-left text-[13px]"
-            :class="
-              index === activeIndex ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-            "
-            @pointermove="activeIndex = index"
-            @mousedown.prevent
-            @click="navigate(page.name)"
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          <InputGroupAddon align="inline-end" class="py-0">
+            <InputGroupButton
+              v-if="query.length"
+              size="icon-sm"
+              aria-label="清空搜索关键词"
+              class="size-10 md:size-8"
+              @click="clearQuery"
+              ><X aria-hidden="true"
+            /></InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        <!-- AI modified: results and empty-state recovery share the same bounded scroll area. -->
+        <div class="shell-search-results mt-3 min-h-0 overflow-y-auto [scrollbar-width:thin]">
+          <div
+            id="menu-results"
+            ref="results"
+            role="listbox"
+            class="flex flex-col gap-1"
+            aria-label="搜索结果"
           >
-            <ShellIcon :name="page.meta.icon" class="size-4" /><span>{{ page.meta.title }}</span
-            ><small class="ml-auto text-[11px] text-stone-500">{{
-              menuGroups.find((group) => group.id === page.meta.group)?.title ?? '工作空间'
-            }}</small>
-          </button>
+            <Button
+              variant="ghost"
+              v-for="(page, index) in matches"
+              :key="page.name"
+              :id="`menu-result-${page.name}`"
+              type="button"
+              role="option"
+              :aria-selected="index === activeIndex"
+              :tabindex="-1"
+              class="flex h-auto justify-start shrink-0 items-center gap-3 rounded-lg p-[11px] text-left text-[13px]"
+              :class="
+                index === activeIndex ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+              "
+              @pointermove="activeIndex = index"
+              @mousedown.prevent
+              @click="navigate(page.name)"
+            >
+              <ShellIcon :name="page.meta.icon" class="size-4" /><span>{{ page.meta.title }}</span
+              ><small class="ml-auto text-xs text-muted-foreground">{{
+                menuGroups.find((group) => group.id === page.meta.group)?.title ?? '工作空间'
+              }}</small>
+            </Button>
+          </div>
+          <div
+            v-if="!matches.length"
+            class="shell-search-empty py-5 text-center text-sm text-muted-foreground"
+          >
+            <p role="status">没有匹配的菜单</p>
+            <Button variant="ghost" class="mt-2 h-10 text-[13px] md:h-8" @click="clearQuery"
+              >清空关键词</Button
+            >
+          </div>
         </div>
-        <p
-          v-if="!matches.length"
-          role="status"
-          class="py-5 text-center text-sm text-muted-foreground"
-        >
-          没有匹配的菜单
-        </p>
       </div>
       <p
         id="menu-search-help"
-        class="shrink-0 border-t border-border/70 px-5 py-3 text-[11px] text-stone-500"
+        class="shell-search-help shrink-0 border-t border-border/70 px-5 py-3 text-xs text-muted-foreground"
       >
-        ↑ ↓ 选择 · Enter 打开 · Esc 关闭
+        <!-- AI modified: hints describe available actions and fit the current viewport. -->
+        <template v-if="matches.length">
+          <span class="md:hidden">点击菜单打开</span>
+          <span class="hidden md:inline">↑ ↓ 选择 · Enter 打开 · Esc 关闭</span>
+        </template>
+        <span v-else>换个关键词试试，或清空后查看全部菜单。</span>
       </p>
     </DialogContent></Dialog
   >
 </template>
+
+<style scoped>
+/* AI modified: use available height on short screens without reducing input or touch-control sizes. */
+@media (max-height: 320px) {
+  /* The dialog root is teleported by the shared wrapper, outside this component's scoped root. */
+  :global(.shell-search-dialog) {
+    top: 8px;
+    max-height: calc(100dvh - 16px);
+  }
+  .shell-search-header,
+  .shell-search-empty {
+    padding-block: 4px;
+  }
+  .shell-search-results {
+    margin-top: 8px;
+  }
+  .shell-search-help {
+    padding-block: 6px;
+  }
+}
+</style>

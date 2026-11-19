@@ -189,6 +189,8 @@
 
 /* AI modified: basic.pen light tokens scope the shell and its portals without changing business fixtures. */
 .shell-theme {
+  /* AI modified: shared 16px mobile and 24px desktop gutters keep chrome and content compact and aligned. */
+  --shell-content-gutter: 16px;
   --background: #fafaf9;
   --foreground: #1c1917;
   --card: #ffffff;
@@ -210,9 +212,21 @@
   --radius: 0.5rem;
 }
 
+@media (min-width: 768px) {
+  .shell-theme {
+    --shell-content-gutter: 24px;
+  }
+}
+
 /* AI modified: stable rows and mounted labels let interrupted transitions reverse from their current position. */
 .shell-frame {
   transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* AI modified: switch to the mobile canvas immediately instead of squeezing the header during a sidebar transition. */
+@media (max-width: 767px) {
+  .shell-frame {
+    transition: none;
+  }
 }
 .shell-menu-row {
   width: 100%;
@@ -244,13 +258,14 @@
   position: relative;
   display: grid;
   grid-template-rows: 1fr;
-  margin-bottom: 8px;
+  /* AI modified: keep section captions close to their rows, with more space between distinct groups. */
+  margin-bottom: 6px;
   transition:
     grid-template-rows 220ms cubic-bezier(0.2, 0, 0, 1),
     margin 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 .shell-section--group {
-  margin-top: 16px;
+  margin-top: 20px;
 }
 .shell-section--group::after {
   content: '';
@@ -307,6 +322,19 @@
 .shell-flyout-leave-active {
   pointer-events: none;
 }
+/* AI modified: 200ms makes the entry fade perceptible without movement or an exit wait. */
+.shell-page {
+  animation: shell-page-in 200ms ease-out;
+}
+@keyframes shell-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* AI modified: portal surfaces share quiet motion; the right-hand drawer slides rather than zooms. */
 .shell-popover[data-state='open'],
 .shell-popover[data-state='delayed-open'],
@@ -320,11 +348,30 @@
 .shell-drawer[data-state='open'] {
   animation: shell-drawer-in 200ms cubic-bezier(0.2, 0, 0, 1);
 }
+/* AI modified: the navigation drawer enters from its own edge and gives touch links larger targets. */
+.shell-navigation {
+  --shell-drawer-offset: -100%;
+}
+.shell-navigation .shell-menu-row,
+.shell-navigation nav a {
+  min-height: 44px;
+}
 .shell-drawer[data-state='closed'] {
   animation: shell-drawer-out 160ms ease-in;
   pointer-events: none;
 }
+/* AI modified: size portaled preference switches and their thumbs together to preserve endpoint alignment. */
+.shell-theme .shell-preference-switch[data-size='default'] {
+  width: 44px;
+  height: 24px;
+}
+.shell-theme .shell-preference-switch [data-slot='switch-thumb'] {
+  width: 22px;
+  height: 22px;
+}
+/* AI modified: keep the underlying page recognizable while shell dialogs hold focus. */
 .shell-overlay {
+  backdrop-filter: blur(2px);
   animation-duration: 140ms;
 }
 .shell-overlay[data-state='closed'] {
@@ -342,7 +389,7 @@
 }
 @keyframes shell-drawer-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(var(--shell-drawer-offset, 100%));
   }
   to {
     transform: translateX(0);
@@ -364,10 +411,11 @@
     transform: translateX(0);
   }
   to {
-    transform: translateX(100%);
+    transform: translateX(var(--shell-drawer-offset, 100%));
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .shell-page,
   .shell-popover[data-state],
   .shell-drawer[data-state],
   .shell-overlay[data-state] {

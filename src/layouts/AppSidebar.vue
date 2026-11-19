@@ -1,12 +1,20 @@
 <script setup lang="ts">
-// AI modified: align the brand with the header and use fine structural dividers to define the sidebar.
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { shallowRef } from 'vue';
+
+import { TooltipProvider } from '@/components/ui/tooltip';
+
+// AI modified: keep the brand aligned with the header while leaving the logo and menu area visually continuous.
 import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
 import { menuGroups, pageRoutes, type MenuGroup } from '../router/routes';
 import SidebarLink from './SidebarLink.vue';
 import SidebarGroup from './SidebarGroup.vue';
 defineProps<{ collapsed: boolean }>();
-const expanded = reactive({ components: true, system: true });
+// AI modified: emit group changes to the persistent shell instead of resetting on each mount.
+const expandedGroups = defineModel<Record<MenuGroup, boolean>>('expandedGroups', {
+  required: true,
+});
 const flyout = shallowRef<MenuGroup | null>(null);
 const rootPages = pageRoutes.filter((page) => !page.meta.group);
 const groups = menuGroups.map((group) => ({
@@ -15,6 +23,7 @@ const groups = menuGroups.map((group) => ({
 }));
 </script>
 <template>
+  <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
   <aside
     id="app-sidebar"
     :data-collapsed="collapsed"
@@ -24,7 +33,7 @@ const groups = menuGroups.map((group) => ({
     <RouterLink
       to="/"
       :aria-label="`${appBrand.name} ${appBrand.edition} 首页`"
-      class="flex h-14 shrink-0 border-b border-border items-center gap-2.5 overflow-hidden whitespace-nowrap px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      class="flex h-14 shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <!-- AI modified: keep the mark anchored during collapse; only the wordmark fades away. -->
       <img :src="appBrand.logoUrl" alt="" width="32" height="32" class="size-8 shrink-0" />
@@ -37,34 +46,47 @@ const groups = menuGroups.map((group) => ({
         </span>
       </div>
     </RouterLink>
-    <nav
-      aria-label="主导航"
-      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-4 pb-4 [scrollbar-width:thin]"
-      @scroll="flyout = null"
-    >
-      <!-- AI modified: keep section labels mounted so their space can collapse continuously. -->
-      <div class="shell-section" :aria-hidden="collapsed">
-        <div class="min-h-0 overflow-hidden">
-          <p class="shell-menu-label px-3 text-[11px] tracking-wide text-stone-500">工作空间</p>
+    <!-- AI modified: reduce the logo-to-menu gap now that the brand row has no divider. -->
+    <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
+      <nav
+        aria-label="主导航"
+        class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-4 [scrollbar-width:thin]"
+        @scroll="flyout = null"
+      >
+        <!-- AI modified: keep section labels mounted so their space can collapse continuously. -->
+        <div class="shell-section" :aria-hidden="collapsed">
+          <div class="min-h-0 overflow-hidden">
+            <p class="shell-menu-label px-3 text-xs tracking-wide text-muted-foreground">
+              工作空间
+            </p>
+          </div>
         </div>
-      </div>
-      <SidebarLink v-for="page in rootPages" :key="page.name" :page="page" :collapsed="collapsed" />
-      <div class="shell-section shell-section--group" :aria-hidden="collapsed">
-        <div class="min-h-0 overflow-hidden">
-          <p class="shell-menu-label px-3 text-[11px] tracking-wide text-stone-500">示例与管理</p>
-        </div>
-      </div>
-      <div>
-        <SidebarGroup
-          v-for="group in groups"
-          :key="group.id"
-          v-model:expanded="expanded[group.id]"
-          v-model:flyout="flyout"
-          :group="group"
-          :pages="group.pages"
+        <SidebarLink
+          v-for="page in rootPages"
+          :key="page.name"
+          :page="page"
           :collapsed="collapsed"
         />
-      </div>
-    </nav>
+        <div class="shell-section shell-section--group" :aria-hidden="collapsed">
+          <div class="min-h-0 overflow-hidden">
+            <p class="shell-menu-label px-3 text-xs tracking-wide text-muted-foreground">
+              示例与管理
+            </p>
+          </div>
+        </div>
+        <div>
+          <SidebarGroup
+            v-for="group in groups"
+            :key="group.id"
+            :expanded="expandedGroups[group.id]"
+            @update:expanded="expandedGroups = { ...expandedGroups, [group.id]: $event }"
+            v-model:flyout="flyout"
+            :group="group"
+            :pages="group.pages"
+            :collapsed="collapsed"
+          />
+        </div>
+      </nav>
+    </TooltipProvider>
   </aside>
 </template>

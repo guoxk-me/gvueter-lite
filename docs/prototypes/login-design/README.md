@@ -53,7 +53,7 @@ Executed：通过 Pencil 保存源文件并导出 PNG。未修改正式应用源
 
 ## 登录与外壳衔接（A：前端 Mock）· 2026-11-06
 
-开发预览：`vp run dev`，打开 `/login` 或任意后台地址。Mock 账号 `demo-user` / `demo-only`；第二个账号 `other-user` / `demo-only` 用于核验身份切换。它们只存在于开发 Mock，不是真实用户或生产凭据。
+开发预览：`vp run dev`，打开 `/login` 或任意后台地址。Mock 账号 `admin` / `123456`（2026-11-16 调整）；第二个账号 `other-user` / `demo-only` 用于核验身份切换。它们只存在于开发 Mock，不是真实用户或生产凭据。
 
 | 场景 | 当前行为 |
 | --- | --- |

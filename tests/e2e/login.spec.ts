@@ -15,14 +15,14 @@ test('login supports validation, password visibility and keyboard help without m
   await expect(username).toBeFocused();
   await expect(page.getByRole('alert')).toHaveCount(2);
   expect(await password.boundingBox()).toEqual(initialBounds);
-  await username.fill('demo-user');
+  await username.fill('admin');
   await username.press('Enter');
   await expect(password).toBeFocused();
-  await password.fill('demo-only');
+  await password.fill('123456');
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: '显示密码', exact: true }).click();
   await expect(password).toHaveAttribute('type', 'text');
-  await expect(password).toHaveValue('demo-only');
+  await expect(password).toHaveValue('123456');
   await page.getByRole('button', { name: '隐藏密码', exact: true }).click();
   await expect(password).toHaveAttribute('type', 'password');
   const remember = page.getByRole('checkbox', { name: '记住我' });
@@ -54,8 +54,8 @@ test('Mock submission enters the shell while production remains unavailable', as
   });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/login');
-  await page.getByLabel('用户名', { exact: true }).fill('demo-user');
-  await page.getByLabel('密码', { exact: true }).fill('demo-only');
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
   await page.getByRole('checkbox', { name: '记住我' }).check();
   await page.getByLabel('密码', { exact: true }).press('Enter');
   if (testInfo.project.name === 'production') {
@@ -78,8 +78,8 @@ test('Mock submission enters the shell while production remains unavailable', as
   const stored = await page.evaluate(() =>
     JSON.stringify([localStorage, sessionStorage, document.cookie]),
   );
-  expect(stored).not.toContain('demo-only');
-  expect(stored).not.toContain('demo-user');
+  expect(stored).not.toContain('123456');
+  expect(stored).not.toContain('admin');
   expect(apiRequests).toEqual([]);
   expect(errors).toEqual([]);
 });

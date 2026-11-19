@@ -3,13 +3,33 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import AutoImport from 'unplugin-auto-import/vite';
 import Components from 'unplugin-vue-components/vite';
-import { defineConfig } from 'vite-plus';
+import { defineConfig, type Plugin } from 'vite-plus';
 import { msw } from 'msw/vite';
 import { discoverPublicComponents } from './scripts/component-auto-imports.ts';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const publicComponents = discoverPublicComponents(root);
 const componentImports = new Map(publicComponents.map((component) => [component.name, component]));
+
+// AI modified: an inactive mock worker must return a recoverable API error instead of Vite's HTML fallback.
+const mockApiFallback: Plugin = {
+  name: 'mock-api-fallback',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      if (!request.url?.startsWith('/_mock/')) return next();
+      response.writeHead(503, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      response.end(
+        JSON.stringify({
+          code: 'MOCK_WORKER_UNAVAILABLE',
+          message: '预览服务暂时不可用，请重试。',
+        }),
+      );
+    });
+  },
+};
 
 export default defineConfig(({ mode, command, isPreview }) => ({
   // AI modified: browser tests keep their dependency cache separate from an active dev server.
@@ -21,7 +41,7 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   },
   plugins: [
     // AI modified: normal development uses mocks; production never installs interception.
-    ...(command === 'serve' && !isPreview ? [msw()] : []),
+    ...(command === 'serve' && !isPreview ? [msw(), mockApiFallback] : []),
     {
       name: 'production-mock-isolation',
       apply: 'build',

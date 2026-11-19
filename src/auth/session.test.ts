@@ -222,3 +222,18 @@ test('unwritable storage cannot expose a restored account or send a login reques
   await expect(session.login(credentials)).rejects.toThrow('无法保存本地会话状态');
   expect(login).not.toHaveBeenCalled();
 });
+
+// AI modified: malformed responses remain a closed session gate with a user-facing recovery message.
+test('response contract failures never expose identity or protocol details', async () => {
+  const session = create(
+    gateway({
+      restore: async () => {
+        throw new ApiError({ kind: 'contract', message: '服务器返回了无效 JSON' });
+      },
+    }),
+  );
+  await session.restore();
+  expect(session.status.value).toBe('recovery-error');
+  expect(session.identity.value).toBeNull();
+  expect(session.message.value).toBe('登录状态暂时无法确认，请稍后重试。');
+});

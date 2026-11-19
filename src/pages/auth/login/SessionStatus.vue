@@ -1,4 +1,9 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, onMounted, watch } from 'vue';
+
+import { Button } from '@/components/ui/button';
+
 import { LoaderCircle, CircleAlert } from '@lucide/vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../../../auth/session';

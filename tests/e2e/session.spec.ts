@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function signIn(page: Page, username = 'demo-user') {
+async function signIn(page: Page, username = 'admin') {
   await page.getByLabel('用户名', { exact: true }).fill(username);
-  await page.getByLabel('密码', { exact: true }).fill('demo-only');
+  await page
+    .getByLabel('密码', { exact: true })
+    .fill(username === 'other-user' ? 'demo-only' : '123456');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
 }
@@ -42,7 +44,7 @@ test('deep-link login, refresh and an authenticated login visit retain the safe 
 
 test('wrong credentials and service failure preserve input and allow retry', async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('用户名', { exact: true }).fill('demo-user');
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
   const password = page.getByLabel('密码', { exact: true });
   await password.fill('wrong-password');
   await password.press('Enter');
@@ -50,10 +52,10 @@ test('wrong credentials and service failure preserve input and allow retry', asy
   await expect(password).toBeFocused();
   await expect(password).toHaveValue('wrong-password');
   await scenario(page, 'login-failure');
-  await password.fill('demo-only');
+  await password.fill('123456');
   await password.press('Enter');
   await expect(page.getByRole('status')).toHaveText('登录服务暂时不可用，请重试。');
-  await expect(password).toHaveValue('demo-only');
+  await expect(password).toHaveValue('123456');
   await scenario(page, 'normal');
   await password.press('Enter');
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
@@ -180,4 +182,41 @@ test('remember choice reaches the Mock lifetime and explicit relogin does not er
   expect(rememberedLifetime).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1000);
   await page.reload();
   await expect(page.getByRole('button', { name: '个人信息：另一位用户' })).toBeVisible();
+});
+
+// AI modified: browser suspension can restart the mock worker while the page and session remain open.
+test('navigation keeps its session after the mock worker restarts', async ({ page, context }) => {
+  await page.goto('/examples/tables');
+  await signIn(page);
+  const worker = await context.newCDPSession(page);
+  await worker.send('ServiceWorker.enable');
+  await worker.send('ServiceWorker.stopAllWorkers');
+  const restoration = page.waitForResponse((response) =>
+    response.url().endsWith('/_mock/auth/session'),
+  );
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('link', { name: '角色管理', exact: true })
+    .click();
+  const response = await restoration;
+  expect(await response.headerValue('content-type')).toContain('application/json');
+  await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
+  await worker.send('ServiceWorker.stopAllWorkers');
+  await page.getByRole('button', { name: '关闭角色管理标签', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '表格示例', exact: true })).toBeVisible();
+  await worker.detach();
+});
+
+// AI modified: only the dev server's explicit unhandled-worker response allows replaying a login or logout.
+test('login and logout recover after the mock worker stops', async ({ page, context }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible();
+  const worker = await context.newCDPSession(page);
+  await worker.send('ServiceWorker.enable');
+  await worker.send('ServiceWorker.stopAllWorkers');
+  await signIn(page);
+  await worker.send('ServiceWorker.stopAllWorkers');
+  await signOut(page);
+  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+  await worker.detach();
 });

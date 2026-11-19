@@ -1,4 +1,6 @@
-import type { InjectionKey } from 'vue';
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, inject, readonly, shallowRef, type InjectionKey } from 'vue';
+
 import type { AccountSession, LoginCredentials, SessionGateway } from '../api/auth/contracts';
 import { ApiError } from '../http';
 
@@ -126,7 +128,13 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
         if (turn !== generation) return;
         clearAccount();
         status.value = 'recovery-error';
-        message.value = error instanceof Error ? error.message : '会话恢复失败，请重试。';
+        // AI modified: keep response-contract diagnostics out of the recovery screen while preserving the closed gate.
+        message.value =
+          error instanceof ApiError && error.kind === 'contract'
+            ? '登录状态暂时无法确认，请稍后重试。'
+            : error instanceof Error
+              ? error.message
+              : '会话恢复失败，请重试。';
       }
     })();
     restoration = operation;

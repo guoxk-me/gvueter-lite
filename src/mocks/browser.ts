@@ -6,5 +6,9 @@ export async function startMocks() {
   const { createMockSessionGateway } = await import('./auth/client');
   network.configure({ handlers: [...authHandlers, ...handlers], onUnhandledFrame: 'bypass' });
   await network.enable();
-  return createMockSessionGateway();
+  // AI modified: resume interception after browser suspension without reloading or trusting stale identity.
+  return createMockSessionGateway(async () => {
+    await network.disable();
+    await network.enable();
+  });
 }

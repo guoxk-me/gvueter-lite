@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { onMounted } from 'vue';
+
 import { useRouter, useRoute } from 'vue-router';
 import { safeReturnPath } from '../../../router/session-navigation';
 import { appBrand } from '../../../config/brand';

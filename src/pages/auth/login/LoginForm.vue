@@ -1,8 +1,23 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
+
+import { FieldGroup, Field } from '@/components/ui/field';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+  InputGroupButton,
+} from '@/components/ui/input-group';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+
 import { Eye, EyeOff, Info, LoaderCircle, CircleAlert } from '@lucide/vue';
 import { useSession } from '../../../auth/session';
 import { ApiError } from '../../../http';
-import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'reka-ui';
 
 const emit = defineEmits<{ authenticated: [] }>();
 const session = useSession();
@@ -73,9 +88,10 @@ async function submitLogin() {
         {{ isSubmitting ? '正在验证账号，请稍候…' : errorMessage || '使用你的账号进入管理后台' }}
       </p>
     </div>
-    <div class="flex flex-col gap-5">
-      <div class="relative flex flex-col gap-2">
-        <label for="login-username" class="text-[13px] leading-[19px] font-medium">用户名</label>
+    <!-- AI modified: shared field and input-group composition keeps labels and password actions aligned. -->
+    <FieldGroup class="gap-5">
+      <Field class="relative gap-2" :data-invalid="usernameError || undefined">
+        <Label for="login-username" class="text-[13px] leading-[19px] font-medium">用户名</Label>
         <Input
           id="login-username"
           :model-value="username"
@@ -99,11 +115,11 @@ async function submitLogin() {
         >
           请输入用户名。
         </p>
-      </div>
-      <div class="relative flex flex-col gap-2">
-        <label for="login-password" class="text-[13px] leading-[19px] font-medium">密码</label>
-        <div class="relative">
-          <Input
+      </Field>
+      <Field class="relative gap-2" :data-invalid="passwordError || undefined">
+        <Label for="login-password" class="text-[13px] leading-[19px] font-medium">密码</Label>
+        <InputGroup class="h-11">
+          <InputGroupInput
             id="login-password"
             :model-value="password"
             @update:model-value="password = String($event)"
@@ -115,24 +131,26 @@ async function submitLogin() {
             :aria-invalid="passwordError"
             :aria-describedby="passwordError ? 'login-password-error' : undefined"
             placeholder="请输入密码"
-            class="h-11 rounded-lg pr-11 pl-3 text-sm shadow-none placeholder:text-stone-500 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-violet-100 focus-visible:ring-offset-2"
+            class="h-full"
           />
-          <button
-            type="button"
-            :aria-label="isPasswordVisible ? '隐藏密码' : '显示密码'"
-            aria-controls="login-password"
-            :disabled="isSubmitting"
-            class="absolute top-1.5 right-[7px] flex size-8 items-center justify-center rounded-md text-stone-500 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-            @click="isPasswordVisible = !isPasswordVisible"
-          >
-            <component
-              :is="isPasswordVisible ? Eye : EyeOff"
-              :size="18"
-              :stroke-width="1.7"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+          <InputGroupAddon align="inline-end"
+            ><InputGroupButton
+              size="icon-sm"
+              type="button"
+              :aria-label="isPasswordVisible ? '隐藏密码' : '显示密码'"
+              aria-controls="login-password"
+              :disabled="isSubmitting"
+              class="size-8"
+              @click="isPasswordVisible = !isPasswordVisible"
+            >
+              <component
+                :is="isPasswordVisible ? Eye : EyeOff"
+                :size="18"
+                :stroke-width="1.7"
+                aria-hidden="true"
+              /> </InputGroupButton
+          ></InputGroupAddon>
+        </InputGroup>
         <p
           v-if="passwordError"
           id="login-password-error"
@@ -141,42 +159,43 @@ async function submitLogin() {
         >
           请输入密码。
         </p>
-      </div>
-    </div>
+      </Field>
+    </FieldGroup>
     <div class="flex h-8 items-center justify-between gap-3 text-[13px] text-stone-500">
-      <label class="flex h-8 cursor-pointer items-center gap-2">
+      <div class="flex h-8 items-center gap-2">
         <Checkbox
+          id="login-remember"
           :model-value="shouldRemember"
           @update:model-value="shouldRemember = $event === true"
           :disabled="isSubmitting"
           class="focus-visible:ring-2 focus-visible:ring-violet-100 focus-visible:ring-offset-2"
         />
-        记住我
-      </label>
-      <PopoverRoot v-model:open="isHelpOpen">
+        <Label for="login-remember">记住我</Label>
+      </div>
+      <Popover v-model:open="isHelpOpen">
         <PopoverTrigger as-child>
-          <button
+          <Button
+            variant="ghost"
             type="button"
             :disabled="isSubmitting"
             class="h-8 rounded-sm outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-primary data-[state=open]:underline motion-reduce:transition-none"
           >
             忘记密码？
-          </button>
+          </Button>
         </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent
-            side="top"
-            align="end"
-            :side-offset="8"
-            :collision-padding="16"
-            aria-label="重置密码说明"
-            class="shell-theme shell-popover z-50 flex min-h-12 w-60 max-w-[calc(100vw-32px)] items-center gap-2 rounded-lg border border-border bg-popover p-3 text-[13px] leading-5 text-stone-500 shadow-[0_4px_12px_#1c191714] outline-none"
-          >
-            <Info :size="16" class="shrink-0" aria-hidden="true" />
-            请联系管理员重置密码。
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
+
+        <PopoverContent
+          side="top"
+          align="end"
+          :side-offset="8"
+          :collision-padding="16"
+          aria-label="重置密码说明"
+          class="shell-theme shell-popover flex flex-row min-h-12 w-60 max-w-[calc(100vw-32px)] items-center gap-2 rounded-lg border border-border bg-popover p-3 text-[13px] leading-5 text-stone-500 shadow-[0_4px_12px_#1c191714] outline-none"
+        >
+          <Info :size="16" class="shrink-0" aria-hidden="true" />
+          请联系管理员重置密码。
+        </PopoverContent>
+      </Popover>
     </div>
     <Button
       type="submit"

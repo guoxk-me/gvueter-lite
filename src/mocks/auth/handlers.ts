@@ -38,10 +38,13 @@ export const authHandlers = [
     const scenario = await accessSessionServer((state) => state.scenario);
     if (scenario === 'login-failure')
       return fail(503, 'LOGIN_UNAVAILABLE', '登录服务暂时不可用，请重试。');
+    // AI modified: use the requested simple preview login while retaining the identity-switch test account.
     if (
       !credentials.success ||
-      !['demo-user', 'other-user'].includes(credentials.data.username) ||
-      credentials.data.password !== 'demo-only'
+      !(
+        (credentials.data.username === 'admin' && credentials.data.password === '123456') ||
+        (credentials.data.username === 'other-user' && credentials.data.password === 'demo-only')
+      )
     )
       return fail(401, 'INVALID_CREDENTIALS', '用户名或密码不正确，请重试。');
     const { username, remember } = credentials.data;
@@ -52,7 +55,7 @@ export const authHandlers = [
         user: {
           id: username,
           username,
-          displayName: username === 'demo-user' ? '示例用户' : '另一位用户',
+          displayName: username === 'admin' ? '示例用户' : '另一位用户',
           roleName: '预览账号',
         },
       };

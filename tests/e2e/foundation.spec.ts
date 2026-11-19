@@ -2,8 +2,8 @@ import { expect, test } from '@playwright/test';
 // AI modified: shell regressions now enter through the Mock login instead of a hard-coded identity.
 test.beforeEach(async ({ page }) => {
   await page.goto('/login');
-  await page.getByLabel('用户名', { exact: true }).fill('demo-user');
-  await page.getByLabel('密码', { exact: true }).fill('demo-only');
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
 });

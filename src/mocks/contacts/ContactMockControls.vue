@@ -1,4 +1,20 @@
 <script setup lang="ts">
+// AI modified: explicit imports expose dependencies to type and boundary checks.
+import { onMounted, shallowRef } from 'vue';
+
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+} from '@/components/ui/select';
+
+import { ChevronRight } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { useQueryRuntime } from '@/query/runtime';
 import { scenarioSchema } from './contracts';
@@ -46,22 +62,40 @@ onMounted(async () => {
     <Button class="self-start" variant="outline" :disabled="isLocked || isResetting" @click="reset"
       >重置模拟数据</Button
     >
-    <details class="rounded-lg border p-4">
-      <summary class="cursor-pointer">模拟场景</summary>
-      <div class="mt-3 flex items-center gap-3">
-        <label for="scenario">响应行为</label
-        ><NativeSelect id="scenario" :model-value="scenario" @update:model-value="changeScenario"
-          ><NativeSelectOption value="normal">正常</NativeSelectOption
-          ><NativeSelectOption value="read-failure">列表读取失败</NativeSelectOption
-          ><NativeSelectOption value="save-rejected">保存明确失败</NativeSelectOption
-          ><NativeSelectOption value="refresh-failure">保存成功，刷新失败</NativeSelectOption
-          ><NativeSelectOption value="unknown">写入成功，响应丢失</NativeSelectOption
-          ><NativeSelectOption value="unknown-pending">响应丢失，暂不能核实</NativeSelectOption
-          ><NativeSelectOption value="slow-save"
-            >写入成功，延迟响应</NativeSelectOption
-          ></NativeSelect
-        >
-      </div>
-    </details>
+    <!-- AI modified: shared disclosure provides consistent keyboard and expanded-state behavior. -->
+    <Collapsible class="rounded-lg border p-4">
+      <CollapsibleTrigger as-child
+        ><Button
+          variant="ghost"
+          type="button"
+          data-slot="example-preview-trigger"
+          class="group min-h-11 h-auto justify-start px-0 py-2 whitespace-normal text-left md:min-h-8"
+          ><ChevronRight
+            data-icon="inline-start"
+            class="shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            aria-hidden="true"
+          />模拟场景</Button
+        ></CollapsibleTrigger
+      ><CollapsibleContent>
+        <div class="mt-3 flex items-center gap-3">
+          <Label for="scenario">响应行为</Label
+          ><!-- AI modified: use the same styled popup for filters, demo states and pagination. -->
+          <Select :model-value="scenario" @update:model-value="changeScenario"
+            ><SelectTrigger id="scenario" class="min-h-11 md:min-h-8"><SelectValue /></SelectTrigger
+            ><SelectContent position="popper" :collision-padding="8"
+              ><SelectGroup
+                ><SelectItem value="normal">正常</SelectItem
+                ><SelectItem value="read-failure">列表读取失败</SelectItem
+                ><SelectItem value="save-rejected">保存明确失败</SelectItem
+                ><SelectItem value="refresh-failure">保存成功，刷新失败</SelectItem
+                ><SelectItem value="unknown">写入成功，响应丢失</SelectItem
+                ><SelectItem value="unknown-pending">响应丢失，暂不能核实</SelectItem
+                ><SelectItem value="slow-save">写入成功，延迟响应</SelectItem></SelectGroup
+              ></SelectContent
+            ></Select
+          >
+        </div>
+      </CollapsibleContent></Collapsible
+    >
   </section>
 </template>

@@ -13,6 +13,8 @@ export default defineConfig({
       name: 'development',
       testMatch: [
         'foundation.spec.ts',
+        'table-example.spec.ts',
+        'table-structures.spec.ts',
         'login.spec.ts',
         'session.spec.ts',
         'contacts.spec.ts',

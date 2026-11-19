@@ -30,6 +30,13 @@ export interface DataTableColumn<T> {
   render?: (context: { row: T; value: unknown }) => VNodeChild;
   sortField?: keyof T & string;
   wrap?: boolean;
+  // AI modified: grouped headings and pinned columns share the same leaf-column contract.
+  children?: readonly DataTableColumn<T>[];
+  width?: number;
+  align?: 'left' | 'center' | 'right';
+  fixed?: 'left' | 'right';
+  // AI modified: compact identity columns may stay pinned on phones without changing existing wide fixed tables.
+  fixedOnMobile?: boolean;
 }
 export type TableCommandOutcome = {
   status: 'success' | 'failed' | 'validation-failed' | 'not-executed' | 'superseded';
@@ -40,6 +47,10 @@ export interface DataTableHandle<T> {
   submitSearch: () => Promise<TableCommandOutcome>;
   resetSearch: () => Promise<TableCommandOutcome>;
   clearSelection: (ids?: readonly (string | number)[]) => void;
+  expandAll: () => void;
+  collapseAll: () => void;
+  readonly canExpandAll: boolean;
+  readonly canCollapseAll: boolean;
   readonly selectedIds: readonly (string | number)[];
   readonly selectedRows: readonly T[];
   readonly isLoading: boolean;

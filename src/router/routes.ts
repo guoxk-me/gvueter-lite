@@ -20,7 +20,7 @@ export const menuGroups = [
   { id: 'system', title: '系统管理', icon: 'settings' },
 ] as const;
 
-// AI modified: navigation records still register placeholders; session orchestration does not mount business pages.
+// AI modified: navigation metadata stays independent from each example or placeholder implementation.
 export const pageRoutes: ShellPage[] = [
   { path: '/', name: 'home', meta: { title: '首页', icon: 'home' } },
   { path: '/contacts', name: 'contacts', meta: { title: '联系人管理', icon: 'contacts' } },
@@ -34,6 +34,27 @@ export const pageRoutes: ShellPage[] = [
     name: 'tables',
     meta: { title: '表格示例', icon: 'table', group: 'components' },
   },
+  // AI modified: each structural example has its own discoverable menu, URL and page tab.
+  {
+    path: '/examples/tree-table',
+    name: 'tree-table',
+    meta: { title: '树形表格', icon: 'table', group: 'components' },
+  },
+  {
+    path: '/examples/grouped-table',
+    name: 'grouped-table',
+    meta: { title: '多级表头', icon: 'table', group: 'components' },
+  },
+  {
+    path: '/examples/fixed-table',
+    name: 'fixed-table',
+    meta: { title: '固定列与表头', icon: 'table', group: 'components' },
+  },
+  {
+    path: '/examples/expandable-table',
+    name: 'expandable-table',
+    meta: { title: '展开行表格', icon: 'table', group: 'components' },
+  },
   {
     path: '/system/users',
     name: 'users',
@@ -45,6 +66,14 @@ export const pageRoutes: ShellPage[] = [
     meta: { title: '角色管理', icon: 'roles', group: 'system' },
   },
 ];
+
+const tablePages: Record<string, RouteRecordRaw['component']> = {
+  tables: () => import('../pages/examples/tables/TableExamplePage.vue'),
+  'tree-table': () => import('../pages/examples/tables/TreeTablePage.vue'),
+  'grouped-table': () => import('../pages/examples/tables/GroupedHeadersPage.vue'),
+  'fixed-table': () => import('../pages/examples/tables/FixedTablePage.vue'),
+  'expandable-table': () => import('../pages/examples/tables/ExpandableTablePage.vue'),
+};
 
 // AI modified: routing and navigation consume the same records so titles and destinations cannot drift.
 export const routes: RouteRecordRaw[] = [
@@ -63,7 +92,8 @@ export const routes: RouteRecordRaw[] = [
   },
   ...pageRoutes.map((page) => ({
     ...page,
-    component: () => import('../layouts/PlaceholderPage.vue'),
+    // AI modified: table examples now exercise the shared table; other unfinished pages keep their placeholder.
+    component: tablePages[page.name] ?? (() => import('../layouts/PlaceholderPage.vue')),
   })),
   {
     path: '/:pathMatch(.*)*',

@@ -12,6 +12,8 @@ test.beforeEach(async ({ page }) => {
 // AI modified: group choices must survive drawer remounts, including a manually closed active group.
 test('navigation groups survive drawer reopening and viewport changes', async ({ page }) => {
   await page.goto('/examples/tables');
+  // AI modified: the lazy table route must settle before opening navigation that closes on route changes.
+  await expect(page.getByRole('region', { name: '项目列表示例' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const openNavigation = page.getByRole('button', { name: '打开导航菜单', exact: true });
   await openNavigation.click();

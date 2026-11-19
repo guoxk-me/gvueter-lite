@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
+import { parse } from 'vue/compiler-sfc';
 
 const cli = resolve('node_modules/dependency-cruiser/bin/dependency-cruiser.mjs');
 const config = resolve('dependency-cruiser.config.mjs');
@@ -83,4 +84,23 @@ test('application cannot import tests, mock internals or the MSW virtual bootstr
   expect(check.stdout).toContain('mock-entry-only');
   expect(check.stdout).toContain('mock-virtual-entry-only');
   expect(check.stdout).toContain('no-unresolved');
+});
+
+// AI modified: enforce the shared-control boundary while allowing semantic forms, layout and UI internals.
+test('business templates use shadcn-vue controls instead of native widgets', () => {
+  const nativeControls =
+    /<(button|input|select|textarea|label|table|thead|tbody|tfoot|tr|th|td|caption|dialog|details|summary|progress|meter|hr)(?=[\s/>])/g;
+  const violations: string[] = [];
+  for (const filename of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+    if (!filename.endsWith('.vue') || filename.startsWith('components/ui/')) continue;
+    const source = readFileSync(join('src', filename), 'utf8');
+    const template =
+      parse(source).descriptor.template?.content.replace(/<!--[\s\S]*?-->/g, '') ?? '';
+    for (const match of template.matchAll(nativeControls))
+      violations.push(`${filename}: ${match[1]}`);
+    if (/<NativeSelect(?:Option|OptGroup)?(?=[\s/>])/.test(template))
+      violations.push(`${filename}: native select popup`);
+    if (/from ['"]reka-ui['"]/.test(source)) violations.push(`${filename}: direct Reka primitive`);
+  }
+  expect(violations).toEqual([]);
 });

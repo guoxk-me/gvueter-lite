@@ -1,3 +1,4 @@
+import { chooseOption } from './select-option.js';
 import { test, expect, type Page } from '@playwright/test';
 
 async function openContacts(page: Page) {
@@ -13,11 +14,10 @@ async function createContact(page: Page, email = 'new@example.test') {
   return dialog;
 }
 async function scenario(page: Page, label: string) {
-  await page.locator('details').evaluate((element) => {
-    element.setAttribute('open', '');
-  });
-  await page.getByLabel('响应行为').selectOption(label);
-  await expect(page.getByLabel('响应行为')).toHaveValue(label);
+  // AI modified: exercise the disclosure through its public control instead of native DOM state.
+  if (!(await page.getByLabel('响应行为').isVisible()))
+    await page.getByRole('button', { name: '模拟场景' }).click();
+  await chooseOption(page, page.getByLabel('响应行为'), label);
 }
 
 test('search drafts, paging, selection, create/edit and keyboard validation', async ({ page }) => {
@@ -26,7 +26,7 @@ test('search drafts, paging, selection, create/edit and keyboard validation', as
   await openContacts(page);
   await page.getByLabel('搜索姓名或邮箱').fill('contact53@');
   await page.getByRole('button', { name: '下一页', exact: true }).click();
-  await expect(page.getByText('第 2 页', { exact: false })).toBeVisible();
+  await expect(page.getByText('第 2 /', { exact: false })).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'contact21@example.test', exact: true }),
   ).toBeVisible();
@@ -35,7 +35,7 @@ test('search drafts, paging, selection, create/edit and keyboard validation', as
   await expect(
     page.getByRole('link', { name: 'contact53@example.test', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '重置搜索', exact: true }).click();
+  await page.getByRole('button', { name: '重置', exact: true }).click();
   await expect(page.getByText('共 53 条', { exact: false })).toBeVisible();
   await page.getByRole('checkbox', { name: '选择 contact-001', exact: true }).click();
   await page.getByRole('button', { name: '刷新', exact: true }).click();

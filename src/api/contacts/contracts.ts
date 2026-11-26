@@ -5,10 +5,32 @@ export const contactSchema = z.object({
   email: z.string(),
   enabled: z.boolean(),
 });
-export const contactFormSchema = contactSchema.omit({ id: true }).extend({
-  name: z.string().min(1, '请填写姓名').max(50, '姓名最多 50 个字符'),
-  email: z.email('请输入有效邮箱').max(254, '邮箱最多 254 个字符'),
-});
+
+export interface ContactValidationMessages {
+  nameRequired: string;
+  nameMax: string;
+  emailInvalid: string;
+  emailMax: string;
+}
+
+const defaultContactValidationMessages: ContactValidationMessages = {
+  nameRequired: '请填写姓名',
+  nameMax: '姓名最多 50 个字符',
+  emailInvalid: '请输入有效邮箱',
+  emailMax: '邮箱最多 254 个字符',
+};
+
+export function createContactFormSchema(
+  messages: ContactValidationMessages = defaultContactValidationMessages,
+) {
+  return contactSchema.omit({ id: true }).extend({
+    name: z.string().min(1, messages.nameRequired).max(50, messages.nameMax),
+    email: z.email(messages.emailInvalid).max(254, messages.emailMax),
+  });
+}
+
+export const contactFormSchema = createContactFormSchema();
+
 export const contactPageSchema = z.object({
   records: z.array(contactSchema),
   total: z.number().int().nonnegative(),

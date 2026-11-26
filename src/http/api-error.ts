@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { t } from '../locales/index.ts';
 
 export type ErrorKind =
   | 'cancelled'
@@ -65,12 +66,12 @@ async function readErrorBody(body: unknown, contentType: unknown): Promise<unkno
 export async function toApiError(error: unknown): Promise<ApiError> {
   if (error instanceof ApiError) return error;
   if (axios.isCancel(error))
-    return new ApiError({ message: '请求已取消', kind: 'cancelled', cause: error });
+    return new ApiError({ message: t('http.cancelled'), kind: 'cancelled', cause: error });
   if (axios.isAxiosError<unknown, unknown>(error)) {
     const response = error.response;
     if (error.code === 'ERR_BAD_RESPONSE' && error.cause instanceof SyntaxError)
       return new ApiError({
-        message: '服务器返回了无效 JSON',
+        message: t('http.invalidJson'),
         kind: 'contract',
         status: response?.status,
         cause: error,
@@ -95,7 +96,7 @@ export async function toApiError(error: unknown): Promise<ApiError> {
         message:
           typeof details.message === 'string' && details.message.trim()
             ? details.message
-            : '请求失败，请稍后重试',
+            : t('http.requestFailed'),
         kind: 'http',
         status: response.status,
         code: typeof details.code === 'string' ? details.code : undefined,
@@ -110,10 +111,10 @@ export async function toApiError(error: unknown): Promise<ApiError> {
       });
     }
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
-      return new ApiError({ message: '请求超时，请检查网络', kind: 'timeout', cause: error });
+      return new ApiError({ message: t('http.timeout'), kind: 'timeout', cause: error });
     if (error.code === 'ERR_NETWORK' || error.request)
-      return new ApiError({ message: '网络连接失败，请稍后重试', kind: 'network', cause: error });
-    return new ApiError({ message: '请求配置不正确', kind: 'config', cause: error });
+      return new ApiError({ message: t('http.networkError'), kind: 'network', cause: error });
+    return new ApiError({ message: t('http.invalidConfig'), kind: 'config', cause: error });
   }
-  return new ApiError({ message: '请求处理失败', kind: 'interceptor', cause: error });
+  return new ApiError({ message: t('http.interceptorError'), kind: 'interceptor', cause: error });
 }

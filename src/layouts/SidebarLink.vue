@@ -7,10 +7,13 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 // AI modified: use one soft selection surface instead of stacking a border and an accent stripe.
 import { RouterLink, useRoute } from 'vue-router';
 import type { ShellPage } from '../router/routes';
+import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
 const props = defineProps<{ page: ShellPage; collapsed?: boolean; nested?: boolean }>();
+const { t } = useAppI18n();
 const route = useRoute();
 const isActive = computed(() => route.name === props.page.name);
+const title = computed(() => t(props.page.meta.titleKey));
 // AI modified: icon-only links expose the same labels to keyboard and pointer users without native duplicate hints.
 const isTooltipOpen = shallowRef(false);
 watch(
@@ -26,30 +29,25 @@ watch(
     <TooltipTrigger as-child>
       <RouterLink
         :to="{ name: page.name }"
-        :aria-label="page.meta.title"
+        :aria-label="title"
         :aria-current="isActive ? 'page' : undefined"
         class="relative flex overflow-hidden whitespace-nowrap items-center gap-3 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
         :class="[
           nested ? 'my-0.5 min-h-9 px-3 py-2 text-[13px]' : 'shell-menu-row text-sm font-medium',
-          !nested &&
-            (collapsed && isActive
-              ? 'border-violet-200/70'
-              : collapsed
-                ? 'border-transparent hover:border-border'
-                : 'border-transparent'),
+          'border-transparent',
           isActive
             ? 'bg-accent font-medium text-accent-foreground hover:bg-accent'
-            : 'text-muted-foreground hover:bg-stone-200/50 hover:text-foreground',
+            : 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground',
         ]"
       >
         <ShellIcon
           v-if="!nested"
           :name="page.meta.icon"
-          :class="isActive ? 'text-primary' : 'text-stone-500'"
+          :class="isActive ? 'text-primary' : 'text-muted-foreground'"
         />
         <!-- AI modified: retain labels during reversal instead of remounting at an intermediate width. -->
         <span :class="!nested && 'shell-menu-label'" :aria-hidden="collapsed || undefined">{{
-          page.meta.title
+          title
         }}</span>
       </RouterLink>
     </TooltipTrigger>
@@ -60,7 +58,7 @@ watch(
       :side-offset="12"
       class="shell-theme shell-popover"
     >
-      {{ page.meta.title }}
+      {{ title }}
     </TooltipContent>
   </Tooltip>
 </template>

@@ -10,69 +10,84 @@ export type ShellIcon =
   | 'users'
   | 'roles';
 export type MenuGroup = 'components' | 'system';
+export type PageTitleKey =
+  | 'nav.pages.home'
+  | 'nav.pages.contacts'
+  | 'nav.pages.forms'
+  | 'nav.pages.tables'
+  | 'nav.pages.tree-table'
+  | 'nav.pages.grouped-table'
+  | 'nav.pages.fixed-table'
+  | 'nav.pages.expandable-table'
+  | 'nav.pages.users'
+  | 'nav.pages.roles';
+export type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
+
 export interface ShellPage {
   name: string;
   path: string;
-  meta: { title: string; icon: ShellIcon; group?: MenuGroup };
+  meta: { titleKey: PageTitleKey; icon: ShellIcon; group?: MenuGroup };
 }
 export const menuGroups = [
-  { id: 'components', title: '组件示例', icon: 'components' },
-  { id: 'system', title: '系统管理', icon: 'settings' },
+  { id: 'components', titleKey: 'nav.groups.components' as GroupTitleKey, icon: 'components' },
+  { id: 'system', titleKey: 'nav.groups.system' as GroupTitleKey, icon: 'settings' },
 ] as const;
 
-// AI modified: navigation metadata stays independent from each example or placeholder implementation.
 export const pageRoutes: ShellPage[] = [
-  { path: '/', name: 'home', meta: { title: '首页', icon: 'home' } },
-  { path: '/contacts', name: 'contacts', meta: { title: '联系人管理', icon: 'contacts' } },
+  { path: '/', name: 'home', meta: { titleKey: 'nav.pages.home', icon: 'home' } },
   {
-    path: '/examples/forms',
+    path: '/contacts',
+    name: 'contacts',
+    meta: { titleKey: 'nav.pages.contacts', icon: 'contacts' },
+  },
+  {
+    path: '/components/forms',
     name: 'forms',
-    meta: { title: '表单示例', icon: 'form', group: 'components' },
+    meta: { titleKey: 'nav.pages.forms', icon: 'form', group: 'components' },
   },
   {
-    path: '/examples/tables',
+    path: '/components/tables',
     name: 'tables',
-    meta: { title: '表格示例', icon: 'table', group: 'components' },
+    meta: { titleKey: 'nav.pages.tables', icon: 'table', group: 'components' },
   },
-  // AI modified: each structural example has its own discoverable menu, URL and page tab.
   {
-    path: '/examples/tree-table',
+    path: '/components/tree-table',
     name: 'tree-table',
-    meta: { title: '树形表格', icon: 'table', group: 'components' },
+    meta: { titleKey: 'nav.pages.tree-table', icon: 'table', group: 'components' },
   },
   {
-    path: '/examples/grouped-table',
+    path: '/components/grouped-table',
     name: 'grouped-table',
-    meta: { title: '多级表头', icon: 'table', group: 'components' },
+    meta: { titleKey: 'nav.pages.grouped-table', icon: 'table', group: 'components' },
   },
   {
-    path: '/examples/fixed-table',
+    path: '/components/fixed-table',
     name: 'fixed-table',
-    meta: { title: '固定列与表头', icon: 'table', group: 'components' },
+    meta: { titleKey: 'nav.pages.fixed-table', icon: 'table', group: 'components' },
   },
   {
-    path: '/examples/expandable-table',
+    path: '/components/expandable-table',
     name: 'expandable-table',
-    meta: { title: '展开行表格', icon: 'table', group: 'components' },
+    meta: { titleKey: 'nav.pages.expandable-table', icon: 'table', group: 'components' },
   },
   {
     path: '/system/users',
     name: 'users',
-    meta: { title: '用户管理', icon: 'users', group: 'system' },
+    meta: { titleKey: 'nav.pages.users', icon: 'users', group: 'system' },
   },
   {
     path: '/system/roles',
     name: 'roles',
-    meta: { title: '角色管理', icon: 'roles', group: 'system' },
+    meta: { titleKey: 'nav.pages.roles', icon: 'roles', group: 'system' },
   },
 ];
 
 const tablePages: Record<string, RouteRecordRaw['component']> = {
-  tables: () => import('../pages/examples/tables/TableExamplePage.vue'),
-  'tree-table': () => import('../pages/examples/tables/TreeTablePage.vue'),
-  'grouped-table': () => import('../pages/examples/tables/GroupedHeadersPage.vue'),
-  'fixed-table': () => import('../pages/examples/tables/FixedTablePage.vue'),
-  'expandable-table': () => import('../pages/examples/tables/ExpandableTablePage.vue'),
+  tables: () => import('../pages/components/tables/BasicTablePage.vue'),
+  'tree-table': () => import('../pages/components/tables/TreeTablePage.vue'),
+  'grouped-table': () => import('../pages/components/tables/GroupedHeadersPage.vue'),
+  'fixed-table': () => import('../pages/components/tables/FixedTablePage.vue'),
+  'expandable-table': () => import('../pages/components/tables/ExpandableTablePage.vue'),
 };
 
 // AI modified: routing and navigation consume the same records so titles and destinations cannot drift.

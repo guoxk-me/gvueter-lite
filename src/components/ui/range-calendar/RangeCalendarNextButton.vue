@@ -7,7 +7,9 @@ import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { RangeCalendarNext, useForwardProps } from 'reka-ui';
 import { buttonVariants } from '@/components/ui/button';
+import { useAppI18n } from '@/locales';
 
+const { t } = useAppI18n();
 const props = defineProps<RangeCalendarNextProps & { class?: HTMLAttributes['class'] }>();
 
 const delegatedProps = reactiveOmit(props, 'class');
@@ -17,7 +19,7 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
   <RangeCalendarNext
-    aria-label="下个月"
+    :aria-label="t('calendar.nextMonth')"
     data-slot="range-calendar-next-button"
     :class="
       cn(

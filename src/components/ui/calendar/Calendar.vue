@@ -8,6 +8,7 @@ import { cn } from 'cn';
 import { CalendarRoot, useDateFormatter, useForwardPropsEmits } from 'reka-ui';
 import { createYear, createYearRange, toDate } from 'reka-ui/date';
 import { computed, toRaw } from 'vue';
+import { useAppI18n } from '@/locales';
 import {
   Select,
   SelectContent,
@@ -52,7 +53,9 @@ const placeholder = useVModel(props, 'placeholder', emits, {
   defaultValue: props.defaultPlaceholder ?? today(getLocalTimeZone()),
 }) as Ref<DateValue>;
 
-const formatter = useDateFormatter(props.locale ?? 'en');
+const { t, locale } = useAppI18n();
+const activeLocale = computed(() => props.locale ?? locale.value);
+const formatter = computed(() => useDateFormatter(activeLocale.value));
 
 const yearRange = computed(() => {
   return (
@@ -88,7 +91,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       :model-value="String(date.month)"
       @update:model-value="placeholder = placeholder.set({ month: Number($event) })"
     >
-      <SelectTrigger aria-label="月份"><SelectValue /></SelectTrigger>
+      <SelectTrigger :aria-label="t('calendar.month')"><SelectValue /></SelectTrigger>
       <SelectContent position="popper"
         ><SelectGroup>
           <SelectItem
@@ -106,7 +109,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       :model-value="String(date.year)"
       @update:model-value="placeholder = placeholder.set({ year: Number($event) })"
     >
-      <SelectTrigger aria-label="年份"><SelectValue /></SelectTrigger>
+      <SelectTrigger :aria-label="t('calendar.year')"><SelectValue /></SelectTrigger>
       <SelectContent position="popper"
         ><SelectGroup>
           <SelectItem v-for="year in yearRange" :key="year.toString()" :value="String(year.year)">{{
@@ -120,6 +123,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
   <CalendarRoot
     v-slot="{ grid, weekDays, date }"
     v-bind="forwarded"
+    :locale="activeLocale"
     v-model:placeholder="placeholder"
     data-slot="calendar"
     :class="

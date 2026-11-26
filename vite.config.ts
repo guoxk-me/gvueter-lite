@@ -30,7 +30,7 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   optimizeDeps: {
     entries: ['index.html'],
     // AI modified: prebundle shared UI dependencies to keep a single Vue runtime during development.
-    include: ['vue', 'reka-ui', '@lucide/vue', '@vueuse/core'],
+    include: ['vue', 'vue-i18n', 'reka-ui', '@lucide/vue', '@vueuse/core'],
   },
   plugins: [
     // AI modified: normal development uses mocks; production never installs interception.

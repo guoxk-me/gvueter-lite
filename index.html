@@ -2,10 +2,64 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var mode = 'system';
+        var locale = '';
+        try {
+          var raw = localStorage.getItem('gvueter.display-preferences.v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              if (
+                parsed.colorMode === 'light' ||
+                parsed.colorMode === 'dark' ||
+                parsed.colorMode === 'system'
+              ) {
+                mode = parsed.colorMode;
+              }
+              if (parsed.locale === 'zh-CN' || parsed.locale === 'en-US') {
+                locale = parsed.locale;
+              }
+            }
+          }
+        } catch (e) {}
+        if (meta) {
+          meta.setAttribute('content', mode === 'system' ? 'light dark' : mode);
+        }
+        var prefersDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+        document.documentElement.classList.toggle('dark', isDark);
+        if (!locale && typeof navigator !== 'undefined') {
+          var langs =
+            navigator.languages && navigator.languages.length
+              ? navigator.languages
+              : navigator.language
+                ? [navigator.language]
+                : [];
+          for (var i = 0; i < langs.length; i++) {
+            var tag = String(langs[i]).toLowerCase();
+            if (tag === 'zh' || tag.indexOf('zh-') === 0) {
+              locale = 'zh-CN';
+              break;
+            }
+            if (tag === 'en' || tag.indexOf('en-') === 0) {
+              locale = 'en-US';
+              break;
+            }
+          }
+        }
+        document.documentElement.lang = locale || 'zh-CN';
+      })();
+    </script>
     <!-- AI modified: reuse the approved workspace mark for browser and sidebar branding. -->
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>gvueter-lite · 联系人</title>
+    <title>Gvueter Lite</title>
   </head>
   <body>
     <div id="app"></div>

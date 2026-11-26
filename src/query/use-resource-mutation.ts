@@ -2,6 +2,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import { onlineManager, useMutation } from '@tanstack/vue-query';
 import { ApiError } from '@/http';
+import { t } from '@/locales';
 import { isDefiniteRejection } from './error-policy';
 import { useQueryRuntime } from './runtime';
 import type { OperationScope, PendingOperation } from './operation-registry';
@@ -33,8 +34,7 @@ export function useResourceMutation<TInput, TSaved>(
     try {
       await options.onConfirmed(saved);
     } catch {
-      if (generation === runtime.generation.value)
-        runtime.notify('保存已成功，但更新资源失败，请刷新列表。');
+      if (generation === runtime.generation.value) runtime.notify(t('query.savedRefreshFailed'));
     }
   }
   async function verifyOperation(
@@ -61,14 +61,16 @@ export function useResourceMutation<TInput, TSaved>(
         if (verification.status === 'success') await confirmed(verification.saved, generation);
         if (generation !== runtime.generation.value) return 'not-executed';
         runtime.notify(
-          verification.status === 'success' ? '已核实：保存成功。' : '已核实：操作未执行。',
+          verification.status === 'success'
+            ? t('query.verifiedSuccess')
+            : t('query.verifiedRejected'),
           verification.status === 'success' ? 'success' : 'info',
         );
-      } else if (!automatic) runtime.notify('尚无法确认写入结果，相关写入继续受保护。');
+      } else if (!automatic) runtime.notify(t('query.stillUncertain'));
       return verification.status;
     } catch {
       if (generation === runtime.generation.value && !automatic)
-        runtime.notify('核实失败，相关写入继续受保护。');
+        runtime.notify(t('query.verifyFailed'));
       return 'unknown';
     } finally {
       checking.value = new Set([...checking.value].filter((id) => id !== operationId));
@@ -81,7 +83,7 @@ export function useResourceMutation<TInput, TSaved>(
       mutationFn: async (input: TInput): Promise<TSaved> => {
         const identity = runtime.identity.value;
         if (!identity || !onlineManager.isOnline())
-          throw new ApiError({ message: '当前无法发送，请检查身份和网络。', kind: 'not-executed' });
+          throw new ApiError({ message: t('query.cannotSend'), kind: 'not-executed' });
         const operation: PendingOperation = {
           ...options.scope(input),
           operationId: crypto.randomUUID(),
@@ -90,20 +92,20 @@ export function useResourceMutation<TInput, TSaved>(
           verificationAttempted: false,
         };
         if (!runtime.operations.add(operation))
-          throw new ApiError({ message: '先前操作结果待确认，请先核实。', kind: 'not-executed' });
+          throw new ApiError({ message: t('query.pendingConflict'), kind: 'not-executed' });
         const generation = runtime.generation.value;
         try {
           const saved = await options.write(input, operation.operationId);
           if (generation !== runtime.generation.value)
-            throw new ApiError({ message: '操作所属身份已失效。', kind: 'not-executed' });
+            throw new ApiError({ message: t('query.identityInvalidated'), kind: 'not-executed' });
           runtime.operations.remove(operation.operationId);
           await confirmed(saved, generation);
           if (generation !== runtime.generation.value)
-            throw new ApiError({ message: '操作所属身份已失效。', kind: 'not-executed' });
+            throw new ApiError({ message: t('query.identityInvalidated'), kind: 'not-executed' });
           return saved;
         } catch (error) {
           if (generation !== runtime.generation.value)
-            throw new ApiError({ message: '操作所属身份已失效。', kind: 'not-executed' });
+            throw new ApiError({ message: t('query.identityInvalidated'), kind: 'not-executed' });
           if (isDefiniteRejection(error)) {
             runtime.operations.remove(operation.operationId);
             throw error;
@@ -111,7 +113,7 @@ export function useResourceMutation<TInput, TSaved>(
           // AI modified: transport loss cannot release conflict protection or replay a write.
           runtime.operations.update(operation.operationId, { status: 'unknown' });
           throw new ApiError({
-            message: '保存结果待确认。可以关闭窗口，请先核实后再进行相关操作。',
+            message: t('query.outcomeUncertain'),
             kind: 'unknown',
           });
         }
@@ -129,7 +131,7 @@ export function useResourceMutation<TInput, TSaved>(
         try {
           options.onUncertain?.(op);
         } catch {
-          runtime.notify('待确认资源失效失败，请手动刷新。');
+          runtime.notify(t('query.invalidationFailed'));
         }
       }
       if (!op.verificationAttempted) void verifyOperation(op.operationId, true);

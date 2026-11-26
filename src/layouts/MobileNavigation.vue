@@ -16,13 +16,15 @@ import { useRoute } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { useOverlayFocus } from './use-overlay-focus';
 import type { MenuGroup } from '../router/routes';
+import { useAppI18n } from '../locales';
 
-defineProps<{ isMobile: boolean }>();
+defineProps<{ isMobile: boolean; isModalOpen?: boolean }>();
 const open = defineModel<boolean>('open', { required: true });
 // AI modified: share group choices with desktop navigation while the drawer content is unmounted.
 const expandedGroups = defineModel<Record<MenuGroup, boolean>>('expandedGroups', {
   required: true,
 });
+const { t } = useAppI18n();
 const route = useRoute();
 const restoreFocus = useOverlayFocus(
   open,
@@ -50,16 +52,20 @@ function choosePage(event: MouseEvent) {
       class="shell-theme shell-drawer shell-navigation inset-y-0 left-0 flex h-dvh w-72 max-w-[calc(100%-3rem)] translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-72"
       @close-auto-focus.prevent="restoreFocus"
     >
-      <DialogTitle class="sr-only">导航菜单</DialogTitle>
-      <DialogDescription class="sr-only">选择要打开的页面。</DialogDescription>
+      <DialogTitle class="sr-only">{{ t('nav.mobileNavTitle') }}</DialogTitle>
+      <DialogDescription class="sr-only">{{ t('nav.mobileNavDescription') }}</DialogDescription>
       <div v-if="isMobile" class="min-h-0 flex-1" @click="choosePage">
-        <AppSidebar v-model:expanded-groups="expandedGroups" :collapsed="false" />
+        <AppSidebar
+          v-model:expanded-groups="expandedGroups"
+          :collapsed="false"
+          :is-modal-open="isModalOpen"
+        />
       </div>
       <DialogClose as-child>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="关闭导航菜单"
+          :aria-label="t('nav.closeMobileNav')"
           class="absolute top-2 right-2 size-10"
         >
           <X aria-hidden="true" />

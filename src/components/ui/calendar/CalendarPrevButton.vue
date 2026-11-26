@@ -7,7 +7,9 @@ import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { CalendarPrev, useForwardProps } from 'reka-ui';
 import { buttonVariants } from '@/components/ui/button';
+import { useAppI18n } from '@/locales';
 
+const { t } = useAppI18n();
 const props = defineProps<CalendarPrevProps & { class?: HTMLAttributes['class'] }>();
 
 const delegatedProps = reactiveOmit(props, 'class');
@@ -17,7 +19,7 @@ const forwardedProps = useForwardProps(delegatedProps);
 
 <template>
   <CalendarPrev
-    aria-label="上个月"
+    :aria-label="t('calendar.prevMonth')"
     data-slot="calendar-prev-button"
     :class="
       cn(

@@ -3,6 +3,7 @@ import { computed, inject, readonly, shallowRef, type InjectionKey } from 'vue';
 
 import type { AccountSession, LoginCredentials, SessionGateway } from '../api/auth/contracts';
 import { ApiError } from '../http';
+import { t } from '../locales';
 
 export type SessionStatus =
   | 'unknown'
@@ -23,10 +24,10 @@ export const unavailableSessionGateway: SessionGateway = {
     return null;
   },
   async login() {
-    throw new Error('登录服务尚未接入，请稍后再试。');
+    throw new Error(t('auth.session.loginUnavailable'));
   },
   async logout() {
-    throw new Error('退出服务尚未接入，请稍后再试。');
+    throw new Error(t('auth.session.logoutUnavailable'));
   },
 };
 
@@ -70,11 +71,11 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       storage?.setItem('gvueter.session-storage-check', '1');
       storage?.removeItem('gvueter.session-storage-check');
     } catch {
-      throw new Error('无法保存本地会话状态，请检查浏览器存储后重试。');
+      throw new Error(t('auth.session.storageWriteFailed'));
     }
   }
   function accept(session: AccountSession) {
-    if (session.expiresAt <= Date.now()) throw new Error('会话已过期，请重新登录。');
+    if (session.expiresAt <= Date.now()) throw new Error(t('auth.session.expired'));
     checkSessionStorage();
     account.value = session;
     status.value = 'authenticated';
@@ -101,7 +102,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     } catch {
       clearAccount();
       status.value = 'recovery-error';
-      message.value = '无法读取本地会话状态，请检查浏览器存储后重试。';
+      message.value = t('auth.session.storageReadFailed');
       return;
     }
     const previous = account.value;
@@ -131,10 +132,10 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
         // AI modified: keep response-contract diagnostics out of the recovery screen while preserving the closed gate.
         message.value =
           error instanceof ApiError && error.kind === 'contract'
-            ? '登录状态暂时无法确认，请稍后重试。'
+            ? t('auth.session.contractMismatch')
             : error instanceof Error
               ? error.message
-              : '会话恢复失败，请重试。';
+              : t('auth.session.restoreFailed');
       }
     })();
     restoration = operation;
@@ -162,7 +163,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       return true;
     } catch (error) {
       if (turn !== generation) return false;
-      message.value = error instanceof Error ? error.message : '登录失败，请重试。';
+      message.value = error instanceof Error ? error.message : t('auth.session.loginFailed');
       throw error;
     } finally {
       if (turn === generation) isSigningIn.value = false;
@@ -199,8 +200,8 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       status.value = 'logout-pending';
       message.value =
         error instanceof ApiError && error.code === 'AUTH_CONTEXT_CHANGED'
-          ? '登录状态已变化，未退出其他账号。可以重新进入登录。'
-          : '已离开当前账号页面，服务端退出尚未确认。';
+          ? t('auth.session.contextChanged')
+          : t('auth.session.logoutUnconfirmed');
     }
   }
   function goToLogin() {
@@ -212,7 +213,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       message.value = '';
     } catch {
       status.value = 'logout-pending';
-      message.value = '无法更新本地退出状态，请检查浏览器存储后重试。';
+      message.value = t('auth.session.logoutStorageFailed');
     }
   }
   function changedElsewhere() {

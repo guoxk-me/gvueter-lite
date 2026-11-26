@@ -8,6 +8,7 @@ import { RouterView, useRoute } from 'vue-router';
 import { PanelLeftClose, PanelRightClose } from '@lucide/vue';
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { useShellNavigation } from './use-shell-navigation';
+import { useAppI18n } from '../locales';
 import AppSidebar from './AppSidebar.vue';
 import AppHeader from './AppHeader.vue';
 import AppTabs from './AppTabs.vue';
@@ -17,6 +18,7 @@ import MobileNavigation from './MobileNavigation.vue';
 import type { MenuGroup } from '../router/routes';
 defineProps<{ canRememberPreferences: boolean }>();
 const emit = defineEmits<{ resetPreferences: [] }>();
+const { t } = useAppI18n();
 const { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs } = useShellNavigation();
 // AI modified: display preferences survive account cleanup while account-owned tabs unmount.
 const collapsed = defineModel<boolean>('collapsed', { default: false });
@@ -74,62 +76,71 @@ useEventListener(document, 'keydown', (event) => {
       href="#main-content"
       class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-3 focus:text-sm focus:text-foreground focus:shadow-md focus:outline-2 focus:outline-ring"
       @click.prevent="focusContent"
-      >跳到主内容</a
+      >{{ t('nav.skipToMain') }}</a
     >
     <!-- AI modified: the seam control shares the animated grid column instead of running a separate position transition. -->
     <div v-if="!isMobile" class="relative min-h-0 min-w-0">
-      <AppSidebar v-model:expanded-groups="expandedGroups" :collapsed="collapsed" />
+      <AppSidebar
+        v-model:expanded-groups="expandedGroups"
+        :collapsed="collapsed"
+        :is-modal-open="isSearchOpen || isPreferencesOpen || isNavigationOpen"
+      />
       <!-- AI modified: center the 28px seam control within the shared 56px brand/header row. -->
       <Button
         variant="ghost"
         size="icon"
-        class="absolute top-3.5 right-0 z-20 size-7 translate-x-1/2 rounded-md border border-border bg-card text-muted-foreground shadow-none transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-card aria-expanded:text-muted-foreground"
-        :aria-label="collapsed ? '展开侧栏' : '折叠侧栏'"
+        class="absolute top-5 right-0 z-20 size-7 translate-x-1/2 rounded-lg border-0 bg-card text-muted-foreground shadow-[var(--shell-shadow-seam)] transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-card aria-expanded:text-muted-foreground dark:border dark:border-border/70"
+        :aria-label="collapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
         :aria-expanded="!collapsed"
         aria-controls="app-sidebar"
         @click="collapsed = !collapsed"
         ><component :is="collapsed ? PanelRightClose : PanelLeftClose" aria-hidden="true"
       /></Button>
     </div>
-    <div class="col-start-2 flex min-h-0 min-w-0 flex-col">
-      <!-- AI modified: keep the content boundary when the tab strip is hidden. -->
-      <AppHeader
-        :class="!showTabs && 'border-b border-border'"
-        :title="pageTitle"
-        :parent="parentTitle"
-        :is-navigation-open="isNavigationOpen"
-        :is-modal-open="isSearchOpen || isPreferencesOpen || isNavigationOpen"
-        @menu="isNavigationOpen = true"
-        @search="isSearchOpen = true"
-        @settings="isPreferencesOpen = true"
-      />
-      <AppTabs
-        v-if="showTabs"
-        :tabs="tabs"
-        :active-name="currentPage?.name"
-        :busy="isClosing"
-        @close="closeTabs"
-      />
-      <!-- AI modified: name the content from the header instead of repeating the page title below the tabs. -->
-      <main
-        id="main-content"
-        ref="content"
-        tabindex="-1"
-        aria-labelledby="shell-page-title"
-        class="min-h-0 min-w-0 flex-1 overflow-auto flex flex-col p-[var(--shell-content-gutter)] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    <!-- AI modified: Scheme A Soft Inset Workspace wraps the right column in a floating rounded card on desktop. -->
+    <div class="col-start-2 flex min-h-0 min-w-0 flex-col md:py-2 md:pr-2.5">
+      <div
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:rounded-2xl md:shadow-[var(--shell-shadow-card)] md:dark:border md:dark:border-border/70"
       >
-        <!-- AI modified: replace the old page immediately and fade in the keyed content without delaying navigation. -->
-        <RouterView v-slot="{ Component, route: pageRoute }">
-          <div :key="pageRoute.path" class="shell-page flex min-w-0 flex-1 flex-col">
-            <component :is="Component" />
-          </div>
-        </RouterView>
-      </main>
+        <!-- AI modified: keep the content boundary when the tab strip is hidden. -->
+        <AppHeader
+          :class="!showTabs && 'border-b border-border/60'"
+          :title="pageTitle"
+          :parent="parentTitle"
+          :is-navigation-open="isNavigationOpen"
+          @menu="isNavigationOpen = true"
+          @search="isSearchOpen = true"
+          @settings="isPreferencesOpen = true"
+        />
+        <AppTabs
+          v-if="showTabs"
+          :tabs="tabs"
+          :active-name="currentPage?.name"
+          :busy="isClosing"
+          @close="closeTabs"
+        />
+        <!-- AI modified: name the content from the header instead of repeating the page title below the tabs. -->
+        <main
+          id="main-content"
+          ref="content"
+          tabindex="-1"
+          aria-labelledby="shell-page-title"
+          class="min-h-0 min-w-0 flex-1 overflow-auto flex flex-col bg-card p-[var(--shell-content-gutter)] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <!-- AI modified: replace the old page immediately and fade in the keyed content without delaying navigation. -->
+          <RouterView v-slot="{ Component, route: pageRoute }">
+            <div :key="pageRoute.path" class="shell-page flex min-h-0 min-w-0 flex-1 flex-col">
+              <component :is="Component" />
+            </div>
+          </RouterView>
+        </main>
+      </div>
     </div>
     <MobileNavigation
       v-model:open="isNavigationOpen"
       v-model:expanded-groups="expandedGroups"
       :is-mobile="isMobile"
+      :is-modal-open="isSearchOpen || isPreferencesOpen"
     />
     <MenuSearch v-model:open="isSearchOpen" />
     <DisplayPreferences

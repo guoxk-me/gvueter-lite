@@ -13,20 +13,21 @@ export default defineConfig({
       name: 'development',
       testMatch: [
         'foundation.spec.ts',
-        'table-example.spec.ts',
+        'i18n-theme.spec.ts',
+        'table-basic.spec.ts',
         'table-structures.spec.ts',
         'login.spec.ts',
         'session.spec.ts',
         'contacts.spec.ts',
         'http.spec.ts',
       ],
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4173' },
+      use: { ...devices['Desktop Chrome'], locale: 'zh-CN', baseURL: 'http://127.0.0.1:4173' },
     },
     {
       name: 'production',
       // Production intentionally has no authentication adapter; exercise its closed login boundary.
       testMatch: ['login.spec.ts'],
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4174' },
+      use: { ...devices['Desktop Chrome'], locale: 'zh-CN', baseURL: 'http://127.0.0.1:4174' },
     },
   ],
   webServer: [

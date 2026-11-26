@@ -12,7 +12,9 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
+import { useAppI18n } from '@/locales';
 
+const { t } = useAppI18n();
 const isOpen = shallowRef(false);
 let resolveDecision: ((accepted: boolean) => void) | undefined;
 // AI modified: all discard entry points await the same confirmation, including unmount cancellation.
@@ -43,16 +45,18 @@ defineExpose({ ask });
   >
     <AlertDialogContent>
       <AlertDialogHeader
-        ><AlertDialogTitle>放弃未保存的修改？</AlertDialogTitle
-        ><AlertDialogDescription
-          >当前修改尚未保存，放弃后无法恢复。</AlertDialogDescription
-        ></AlertDialogHeader
+        ><AlertDialogTitle>{{ t('form.discardTitle') }}</AlertDialogTitle
+        ><AlertDialogDescription>{{
+          t('form.discardDescription')
+        }}</AlertDialogDescription></AlertDialogHeader
       >
       <AlertDialogFooter
-        ><AlertDialogCancel @click="settle(false)">继续编辑</AlertDialogCancel
-        ><AlertDialogAction @click.capture="settle(true)"
-          >放弃修改</AlertDialogAction
-        ></AlertDialogFooter
+        ><AlertDialogCancel @click="settle(false)">{{
+          t('form.continueEditing')
+        }}</AlertDialogCancel
+        ><AlertDialogAction @click.capture="settle(true)">{{
+          t('form.discardChanges')
+        }}</AlertDialogAction></AlertDialogFooter
       >
     </AlertDialogContent>
   </AlertDialog>

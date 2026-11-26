@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
+import { computed } from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -11,16 +12,58 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Separator } from '@/components/ui/separator';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { useOverlayFocus } from './use-overlay-focus';
-import { X } from '@lucide/vue';
+import { Monitor, Moon, Sun, X } from '@lucide/vue';
+import { useDisplayPreferences, type ColorMode } from '@/composables/use-display-preferences';
+import { useAppI18n, type LocalePreference } from '@/locales';
+
 const open = defineModel<boolean>('open', { required: true });
-const restoreFocus = useOverlayFocus(open, 'button[aria-label="显示偏好"]');
+const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="preferences"]');
 const collapsed = defineModel<boolean>('collapsed', { required: true });
 const showTabs = defineModel<boolean>('showTabs', { required: true });
 defineProps<{ isMobile: boolean; canRememberPreferences: boolean }>();
 const emit = defineEmits<{ reset: [] }>();
-// AI modified: show only actionable preferences; a single fixed layout does not need a selection card.
+
+const { t } = useAppI18n();
+const preferences = useDisplayPreferences();
+
+const systemModeLabel = computed(() =>
+  preferences.systemColorMode.value === 'dark'
+    ? t('preferences.colorMode.dark')
+    : t('preferences.colorMode.light'),
+);
+
+const browserLocaleLabel = computed(() =>
+  t(`preferences.locale.${preferences.browserLocale.value}`),
+);
+
+const selectedLocaleLabel = computed(() =>
+  preferences.localePreference.value === 'auto'
+    ? t('preferences.locale.autoOption', { locale: browserLocaleLabel.value })
+    : t(`preferences.locale.${preferences.localePreference.value}`),
+);
+
+const colorModeOptions = computed(() => [
+  { value: 'light' as ColorMode, label: t('preferences.colorMode.light'), icon: Sun },
+  { value: 'dark' as ColorMode, label: t('preferences.colorMode.dark'), icon: Moon },
+  { value: 'system' as ColorMode, label: t('preferences.colorMode.system'), icon: Monitor },
+]);
+
+function updateLocale(value: unknown) {
+  if (value === 'auto' || value === 'zh-CN' || value === 'en-US') {
+    preferences.setLocale(value as LocalePreference);
+  }
+}
 </script>
 <template>
   <Dialog v-model:open="open"
@@ -32,43 +75,119 @@ const emit = defineEmits<{ reset: [] }>();
     >
       <DialogHeader
         class="shrink-0 flex-row items-center justify-between border-b border-border/70 px-5 py-3"
-        ><DialogTitle class="text-base font-semibold">显示偏好</DialogTitle
+        ><DialogTitle class="text-base font-semibold">{{ t('preferences.title') }}</DialogTitle
         ><DialogClose as-child
-          ><Button variant="ghost" size="icon" class="size-10 md:size-8" aria-label="关闭显示偏好"
+          ><Button
+            variant="ghost"
+            size="icon"
+            class="size-10 md:size-8"
+            :aria-label="t('preferences.closeLabel')"
             ><X aria-hidden="true" /></Button></DialogClose
       ></DialogHeader>
-      <DialogDescription class="sr-only">调整侧栏和多标签栏的显示方式。</DialogDescription>
-      <div class="overflow-y-auto px-5 py-3">
-        <!-- AI modified: full-width labels make the preference rows tappable without duplicate toggle handlers. -->
-        <Label
-          for="sidebar-collapsed"
-          class="min-h-14 justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
-          :class="isMobile ? 'cursor-default' : 'cursor-pointer'"
-        >
-          <span
-            >折叠侧边菜单<span v-if="isMobile" class="mt-1 block text-xs text-muted-foreground"
-              >宽屏下生效</span
-            ></span
+      <DialogDescription class="sr-only">{{ t('preferences.description') }}</DialogDescription>
+      <div class="overflow-y-auto px-5 py-4">
+        <div class="space-y-4">
+          <p class="text-xs font-medium tracking-wide text-muted-foreground">
+            {{ t('preferences.sections.appearance') }}
+          </p>
+          <div class="space-y-2">
+            <p class="text-[13px] leading-5 text-foreground">
+              {{ t('preferences.colorMode.label') }}
+            </p>
+            <div
+              role="group"
+              :aria-label="t('preferences.colorMode.label')"
+              class="grid grid-cols-3 gap-1.5 rounded-lg bg-secondary/70 p-1"
+            >
+              <Button
+                v-for="option in colorModeOptions"
+                :key="option.value"
+                variant="ghost"
+                type="button"
+                size="sm"
+                :aria-pressed="preferences.colorMode.value === option.value"
+                class="min-h-10 gap-1.5 rounded-md px-2 text-xs md:min-h-8"
+                :class="
+                  preferences.colorMode.value === option.value
+                    ? 'bg-card font-medium text-foreground shadow-2xs hover:bg-card'
+                    : 'text-muted-foreground hover:bg-transparent hover:text-foreground'
+                "
+                @click="preferences.setColorMode(option.value, { kind: 'fade' })"
+              >
+                <component :is="option.icon" :size="14" aria-hidden="true" class="shrink-0" />
+                <span class="truncate">{{ option.label }}</span>
+              </Button>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              {{ t('preferences.colorMode.systemHint', { mode: systemModeLabel }) }}
+            </p>
+          </div>
+          <div class="space-y-2">
+            <Label
+              for="preference-locale"
+              class="text-[13px] leading-5 font-normal text-foreground"
+            >
+              {{ t('preferences.locale.label') }}
+            </Label>
+            <Select
+              :model-value="preferences.localePreference.value"
+              @update:model-value="updateLocale"
+            >
+              <SelectTrigger id="preference-locale" class="min-h-11 w-full md:min-h-9">
+                <SelectValue>{{ selectedLocaleLabel }}</SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" :collision-padding="8" class="shell-theme">
+                <SelectGroup>
+                  <SelectItem value="auto">{{
+                    t('preferences.locale.autoOption', { locale: browserLocaleLabel })
+                  }}</SelectItem>
+                  <SelectItem value="zh-CN">{{ t('preferences.locale.zh-CN') }}</SelectItem>
+                  <SelectItem value="en-US">{{ t('preferences.locale.en-US') }}</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <Separator class="my-4" />
+
+        <div>
+          <p class="mb-1 text-xs font-medium tracking-wide text-muted-foreground">
+            {{ t('preferences.sections.layout') }}
+          </p>
+          <!-- AI modified: full-width labels make the preference rows tappable without duplicate toggle handlers. -->
+          <Label
+            for="sidebar-collapsed"
+            class="min-h-14 justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
+            :class="isMobile ? 'cursor-default' : 'cursor-pointer'"
           >
-          <Switch
-            id="sidebar-collapsed"
-            class="shell-preference-switch"
-            v-model="collapsed"
-            :disabled="isMobile"
-          />
-        </Label>
-        <Label
-          for="show-page-tabs"
-          class="min-h-14 cursor-pointer justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
-        >
-          <span>显示多标签栏</span>
-          <Switch id="show-page-tabs" class="shell-preference-switch" v-model="showTabs" />
-        </Label>
+            <span
+              >{{ t('preferences.sidebarCollapsed')
+              }}<span v-if="isMobile" class="mt-1 block text-xs text-muted-foreground">{{
+                t('preferences.desktopOnly')
+              }}</span></span
+            >
+            <Switch
+              id="sidebar-collapsed"
+              class="shell-preference-switch"
+              v-model="collapsed"
+              :disabled="isMobile"
+            />
+          </Label>
+          <Label
+            for="show-page-tabs"
+            class="min-h-14 cursor-pointer justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
+          >
+            <span>{{ t('preferences.showTabs') }}</span>
+            <Switch id="show-page-tabs" class="shell-preference-switch" v-model="showTabs" />
+          </Label>
+        </div>
+
         <p class="mt-4 text-xs leading-relaxed text-muted-foreground">
           {{
             canRememberPreferences
-              ? '偏好保存在此浏览器，刷新后仍会保留。'
-              : '当前浏览器无法保存偏好，本次调整仍会生效。'
+              ? t('preferences.storageAvailable')
+              : t('preferences.storageUnavailable')
           }}
         </p>
         <!-- AI modified: reset the same saved preferences while keeping focus in the drawer. -->
@@ -76,7 +195,7 @@ const emit = defineEmits<{ reset: [] }>();
           variant="outline"
           class="mt-4 h-10 w-full text-[13px] active:bg-accent md:h-9"
           @click="emit('reset')"
-          >恢复默认</Button
+          >{{ t('preferences.resetDefaults') }}</Button
         >
       </div>
     </DialogContent></Dialog

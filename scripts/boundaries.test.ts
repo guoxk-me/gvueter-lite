@@ -41,10 +41,12 @@ test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violatio
     'src/components/table/Invalid.vue':
       '<script setup lang="ts">import type { User } from "@/pages/system/users/types"; defineProps<{ user: User }>();</script><template><p>Fixture</p></template>',
     'src/pages/system/users/types.ts': 'export interface User { id: string }',
+    'src/locales/bad.ts': 'export { users } from "@/api/users/requests";',
   });
   expect(check.status, check.stderr).toBeGreaterThan(0);
   expect(check.stdout).toContain('api-only-transport-and-contracts');
   expect(check.stdout).toContain('shared-not-business');
+  expect(check.stdout).toContain('locales-pure');
   expect(check.stdout).toContain('page-private');
   expect(check.stdout).toContain('Invalid.vue');
   expect(check.stdout).not.toContain('no-unresolved');

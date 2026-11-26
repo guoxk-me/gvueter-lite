@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { z } from 'zod';
+import { getCurrentLocale, t } from '../locales/index.ts';
 import { ApiError, toApiError } from './api-error.ts';
 import { assertQueryParams } from './params.ts';
 import type {
@@ -28,12 +29,22 @@ export function createHttpClient(options: HttpClientOptions) {
     transitional: { silentJSONParsing: false },
   });
 
+  function hasAcceptLanguage(headers: RawRequestConfig['headers']): boolean {
+    if (!headers || typeof headers !== 'object') return false;
+    return Object.keys(headers).some((key) => key.toLowerCase() === 'accept-language');
+  }
+
   async function send(config: RawRequestConfig): Promise<HttpResponse> {
-    const { arrayFormat, ...requestConfig } = config;
+    const { arrayFormat, headers, ...requestConfig } = config;
+    const mergedHeaders =
+      hasAcceptLanguage(options.headers) || hasAcceptLanguage(headers)
+        ? headers
+        : { 'Accept-Language': getCurrentLocale(), ...headers };
     try {
       if (requestConfig.params !== undefined) assertQueryParams(requestConfig.params);
       return await instance.request<unknown, HttpResponse, unknown>({
         ...requestConfig,
+        headers: mergedHeaders,
         ...(arrayFormat
           ? {
               paramsSerializer: {
@@ -65,7 +76,7 @@ export function createHttpClient(options: HttpClientOptions) {
         const envelope = envelopeSchema.safeParse(payload);
         if (!envelope.success || !Object.hasOwn(envelope.data, 'data'))
           throw new ApiError({
-            message: '服务器响应缺少 data 字段',
+            message: t('http.missingDataEnvelope'),
             kind: 'contract',
             status: response.status,
           });
@@ -75,7 +86,7 @@ export function createHttpClient(options: HttpClientOptions) {
     } catch (cause) {
       if (cause instanceof ApiError) throw cause;
       throw new ApiError({
-        message: '服务器响应不符合接口契约',
+        message: t('http.contractViolation'),
         kind: 'contract',
         status: response.status,
         cause,
@@ -116,7 +127,7 @@ export function createHttpClient(options: HttpClientOptions) {
     const response = await send({ ...config, responseType: 'text' });
     if (response.data !== '' && response.data !== undefined)
       throw new ApiError({
-        message: '接口应返回空正文',
+        message: t('http.expectedEmptyBody'),
         kind: 'contract',
         status: response.status,
       });
@@ -126,7 +137,7 @@ export function createHttpClient(options: HttpClientOptions) {
     const response = await send({ ...options, url, method: 'GET', responseType: 'blob' });
     if (!(response.data instanceof Blob))
       throw new ApiError({
-        message: '服务器未返回文件',
+        message: t('http.expectedBlob'),
         kind: 'contract',
         status: response.status,
       });

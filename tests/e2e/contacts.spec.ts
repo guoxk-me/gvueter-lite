@@ -192,6 +192,32 @@ test('read failures retry once and retain old rows with a single notification', 
   await page.getByRole('button', { name: '刷新', exact: true }).click();
   await expect(page.getByText('共 53 条', { exact: false })).toBeVisible();
 });
+// AI modified: exercise a real failed read in the isolated fixture so business pages need no fault controls.
+test('an uncached failed search offers one retry and preserves a newer draft on recovery', async ({
+  page,
+}) => {
+  await openContacts(page);
+  await scenario(page, 'read-failure');
+  const keyword = page.getByLabel('搜索姓名或邮箱');
+  await keyword.fill('contact53@');
+  await keyword.press('Enter');
+  const failure = page.locator('[data-slot="table-state"]');
+  await expect(failure.getByRole('status')).toHaveText('列表加载失败，请重试。');
+  await expect(failure.getByRole('button')).toHaveCount(1);
+  await keyword.fill('下一次查询');
+  const retry = failure.getByRole('button', { name: '重试', exact: true });
+  await retry.press('Enter');
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
+  await scenario(page, 'normal');
+  await retry.press('Enter');
+  await expect(
+    page.getByRole('link', { name: 'contact53@example.test', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('[data-slot="table-viewport"]')).toBeFocused();
+  await expect(keyword).toHaveValue('下一次查询');
+});
+
 test('automatic confirmation never re-enables the same uncertain submission', async ({ page }) => {
   await openContacts(page);
   await scenario(page, 'unknown');

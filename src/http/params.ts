@@ -1,3 +1,4 @@
+import { t } from '../locales/index.ts';
 import { ApiError } from './api-error.ts';
 
 export function assertQueryParams(params: unknown): void {
@@ -16,6 +17,6 @@ export function assertQueryParams(params: unknown): void {
       Array.isArray(entry) ? !entry.every(isScalar) : !isScalar(entry),
     )
   ) {
-    throw new ApiError({ message: '查询参数必须是标量或标量数组', kind: 'config' });
+    throw new ApiError({ message: t('http.invalidQueryParams'), kind: 'config' });
   }
 }

@@ -22,6 +22,15 @@ export default {
       to: { path: '^src/', pathNot: '^src/(api|http|types)/' },
     },
     {
+      name: 'locales-pure',
+      severity: 'error',
+      from: { path: '^src/locales/' },
+      to: {
+        path: '^src/',
+        pathNot: '^src/locales/',
+      },
+    },
+    {
       name: 'shared-not-business',
       severity: 'error',
       from: { path: '^src/(components|composables|query|config|types|styles)/' },

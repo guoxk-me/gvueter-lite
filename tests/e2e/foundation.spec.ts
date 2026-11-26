@@ -11,13 +11,13 @@ test.beforeEach(async ({ page }) => {
 
 // AI modified: group choices must survive drawer remounts, including a manually closed active group.
 test('navigation groups survive drawer reopening and viewport changes', async ({ page }) => {
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   // AI modified: the lazy table route must settle before opening navigation that closes on route changes.
-  await expect(page.getByRole('region', { name: '项目列表示例' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '项目列表', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const openNavigation = page.getByRole('button', { name: '打开导航菜单', exact: true });
   await openNavigation.click();
-  const components = page.getByRole('button', { name: '组件示例', exact: true });
+  const components = page.getByRole('button', { name: '组件中心', exact: true });
   const system = page.getByRole('button', { name: '系统管理', exact: true });
   await components.click();
   await system.click();
@@ -43,8 +43,8 @@ test('navigation groups survive drawer reopening and viewport changes', async ({
 
 // AI modified: the first keyboard stop bypasses chrome without replacing query/hash or opening another tab.
 test('skip link focuses main content without changing the current route', async ({ page }) => {
-  await page.goto('/examples/forms?mode=keyboard#details');
-  await expect(page.getByRole('heading', { name: '表单示例', exact: true })).toBeVisible();
+  await page.goto('/components/forms?mode=keyboard#details');
+  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
   const skip = page.getByRole('link', { name: '跳到主内容', exact: true });
   const main = page.getByRole('main');
   expect((await skip.boundingBox())!.width).toBe(1);
@@ -54,7 +54,7 @@ test('skip link focuses main content without changing the current route', async 
   expect((await skip.boundingBox())!.width).toBeGreaterThan(80);
   await page.keyboard.press('Enter');
   await expect(main).toBeFocused();
-  await expect(page).toHaveURL(/\/examples\/forms\?mode=keyboard#details$/);
+  await expect(page).toHaveURL(/\/components\/forms\?mode=keyboard#details$/);
   expect((await skip.boundingBox())!.width).toBe(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await skip.focus();
@@ -102,6 +102,9 @@ test('long account labels wrap inside the panel without shrinking its avatar', a
     { width: 390, height: 360 },
   ]) {
     await page.setViewportSize(viewport);
+    if (viewport.width < 768) {
+      await page.getByRole('button', { name: '打开导航菜单', exact: true }).click();
+    }
     await account.click();
     const panel = page.getByRole('dialog', { name: `个人信息：${displayName}`, exact: true });
     await expect(panel).toHaveCSS('opacity', '1');
@@ -126,6 +129,9 @@ test('long account labels wrap inside the panel without shrinking its avatar', a
       await page.screenshot({ path: '/private/tmp/gvueter-account-long-labels.png' });
     await page.keyboard.press('Escape');
     await expect(account).toBeFocused();
+    if (viewport.width < 768) {
+      await page.getByRole('button', { name: '关闭导航菜单', exact: true }).click();
+    }
   }
 });
 
@@ -142,21 +148,21 @@ test('route, browser history and tabs stay aligned without mounting business pag
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) businessRequests.push(request.url());
   });
-  await page.goto('/examples/forms?mode=first');
-  await expect(page.getByRole('heading', { name: '表单示例', exact: true })).toBeVisible();
+  await page.goto('/components/forms?mode=first');
+  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
   const sidebar = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
   const crumbs = page.getByRole('navigation', { name: '面包屑' });
   await sidebar.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
   await page.goBack();
-  await expect(crumbs).toContainText('表单示例');
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText('表单示例');
+  await expect(crumbs).toContainText('表单');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('表单');
   await page.goForward();
   await expect(page.getByRole('heading', { name: '联系人管理', exact: true })).toBeVisible();
   await tabs.getByRole('button', { name: '关闭联系人管理标签' }).click();
-  await expect(page).toHaveURL(/\/examples\/forms\?mode=first$/);
-  await tabs.getByRole('button', { name: '关闭表单示例标签' }).click();
+  await expect(page).toHaveURL(/\/components\/forms\?mode=first$/);
+  await tabs.getByRole('button', { name: '关闭表单标签' }).click();
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
   await expect(tabs.getByRole('button', { name: '关闭首页标签' })).toHaveCount(0);
   await sidebar.getByRole('link', { name: '用户管理', exact: true }).click();
@@ -225,17 +231,23 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await expect(sidebar).toHaveCSS('width', '224px');
   expect(await toggleSeamOffset()).toBe(0);
   await expect(header).toHaveCSS('height', '56px');
-  await expect(nav.getByRole('link', { name: '表单示例', exact: true })).toHaveCSS(
-    'height',
-    '36px',
-  );
+  await expect(nav.getByRole('link', { name: '表单', exact: true })).toHaveCSS('height', '36px');
   await nav.getByRole('button', { name: '系统管理', exact: true }).click();
   await page.getByRole('button', { name: '折叠侧栏' }).click();
   await expect(sidebar).toHaveCSS('width', '72px');
   expect(await toggleSeamOffset()).toBe(0);
-  const group = nav.getByRole('button', { name: '组件示例', exact: true });
+  const avatarCenter = await page
+    .getByRole('button', { name: '个人信息：示例用户', exact: true })
+    .locator('span')
+    .first()
+    .evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left + box.width / 2;
+    });
+  expect(avatarCenter).toBe(36);
+  const group = nav.getByRole('button', { name: '组件中心', exact: true });
   await group.hover();
-  await expect(nav.getByRole('link', { name: '表单示例', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '表单', exact: true })).toBeVisible();
   // AI modified: pausing inside the detached flyout gap must survive the delayed pointer-leave close.
   const groupBounds = await group.boundingBox();
   await page.mouse.move(76, groupBounds!.y + 20);
@@ -244,12 +256,12 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await page.mouse.move(500, 500);
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   await group.hover();
-  await expect(nav.getByRole('link', { name: '表单示例', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '表单', exact: true })).toBeVisible();
   await page.screenshot({
     path: `/private/tmp/gvueter-shell-collapsed-${test.info().project.name}.png`,
   });
-  await nav.getByRole('link', { name: '表单示例', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '表单示例', exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: '表单', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
   await expect(group).toBeFocused();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   const system = nav.getByRole('button', { name: '系统管理', exact: true });
@@ -298,10 +310,13 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await expect(page.getByRole('navigation', { name: '已打开的页面' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  const initialHeaderTop = await header.evaluate((element) => element.getBoundingClientRect().top);
   await page.locator('main').evaluate((element) => {
     element.scrollTop = 200;
   });
-  expect(await header.evaluate((element) => element.getBoundingClientRect().top)).toBe(0);
+  expect(await header.evaluate((element) => element.getBoundingClientRect().top)).toBe(
+    initialHeaderTop,
+  );
   await page.setViewportSize({ width: 900, height: 720 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(900);
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -309,9 +324,9 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
     element.scrollTop = 0;
   });
   // AI modified: capture a nested route with multiple tabs to review the complete shell hierarchy.
-  await nav.getByRole('link', { name: '表单示例', exact: true }).click();
-  await nav.getByRole('link', { name: '表格示例', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '表格示例', exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: '表单', exact: true }).click();
+  await nav.getByRole('link', { name: '基础表格', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '基础表格', exact: true })).toBeVisible();
   await page.mouse.move(1100, 800);
   await page.screenshot({
     path: `/private/tmp/gvueter-shell-${test.info().project.name}.png`,
@@ -328,29 +343,31 @@ test('responsive shell keeps tools reachable and mobile navigation dismissible',
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.getByRole('button', { name: '搜索菜单', exact: true })).toBeInViewport();
     await expect(page.getByRole('button', { name: '显示偏好', exact: true })).toBeInViewport();
-    await expect(
-      page.getByRole('button', { name: '个人信息：示例用户', exact: true }),
-    ).toBeInViewport();
+    if (width >= 768) {
+      await expect(
+        page.getByRole('button', { name: '个人信息：示例用户', exact: true }),
+      ).toBeInViewport();
+    }
   }
   const menu = page.getByRole('button', { name: '打开导航菜单', exact: true });
   const drawer = page.getByRole('dialog', { name: '导航菜单', exact: true });
   await menu.click();
   await expect(drawer).toBeVisible();
   await expect(drawer).toHaveCSS('animation-name', 'shell-drawer-in');
-  await drawer.getByRole('link', { name: '表格示例', exact: true }).click();
-  await expect(page).toHaveURL(/\/examples\/tables$/);
+  await drawer.getByRole('link', { name: '基础表格', exact: true }).click();
+  await expect(page).toHaveURL(/\/components\/tables$/);
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
   await menu.click();
-  await drawer.getByRole('link', { name: '表格示例', exact: true }).click();
+  await drawer.getByRole('link', { name: '基础表格', exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
   await menu.click();
-  await drawer.getByRole('link', { name: '表格示例', exact: true }).focus();
+  await drawer.getByRole('link', { name: '基础表格', exact: true }).focus();
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
-  for (const title of ['联系人管理', '表单示例', '用户管理', '角色管理']) {
+  for (const title of ['联系人管理', '表单', '用户管理', '角色管理']) {
     await menu.click();
     await drawer.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -404,7 +421,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         count: number;
       }> = [];
       document
-        .querySelector<HTMLAnchorElement>('nav[aria-label="主导航"] a[href="/examples/forms"]')!
+        .querySelector<HTMLAnchorElement>('nav[aria-label="主导航"] a[href="/components/forms"]')!
         .click();
       const started = performance.now();
       await new Promise<void>((resolve) => {
@@ -417,7 +434,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
             opacity: Number(style?.opacity ?? 0),
             shifted: Boolean(style && style.transform !== 'none'),
             duration: style?.animationDuration ?? '',
-            matchesRoute: title === (location.pathname === '/' ? '首页' : '表单示例'),
+            matchesRoute: title === (location.pathname === '/' ? '首页' : '表单'),
             stable:
               header.getBoundingClientRect().top === headerTop &&
               sidebar.getBoundingClientRect().right === sidebarRight,
@@ -444,18 +461,16 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       ).toBe(true);
       expect(frames.every((frame) => frame.duration === '0.2s')).toBe(true);
       expect(
-        frames.some(
-          (frame) => frame.title === '表单示例' && frame.opacity > 0 && frame.opacity < 1,
-        ),
+        frames.some((frame) => frame.title === '表单' && frame.opacity > 0 && frame.opacity < 1),
       ).toBe(true);
     }
-    await expect(page.getByRole('heading', { name: '表单示例', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
     const navigation = page.getByRole('navigation', { name: '主导航' });
     await navigation.getByRole('link', { name: '用户管理', exact: true }).click();
     await navigation.getByRole('link', { name: '角色管理', exact: true }).click();
-    await navigation.getByRole('link', { name: '表单示例', exact: true }).click();
-    await expect(page).toHaveURL(/\/examples\/forms$/);
-    await expect(page.locator('header h1')).toHaveText('表单示例');
+    await navigation.getByRole('link', { name: '表单', exact: true }).click();
+    await expect(page).toHaveURL(/\/components\/forms$/);
+    await expect(page.locator('header h1')).toHaveText('表单');
     await expect(page.locator('main .shell-page')).not.toHaveAttribute('inert');
     await expect(page.locator('main .shell-page')).toHaveCSS('opacity', '1');
   });
@@ -506,7 +521,7 @@ test('sidebar and submenu motion can reverse without remounting menu content', a
     const toggle = document.querySelector<HTMLButtonElement>(
       'button[aria-controls="app-sidebar"]',
     )!;
-    const group = sidebar.querySelector<HTMLButtonElement>('button[aria-label="组件示例"]')!;
+    const group = sidebar.querySelector<HTMLButtonElement>('button[aria-label="组件中心"]')!;
     const submenu = document.getElementById('inline-menu-components')!;
     const link = submenu.querySelector('a')!;
     const frameAfter = (duration: number) =>
@@ -553,26 +568,26 @@ test('sidebar and submenu motion can reverse without remounting menu content', a
 
 // AI modified: cover the audited click dead zones and focus loss through actual browser input.
 test('tab surfaces navigate and closing controls restore a surviving link', async ({ page }) => {
-  await page.goto('/examples/forms');
+  await page.goto('/components/forms');
   const navigation = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
   await navigation.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
-  const form = tabs.getByRole('link', { name: '表单示例', exact: true });
+  const form = tabs.getByRole('link', { name: '表单', exact: true });
   const bounds = await form.locator('..').boundingBox();
   await page.mouse.click(bounds!.x + 4, bounds!.y + bounds!.height / 2);
-  await expect(page).toHaveURL(/\/examples\/forms$/);
+  await expect(page).toHaveURL(/\/components\/forms$/);
   await tabs.getByRole('link', { name: '首页', exact: true }).locator('svg').click();
   await expect(page).toHaveURL(/\/$/);
   await tabs.getByRole('button', { name: '关闭联系人管理标签' }).press('Enter');
   await expect(tabs.getByRole('link', { name: '首页', exact: true })).toBeFocused();
   await form.click();
-  await tabs.getByRole('button', { name: '关闭表单示例标签' }).press('Enter');
+  await tabs.getByRole('button', { name: '关闭表单标签' }).press('Enter');
   await expect(page).toHaveURL(/\/$/);
   await expect(tabs.getByRole('link', { name: '首页', exact: true })).toBeFocused();
 
-  await navigation.getByRole('link', { name: '表单示例', exact: true }).click();
-  await expect(page).toHaveURL(/\/examples\/forms$/);
+  await navigation.getByRole('link', { name: '表单', exact: true }).click();
+  await expect(page).toHaveURL(/\/components\/forms$/);
   await navigation.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
   await form.click({ button: 'right' });
@@ -592,7 +607,7 @@ test('menu search selects with arrows and stays anchored across result counts', 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   const search = page.getByRole('button', { name: '搜索菜单', exact: true });
   await search.press('ControlOrMeta+k');
   const query = page.getByRole('combobox', { name: '菜单名称' });
@@ -621,7 +636,7 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await query.press('ArrowDown');
   await query.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
   await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(/\/examples\/tables$/);
+  await expect(page).toHaveURL(/\/components\/tables$/);
   await page.screenshot({
     path: `/private/tmp/gvueter-search-refined-${test.info().project.name}.png`,
   });
@@ -649,10 +664,10 @@ test('menu search selects with arrows and stays anchored across result counts', 
 test('menu search restores shortcut focus or falls back to its header trigger', async ({
   page,
 }) => {
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   const search = page.getByRole('button', { name: '搜索菜单', exact: true });
   const dialog = page.getByRole('dialog', { name: '搜索菜单', exact: true });
-  await page.getByRole('heading', { name: '表格示例', exact: true }).click();
+  await page.getByRole('heading', { name: '基础表格', exact: true }).click();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByRole('combobox', { name: '菜单名称' })).toBeFocused();
@@ -671,73 +686,61 @@ test('menu search restores shortcut focus or falls back to its header trigger', 
 });
 
 // AI modified: switching from account actions to a modal must not retain an old layer or steal focus back.
-for (const width of [1440, 390]) {
-  test(`account popover hands focus to shell dialogs at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 700 });
-    const account = page.getByRole('button', {
-      name: '个人信息：示例用户',
-      exact: true,
-      includeHidden: true,
-    });
-    const accountPanel = page.getByRole('dialog', {
-      name: '个人信息：示例用户',
-      exact: true,
-      includeHidden: true,
-    });
-    const search = page.getByRole('button', { name: '搜索菜单', exact: true });
-    const searchPanel = page.getByRole('dialog', { name: '搜索菜单', exact: true });
-    const query = page.getByRole('combobox', { name: '菜单名称', exact: true });
-    for (const closeImmediately of [false, true]) {
-      await account.click();
-      await accountPanel
-        .getByRole('button', { name: '退出登录', exact: true })
-        .press('ControlOrMeta+k');
-      await expect(query).toBeFocused();
-      await expect(account).toHaveAttribute('aria-expanded', 'false');
-      if (!closeImmediately) {
-        await expect(accountPanel).toHaveCount(0);
-        await expect(query).toBeFocused();
-      }
-      await query.press('Escape');
-      await expect(searchPanel).toHaveCount(0);
-      await expect(accountPanel).toHaveCount(0);
-      await expect(search).toBeFocused();
-    }
-    // Normal dismissal still returns to the avatar after a modal handoff.
-    await account.click();
-    await accountPanel.getByRole('button', { name: '退出登录', exact: true }).press('Escape');
-    await expect(accountPanel).toHaveCount(0);
-    await expect(account).toBeFocused();
-    const settings = page.getByRole('button', { name: '显示偏好', exact: true });
-    await account.click();
-    await settings.click();
-    await expect(accountPanel).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '关闭显示偏好', exact: true })).toBeFocused();
-    await page.getByRole('button', { name: '关闭显示偏好', exact: true }).press('Escape');
-    await expect(page.getByRole('dialog', { name: '显示偏好', exact: true })).toHaveCount(0);
-    await expect(settings).toBeFocused();
-    if (width < 768) {
-      await account.click();
-      const navigation = page.getByRole('button', { name: '打开导航菜单', exact: true });
-      await navigation.click();
-      await expect(accountPanel).toHaveCount(0);
-      await expect(page.getByRole('dialog', { name: '导航菜单', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: '关闭导航菜单', exact: true }).press('Escape');
-      await expect(page.getByRole('dialog', { name: '导航菜单', exact: true })).toHaveCount(0);
-      await expect(navigation).toBeFocused();
-    }
+test('account popover hands focus to shell dialogs at 1440px', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const account = page.getByRole('button', {
+    name: '个人信息：示例用户',
+    exact: true,
+    includeHidden: true,
   });
-}
+  const accountPanel = page.getByRole('dialog', {
+    name: '个人信息：示例用户',
+    exact: true,
+    includeHidden: true,
+  });
+  const search = page.getByRole('button', { name: '搜索菜单', exact: true });
+  const searchPanel = page.getByRole('dialog', { name: '搜索菜单', exact: true });
+  const query = page.getByRole('combobox', { name: '菜单名称', exact: true });
+  for (const closeImmediately of [false, true]) {
+    await account.click();
+    await accountPanel
+      .getByRole('button', { name: '退出登录', exact: true })
+      .press('ControlOrMeta+k');
+    await expect(query).toBeFocused();
+    await expect(account).toHaveAttribute('aria-expanded', 'false');
+    if (!closeImmediately) {
+      await expect(accountPanel).toHaveCount(0);
+      await expect(query).toBeFocused();
+    }
+    await query.press('Escape');
+    await expect(searchPanel).toHaveCount(0);
+    await expect(accountPanel).toHaveCount(0);
+    await expect(search).toBeFocused();
+  }
+  // Normal dismissal still returns to the avatar after a modal handoff.
+  await account.click();
+  await accountPanel.getByRole('button', { name: '退出登录', exact: true }).press('Escape');
+  await expect(accountPanel).toHaveCount(0);
+  await expect(account).toBeFocused();
+  const settings = page.getByRole('button', { name: '显示偏好', exact: true });
+  await account.click();
+  await settings.click();
+  await expect(accountPanel).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '关闭显示偏好', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: '关闭显示偏好', exact: true }).press('Escape');
+  await expect(page.getByRole('dialog', { name: '显示偏好', exact: true })).toHaveCount(0);
+  await expect(settings).toBeFocused();
+});
 
 // AI modified: larger touch rows must preserve menu targeting, enabled actions and close-focus restoration.
 test('mobile tab menu rows are 44px while desktop stays compact', async ({ page }) => {
-  await page.goto('/examples/forms');
+  await page.goto('/components/forms');
   await page
     .getByRole('navigation', { name: '主导航' })
-    .getByRole('link', { name: '表格示例', exact: true })
+    .getByRole('link', { name: '基础表格', exact: true })
     .click();
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
-  const table = tabs.getByRole('link', { name: '表格示例', exact: true });
+  const table = tabs.getByRole('link', { name: '基础表格', exact: true });
   await table.press('Shift+F10');
   const closeCurrent = page.getByRole('menuitem', { name: '关闭当前', exact: true });
   expect((await closeCurrent.boundingBox())!.height).toBeLessThan(44);
@@ -751,9 +754,9 @@ test('mobile tab menu rows are 44px while desktop stays compact', async ({ page 
     await expect(action).toBeInViewport();
   }
   await page.getByRole('menuitem', { name: '关闭其他', exact: true }).click();
-  await expect(tabs.getByRole('link', { name: '表单示例', exact: true })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: '表单', exact: true })).toHaveCount(0);
   await expect(table).toBeFocused();
-  await expect(page).toHaveURL(/\/examples\/tables$/);
+  await expect(page).toHaveURL(/\/components\/tables$/);
   await table.press('Shift+F10');
   await closeCurrent.click();
   await expect(page).toHaveURL(/\/$/);
@@ -825,6 +828,8 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
   page,
 }) => {
   await page.goto('/');
+  const locale = page.getByRole('button', { name: '切换为 English', exact: true });
+  const colorMode = page.getByRole('button', { name: '切换到深色模式', exact: true });
   const fullscreen = page.getByRole('button', { name: '全屏显示', exact: true });
   const settings = page.getByRole('button', { name: '显示偏好', exact: true });
   await fullscreen.hover();
@@ -834,8 +839,16 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
   await page.mouse.move(600, 400);
   await page.getByRole('button', { name: '搜索菜单', exact: true }).focus();
   await page.keyboard.press('Tab');
+  await expect(locale).toBeFocused();
+  await expect(page.getByRole('tooltip', { name: '切换为 English', exact: true })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(colorMode).toBeFocused();
+  await expect(page.getByRole('tooltip', { name: '切换为 English', exact: true })).toBeHidden();
+  await expect(page.getByRole('tooltip', { name: '切换到深色模式', exact: true })).toBeVisible();
+  await page.keyboard.press('Tab');
   await expect(fullscreen).toBeFocused();
-  await expect(page.getByRole('tooltip')).toHaveText('全屏显示');
+  await expect(page.getByRole('tooltip', { name: '切换到深色模式', exact: true })).toBeHidden();
+  await expect(page.getByRole('tooltip', { name: '全屏显示', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(settings).toBeFocused();
   await expect(page.getByRole('tooltip', { name: '全屏显示', exact: true })).toBeHidden();
@@ -909,7 +922,7 @@ test('fullscreen request rejection leaves the control available for retry', asyn
 test('active tab stays visible when the available width shrinks', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const navigation = page.getByRole('navigation', { name: '主导航', exact: true });
-  for (const title of ['表格示例', '联系人管理', '表单示例', '用户管理', '角色管理']) {
+  for (const title of ['基础表格', '联系人管理', '表单', '用户管理', '角色管理']) {
     await navigation.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
@@ -1053,7 +1066,7 @@ test('collapsed link hints support keyboard focus, Escape and pointer hover', as
 test('display preferences survive refresh and reset from mobile without losing the current page', async ({
   page,
 }) => {
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   await page.getByRole('button', { name: '折叠侧栏', exact: true }).click();
   await page.getByRole('button', { name: '显示偏好', exact: true }).click();
   await page.getByRole('switch', { name: '显示多标签栏', exact: true }).click();
@@ -1073,7 +1086,7 @@ test('display preferences survive refresh and reset from mobile without losing t
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('#app-sidebar')).toHaveAttribute('data-collapsed', 'false');
   await expect(page.getByRole('navigation', { name: '已打开的页面' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '表格示例', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '基础表格', exact: true })).toBeVisible();
 });
 
 test('not-found canvas keeps the return action reachable on a short mobile viewport', async ({

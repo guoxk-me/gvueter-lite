@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -8,31 +8,37 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
 import { menuGroups, pageRoutes, type MenuGroup } from '../router/routes';
+import { useAppI18n } from '../locales';
 import SidebarLink from './SidebarLink.vue';
 import SidebarGroup from './SidebarGroup.vue';
-defineProps<{ collapsed: boolean }>();
+import HeaderAccount from './HeaderAccount.vue';
+defineProps<{ collapsed: boolean; isModalOpen?: boolean }>();
 // AI modified: emit group changes to the persistent shell instead of resetting on each mount.
 const expandedGroups = defineModel<Record<MenuGroup, boolean>>('expandedGroups', {
   required: true,
 });
+const { t } = useAppI18n();
 const flyout = shallowRef<MenuGroup | null>(null);
 const rootPages = pageRoutes.filter((page) => !page.meta.group);
-const groups = menuGroups.map((group) => ({
-  ...group,
-  pages: pageRoutes.filter((page) => page.meta.group === group.id),
-}));
+const groups = computed(() =>
+  menuGroups.map((group) => ({
+    ...group,
+    title: t(group.titleKey),
+    pages: pageRoutes.filter((page) => page.meta.group === group.id),
+  })),
+);
 </script>
 <template>
   <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
   <aside
     id="app-sidebar"
     :data-collapsed="collapsed"
-    aria-label="侧边菜单"
-    class="min-w-0 flex h-full flex-col border-r border-border bg-sidebar text-muted-foreground"
+    :aria-label="t('nav.sidebarLabel')"
+    class="min-w-0 flex h-full flex-col bg-sidebar text-muted-foreground"
   >
     <RouterLink
       to="/"
-      :aria-label="`${appBrand.name} ${appBrand.edition} 首页`"
+      :aria-label="t('nav.brandHomeLabel', { brand: `${appBrand.name} ${appBrand.edition}` })"
       class="flex h-14 shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap px-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
       <!-- AI modified: keep the mark anchored during collapse; only the wordmark fades away. -->
@@ -42,14 +48,14 @@ const groups = menuGroups.map((group) => ({
           <span class="text-[18px] font-semibold tracking-[-.6px] text-foreground">{{
             appBrand.name
           }}</span>
-          <span class="text-[11px] font-normal text-stone-500">{{ appBrand.edition }}</span>
+          <span class="text-[11px] font-normal text-muted-foreground">{{ appBrand.edition }}</span>
         </span>
       </div>
     </RouterLink>
     <!-- AI modified: reduce the logo-to-menu gap now that the brand row has no divider. -->
     <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
       <nav
-        aria-label="主导航"
+        :aria-label="t('nav.mainNavLabel')"
         class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-4 [scrollbar-width:thin]"
         @scroll="flyout = null"
       >
@@ -57,7 +63,7 @@ const groups = menuGroups.map((group) => ({
         <div class="shell-section" :aria-hidden="collapsed">
           <div class="min-h-0 overflow-hidden">
             <p class="shell-menu-label px-3 text-xs tracking-wide text-muted-foreground">
-              工作空间
+              {{ t('nav.workspace') }}
             </p>
           </div>
         </div>
@@ -70,7 +76,7 @@ const groups = menuGroups.map((group) => ({
         <div class="shell-section shell-section--group" :aria-hidden="collapsed">
           <div class="min-h-0 overflow-hidden">
             <p class="shell-menu-label px-3 text-xs tracking-wide text-muted-foreground">
-              示例与管理
+              {{ t('nav.examplesAndAdmin') }}
             </p>
           </div>
         </div>
@@ -88,5 +94,9 @@ const groups = menuGroups.map((group) => ({
         </div>
       </nav>
     </TooltipProvider>
+    <!-- AI modified: interactive account menu lives exclusively in the bottom-left sidebar footer. -->
+    <div class="mt-auto shrink-0 px-3 pb-3 pt-1">
+      <HeaderAccount :is-modal-open="Boolean(isModalOpen)" :collapsed="collapsed" />
+    </div>
   </aside>
 </template>

@@ -21,8 +21,8 @@ test.each([
   expect(safeReturnPath(target)).toBe('/');
 });
 test('safe return targets keep query and fragment', () => {
-  expect(safeReturnPath('/examples/forms?mode=first#details')).toBe(
-    '/examples/forms?mode=first#details',
+  expect(safeReturnPath('/components/forms?mode=first#details')).toBe(
+    '/components/forms?mode=first#details',
   );
 });
 test('anonymous deep links keep their destination and authenticated login visits return there', async () => {
@@ -43,11 +43,11 @@ test('anonymous deep links keep their destination and authenticated login visits
   sessions.push(session);
   const router = createAppRouter(createMemoryHistory());
   installSessionNavigation(router, session);
-  await router.push('/examples/forms?mode=first#details');
+  await router.push('/components/forms?mode=first#details');
   expect(router.currentRoute.value.name).toBe('login');
-  expect(router.currentRoute.value.query.redirect).toBe('/examples/forms?mode=first#details');
+  expect(router.currentRoute.value.query.redirect).toBe('/components/forms?mode=first#details');
   await session.login({ username: 'test', password: 'test', remember: false });
   await router.replace('/');
-  await router.push('/login?redirect=%2Fexamples%2Fforms%3Fmode%3Dfirst%23details');
-  expect(router.currentRoute.value.fullPath).toBe('/examples/forms?mode=first#details');
+  await router.push('/login?redirect=%2Fcomponents%2Fforms%3Fmode%3Dfirst%23details');
+  expect(router.currentRoute.value.fullPath).toBe('/components/forms?mode=first#details');
 });

@@ -26,16 +26,16 @@ async function signOut(page: Page, name = '示例用户') {
 test('deep-link login, refresh and an authenticated login visit retain the safe destination', async ({
   page,
 }) => {
-  await page.goto('/examples/forms?mode=first#details');
+  await page.goto('/components/forms?mode=first#details');
   await expect(page).toHaveURL(/\/login\?redirect=/);
   await expect(page.locator('aside')).toHaveCount(0);
   await signIn(page);
-  await expect(page).toHaveURL(/\/examples\/forms\?mode=first#details$/);
+  await expect(page).toHaveURL(/\/components\/forms\?mode=first#details$/);
   await scenario(page, 'slow-restore');
   await page.reload();
   await expect(page.getByRole('heading', { name: '正在恢复登录' })).toBeVisible();
   await expect(page.locator('aside')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '表单示例', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
   await scenario(page, 'normal');
   await page.goto('/login?redirect=%2Fsystem%2Froles%3Ffilter%3Dactive');
   await expect(page).toHaveURL(/\/system\/roles\?filter=active$/);
@@ -77,7 +77,7 @@ test('restore failure offers retry without discarding the server session', async
 test('expired sessions return to login and successful logout clears tabs and browser-back access', async ({
   page,
 }) => {
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   await signIn(page);
   await page.evaluate(() => fetch('/_mock/auth/expire', { method: 'POST' }));
   await page
@@ -102,7 +102,7 @@ test('expired sessions return to login and successful logout clears tabs and bro
   await expect(
     page
       .getByRole('navigation', { name: '已打开的页面' })
-      .getByRole('link', { name: '表格示例', exact: true }),
+      .getByRole('link', { name: '基础表格', exact: true }),
   ).toHaveCount(0);
 });
 
@@ -186,7 +186,7 @@ test('remember choice reaches the Mock lifetime and explicit relogin does not er
 
 // AI modified: browser suspension can restart the mock worker while the page and session remain open.
 test('navigation keeps its session after the mock worker restarts', async ({ page, context }) => {
-  await page.goto('/examples/tables');
+  await page.goto('/components/tables');
   await signIn(page);
   const worker = await context.newCDPSession(page);
   await worker.send('ServiceWorker.enable');
@@ -203,7 +203,7 @@ test('navigation keeps its session after the mock worker restarts', async ({ pag
   await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
   await worker.send('ServiceWorker.stopAllWorkers');
   await page.getByRole('button', { name: '关闭角色管理标签', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '表格示例', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '基础表格', exact: true })).toBeVisible();
   await worker.detach();
 });
 

@@ -10,9 +10,17 @@ import {
   unavailableSessionGateway,
 } from './auth/session';
 import { installSessionNavigation } from './router/session-navigation';
+import {
+  createDisplayPreferences,
+  displayPreferencesKeySymbol,
+} from './composables/use-display-preferences';
+import { i18n, t } from './locales';
 import './styles/main.css';
 import 'vue-sonner/style.css';
 import { createAppRouter } from './router';
+
+// AI modified: initialize display preferences early so locale and color mode apply before mount.
+const preferences = createDisplayPreferences();
 
 // AI modified: one application entry serves development and production; only mocks are dev-only.
 async function start() {
@@ -44,8 +52,10 @@ async function start() {
   const router = createAppRouter();
   installSessionNavigation(router, session);
   const app = createApp(App)
+    .provide(displayPreferencesKeySymbol, preferences)
     .provide(sessionKey, session)
     .provide(queryRuntimeKey, runtime)
+    .use(i18n)
     .use(VueQueryPlugin, { queryClient: runtime.client })
     .use(router);
   // Mount the restoration gate immediately; the guard still waits before mounting protected pages.
@@ -64,6 +74,8 @@ void start().catch((error) => {
   const root = document.getElementById('app');
   if (root) {
     root.setAttribute('role', 'alert');
-    root.textContent = `应用启动失败：${error instanceof Error ? error.message : '未知错误'}`;
+    root.textContent = t('http.bootstrapFailed', {
+      message: error instanceof Error ? error.message : t('common.unknownError'),
+    });
   }
 });

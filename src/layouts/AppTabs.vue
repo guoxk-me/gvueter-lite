@@ -14,9 +14,11 @@ import { Button } from '@/components/ui/button';
 import { House, X } from '@lucide/vue';
 import { useResizeObserver } from '@vueuse/core';
 import { RouterLink } from 'vue-router';
+import { useAppI18n } from '../locales';
 import type { PageTab } from './use-shell-navigation';
 const props = defineProps<{ tabs: PageTab[]; activeName?: string; busy: boolean }>();
 const emit = defineEmits<{ close: [names: string[]] }>();
+const { t } = useAppI18n();
 const tabbar = useTemplateRef<HTMLElement>('tabbar');
 // AI modified: removed tabs and closing menus return focus to a surviving page link, not the document body.
 function focusTab(name = props.activeName) {
@@ -86,15 +88,15 @@ watch(
 </script>
 <template>
   <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
-  <!-- AI modified: align tab labels with the responsive content gutter, accounting for the tab inset and border. -->
+  <!-- AI modified: align tab labels with the responsive content gutter using borderless soft pill tabs. -->
   <div
-    class="relative flex h-11 min-w-0 shrink-0 items-end bg-card pr-[var(--shell-content-gutter)] pl-[calc(var(--shell-content-gutter)-13px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border"
+    class="relative flex h-10 min-w-0 shrink-0 items-center bg-card pr-[var(--shell-content-gutter)] pl-[calc(var(--shell-content-gutter)-10px)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border/50"
   >
     <nav
       ref="tabbar"
       @scroll.passive="updateScrollHints"
-      aria-label="已打开的页面"
-      class="relative flex h-full min-w-0 flex-1 items-end gap-1 overflow-x-auto [scrollbar-width:none]"
+      :aria-label="t('nav.tabs.navLabel')"
+      class="relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
     >
       <!-- AI modified: each context menu targets the clicked tab, including inactive tabs, without navigating first. -->
       <ContextMenu v-for="tab in tabs" :key="tab.name">
@@ -103,11 +105,11 @@ watch(
             :data-page-tab="tab.name"
             :data-active="tab.name === activeName"
             @keydown="openKeyboardMenu"
-            class="shell-page-tab group relative flex h-9 shrink-0 items-center rounded-t-lg border text-[13px] transition-colors duration-150 motion-reduce:transition-none"
+            class="shell-page-tab group relative flex h-7 shrink-0 items-center rounded-md text-[12.5px] transition-colors duration-150 motion-reduce:transition-none"
             :class="
               tab.name === activeName
-                ? 'border-border border-b-background bg-background font-medium text-accent-foreground'
-                : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+                ? 'bg-accent font-medium text-accent-foreground'
+                : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
             "
           >
             <!-- AI modified: the link fills the entire tab surface; the close control remains a separate button. -->
@@ -115,9 +117,9 @@ watch(
               :to="tab.fullPath"
               :data-tab-name="tab.name"
               :aria-current="tab.name === activeName ? 'page' : undefined"
-              class="flex h-full items-center gap-2 rounded-t-lg px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              :class="tab.name !== 'home' && 'pr-10 md:pr-9'"
-              ><House v-if="tab.name === 'home'" :size="14" aria-hidden="true" />{{
+              class="flex h-full items-center gap-1.5 rounded-md px-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              :class="tab.name !== 'home' && 'pr-9 md:pr-8'"
+              ><House v-if="tab.name === 'home'" :size="13.5" aria-hidden="true" />{{
                 tab.title
               }}</RouterLink
             >
@@ -126,10 +128,10 @@ watch(
               variant="ghost"
               v-if="tab.name !== 'home'"
               type="button"
-              :aria-label="`关闭${tab.title}标签`"
+              :aria-label="t('nav.tabs.closeTabLabel', { title: tab.title })"
               :disabled="busy"
               size="icon"
-              class="shell-tab-close absolute inset-y-0 right-[3px] my-auto flex size-8 items-center justify-center rounded-md text-stone-500 transition-opacity duration-150 hover:bg-stone-200/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 md:size-6 motion-reduce:transition-none"
+              class="shell-tab-close absolute inset-y-0 right-[3px] my-auto flex size-7 items-center justify-center rounded-md text-muted-foreground transition-opacity duration-150 hover:bg-primary/12 hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 md:size-5 motion-reduce:transition-none"
               :class="
                 tab.name !== activeName &&
                 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'
@@ -144,7 +146,7 @@ watch(
           :side-offset="6"
           :data-tab-menu="tab.name"
           @close-auto-focus.prevent="restoreMenuFocus(tab.name)"
-          class="shell-theme shell-popover min-w-36 rounded-[10px] border border-border bg-popover p-1 text-[13px] text-muted-foreground shadow-[0_6px_20px_-6px_#1c19171f]"
+          class="shell-theme shell-popover min-w-36 rounded-xl border border-border/60 bg-popover p-1 text-[13px] text-muted-foreground shadow-[var(--shell-shadow-popover)]"
         >
           <ContextMenuGroup>
             <!-- AI modified: touch menu rows match the 44px mobile actions while desktop stays compact. -->
@@ -152,7 +154,7 @@ watch(
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
               :disabled="busy || tab.name === 'home'"
               @select="emit('close', [tab.name])"
-              >关闭当前</ContextMenuItem
+              >{{ t('nav.tabs.closeCurrent') }}</ContextMenuItem
             >
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
@@ -168,7 +170,7 @@ watch(
                     .map((pageTab) => pageTab.name),
                 )
               "
-              >关闭其他</ContextMenuItem
+              >{{ t('nav.tabs.closeOthers') }}</ContextMenuItem
             >
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
@@ -179,7 +181,7 @@ watch(
                   tabs.map((tab) => tab.name),
                 )
               "
-              >关闭全部</ContextMenuItem
+              >{{ t('nav.tabs.closeAll') }}</ContextMenuItem
             >
           </ContextMenuGroup></ContextMenuContent
         >
@@ -202,21 +204,6 @@ watch(
 </template>
 
 <style scoped>
-/* AI modified: short separators distinguish inactive pages without outlining every tab. */
-.shell-page-tab[data-active='false']:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  right: -3px;
-  top: 10px;
-  height: 14px;
-  width: 1px;
-  background: var(--border);
-}
-.shell-page-tab:hover::after,
-.shell-page-tab:focus-within::after,
-.shell-page-tab:has(+ [data-active='true'])::after {
-  opacity: 0;
-}
 /* AI modified: touch users need a visible close control without hover. */
 @media (hover: none) {
   .shell-tab-close {

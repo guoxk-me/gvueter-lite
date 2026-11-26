@@ -3,13 +3,16 @@
 import { computed, onMounted, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
+import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
 
 import { LoaderCircle, CircleAlert } from '@lucide/vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSession } from '../../../auth/session';
 import { safeReturnPath } from '../../../router/session-navigation';
 import { appBrand } from '../../../config/brand';
+import { useAppI18n } from '../../../locales';
 
+const { t, locale } = useAppI18n();
 const session = useSession();
 const route = useRoute();
 const router = useRouter();
@@ -19,15 +22,15 @@ const isBusy = computed(() =>
 const title = computed(() => {
   switch (session.status.value) {
     case 'recovery-error':
-      return '暂时无法恢复登录';
+      return t('auth.status.recoveryError');
     case 'logout-pending':
-      return '退出尚未确认';
+      return t('auth.status.logoutPending');
     case 'signing-out':
-      return '正在退出登录';
+      return t('auth.status.signingOut');
     case 'changed':
-      return '登录状态已变化';
+      return t('auth.status.changed');
     default:
-      return '正在恢复登录';
+      return t('auth.status.restoring');
   }
 });
 // AI modified: only a confirmed session can leave this gate for a protected destination.
@@ -48,8 +51,8 @@ async function goToLogin() {
   await continueToPage();
 }
 watch(
-  title,
-  (heading) => {
+  [title, locale],
+  ([heading]) => {
     document.title = `${heading} · ${appBrand.name} ${appBrand.edition}`;
   },
   { immediate: true },
@@ -59,8 +62,12 @@ watch(session.status, () => void continueToPage());
 </script>
 <template>
   <main
-    class="shell-theme flex min-h-dvh items-center justify-center bg-background px-5 py-10 text-foreground"
+    class="shell-theme relative flex min-h-dvh items-center justify-center bg-background px-5 py-14 text-foreground"
   >
+    <div class="absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4">
+      <LocaleSwitcher />
+      <ColorModeSwitcher />
+    </div>
     <section
       class="w-full max-w-[424px] rounded-xl border border-border bg-card p-8"
       :aria-busy="isBusy"
@@ -73,26 +80,28 @@ watch(session.status, () => void continueToPage());
         :class="isBusy && 'animate-spin motion-reduce:animate-none'"
       />
       <h1 class="text-xl font-semibold">{{ title }}</h1>
-      <p role="status" class="mt-3 text-sm leading-6 text-stone-500">
+      <p role="status" class="mt-3 text-sm leading-6 text-muted-foreground">
         {{
           isBusy
-            ? '请稍候…'
+            ? t('auth.status.pleaseWait')
             : session.message.value ||
               (session.status.value === 'changed'
-                ? '请重新进入，核实当前账号后继续。'
-                : '已离开当前账号页面，服务端退出尚未确认。')
+                ? t('auth.status.changedDefault')
+                : t('auth.status.logoutPendingDefault'))
         }}
       </p>
       <div v-if="!isBusy" class="mt-6 flex gap-3">
         <Button @click="retry">{{
           session.status.value === 'logout-pending'
-            ? '重试退出'
+            ? t('auth.status.retryLogout')
             : session.status.value === 'changed'
-              ? '重新进入'
-              : '重试'
+              ? t('auth.status.reenter')
+              : t('auth.status.retry')
         }}</Button>
         <Button variant="outline" @click="goToLogin">{{
-          session.status.value === 'logout-pending' ? '重新登录' : '前往登录'
+          session.status.value === 'logout-pending'
+            ? t('auth.status.relogin')
+            : t('auth.status.goToLogin')
         }}</Button>
       </div>
     </section>

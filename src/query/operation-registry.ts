@@ -1,6 +1,7 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { readonly, shallowRef } from 'vue';
 import { z } from 'zod';
+import { t } from '@/locales';
 
 export const operationStorageKey = 'gvueter:pending-writes:v1';
 const operationSchema = z
@@ -27,7 +28,7 @@ export function createOperationRegistry(
   const pending = shallowRef<PendingOperation[]>([]);
   let warned = false;
   function storageFailed() {
-    if (!warned) notify('操作恢复存储不可用：当前保护仍有效，刷新后可能无法恢复。');
+    if (!warned) notify(t('query.storageUnavailable'));
     warned = true;
   }
   function persist() {
@@ -69,7 +70,7 @@ export function createOperationRegistry(
     try {
       const saved = storedSchema.safeParse(JSON.parse(raw));
       if (!saved.success) {
-        notify('操作恢复标记损坏，无法自动恢复，请先核实先前操作。');
+        notify(t('query.markerCorrupt'));
         return;
       }
       pending.value = saved.data.operations
@@ -77,12 +78,12 @@ export function createOperationRegistry(
         .map((op) => ({ ...op, status: 'unknown' }));
       persist();
     } catch {
-      notify('操作恢复标记损坏，无法自动恢复，请先核实先前操作。');
+      notify(t('query.markerCorrupt'));
     }
   }
   function add(operation: PendingOperation) {
     if (pending.value.length >= 100 || !operationSchema.safeParse(operation).success) {
-      notify('操作保护登记失败，请先处理现有待确认操作。');
+      notify(t('query.registerFailed'));
       return false;
     }
     if (

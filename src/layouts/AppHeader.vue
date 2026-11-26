@@ -4,21 +4,25 @@ import { computed, shallowRef } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
 
 import { ChevronRight, Search, SlidersHorizontal, Maximize, Minimize, Menu } from '@lucide/vue';
 import { useFullscreen } from '@vueuse/core';
 import { toast } from 'vue-sonner';
-import HeaderAccount from './HeaderAccount.vue';
-defineProps<{ title: string; parent: string; isNavigationOpen: boolean; isModalOpen: boolean }>();
+import { useAppI18n } from '../locales';
+defineProps<{ title: string; parent: string; isNavigationOpen: boolean }>();
 const emit = defineEmits<{ search: []; settings: []; menu: [] }>();
+const { t } = useAppI18n();
 const { isFullscreen, isSupported, toggle } = useFullscreen();
 // AI modified: advertise the platform's search modifier without changing the existing shortcut behavior.
 const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const isFullscreenPending = shallowRef(false);
 const canFullscreen = computed(() => isSupported.value && document.fullscreenEnabled !== false);
-const fullscreenLabel = computed(() => (isFullscreen.value ? '退出全屏' : '全屏显示'));
+const fullscreenLabel = computed(() =>
+  isFullscreen.value ? t('nav.fullscreenExit') : t('nav.fullscreenEnter'),
+);
 const fullscreenHint = computed(() =>
-  canFullscreen.value ? fullscreenLabel.value : '当前浏览器不支持全屏',
+  canFullscreen.value ? fullscreenLabel.value : t('nav.fullscreenUnsupported'),
 );
 async function toggleFullscreen() {
   // AI modified: ignore repeat requests while the browser changes mode and report the failed direction.
@@ -28,11 +32,7 @@ async function toggleFullscreen() {
   try {
     await toggle();
   } catch {
-    toast.error(
-      wasFullscreen
-        ? '无法退出全屏，请使用浏览器的退出全屏操作。'
-        : '无法进入全屏，请检查浏览器设置。',
-    );
+    toast.error(wasFullscreen ? t('nav.fullscreenExitFailed') : t('nav.fullscreenEnterFailed'));
   } finally {
     isFullscreenPending.value = false;
   }
@@ -49,7 +49,7 @@ async function toggleFullscreen() {
       variant="ghost"
       size="icon"
       class="size-10 shrink-0 md:hidden"
-      aria-label="打开导航菜单"
+      :aria-label="t('nav.openMobileNav')"
       aria-controls="mobile-navigation"
       :aria-expanded="isNavigationOpen"
       @click="emit('menu')"
@@ -57,30 +57,37 @@ async function toggleFullscreen() {
       <Menu aria-hidden="true" />
     </Button>
     <nav
-      aria-label="面包屑"
-      class="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-stone-500"
+      :aria-label="t('nav.breadcrumbLabel')"
+      class="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-muted-foreground"
     >
       <span class="hidden md:inline">{{ parent }}</span
-      ><ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 md:block" />
-      <h1 id="shell-page-title" aria-current="page" class="truncate font-normal">{{ title }}</h1>
+      ><ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 opacity-60 md:block" />
+      <h1 id="shell-page-title" aria-current="page" class="truncate font-medium text-foreground">
+        {{ title }}
+      </h1>
     </nav>
-    <!-- AI modified: keep 8px between tools and a modest 12px separation around the search and account groups. -->
-    <div class="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+    <!-- AI modified: keep compact spacing across tools so mobile 320px viewports stay overflow-free. -->
+    <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-2">
       <Button
         variant="ghost"
         type="button"
-        aria-label="搜索菜单"
+        data-shell-trigger="menu-search"
+        :aria-label="t('nav.search.buttonLabel')"
         :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'"
-        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-stone-200/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-[208px] lg:justify-start lg:border lg:border-border/70 lg:bg-background lg:px-3"
+        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-[208px] lg:justify-start lg:border-0 lg:bg-secondary lg:px-3 lg:hover:bg-border/70"
         @click="emit('search')"
       >
-        <Search :size="16" aria-hidden="true" /><span class="hidden lg:inline">搜索菜单...</span
-        ><kbd class="ml-auto hidden pl-2 font-sans text-xs text-muted-foreground lg:block">{{
+        <Search :size="16" aria-hidden="true" /><span class="hidden lg:inline">{{
+          t('nav.search.triggerPlaceholder')
+        }}</span
+        ><kbd class="ml-auto hidden pl-2 font-sans text-xs text-muted-foreground/80 lg:block">{{
           isMac ? '⌘ K' : 'Ctrl K'
         }}</kbd>
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
+        <LocaleSwitcher with-tooltip />
+        <ColorModeSwitcher with-tooltip />
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
@@ -104,21 +111,19 @@ async function toggleFullscreen() {
             <Button
               variant="ghost"
               size="icon"
+              data-shell-trigger="preferences"
               class="size-10 rounded-lg text-muted-foreground md:size-9"
-              aria-label="显示偏好"
+              :aria-label="t('preferences.title')"
               @click="emit('settings')"
               ><SlidersHorizontal aria-hidden="true"
             /></Button>
           </TooltipTrigger>
 
           <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
-            显示偏好
+            {{ t('preferences.title') }}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
-      <div class="ml-1 border-l border-border pl-1 md:pl-2">
-        <HeaderAccount :is-modal-open="isModalOpen" />
-      </div>
     </div>
   </header>
 </template>

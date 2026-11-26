@@ -5,13 +5,21 @@ import { createAppRouter } from './router';
 import App from './App.vue';
 import { createSession, sessionKey } from './auth/session';
 import { installSessionNavigation } from './router/session-navigation';
+import {
+  createDisplayPreferences,
+  displayPreferencesKeySymbol,
+} from './composables/use-display-preferences';
+import { i18n, setAppLocale } from './locales';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
+  setAppLocale('zh-CN');
 });
 async function openApp(path = '/') {
   const router = createAppRouter(createMemoryHistory());
+  const preferences = createDisplayPreferences({ getBrowserLanguages: () => ['zh-CN'] });
+  cleanups.push(() => preferences.dispose());
   const account = {
     authContext: 'test-session',
     expiresAt: Date.now() + 60_000,
@@ -32,8 +40,11 @@ async function openApp(path = '/') {
   await router.isReady();
   const wrapper = mount(App, {
     global: {
-      plugins: [router],
-      provide: { [sessionKey as symbol]: session },
+      plugins: [router, i18n],
+      provide: {
+        [sessionKey as symbol]: session,
+        [displayPreferencesKeySymbol as symbol]: preferences,
+      },
       stubs: { Toaster: true },
     },
   });
@@ -57,29 +68,31 @@ test('login has a standalone layout and returning home restores the existing she
   expect(document.title).toBe('首页 · Gvueter Lite');
 });
 test('direct links render placeholders and query changes reuse the existing tab', async () => {
-  const { wrapper, router } = await openApp('/examples/forms?mode=first');
+  const { wrapper, router } = await openApp('/components/forms?mode=first');
   // AI modified: a single header title identifies the main content without a duplicate body heading.
   expect(wrapper.findAll('h1')).toHaveLength(1);
-  expect(wrapper.get('header h1').text()).toBe('表单示例');
+  expect(wrapper.get('header h1').text()).toBe('表单');
   expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
-  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件示例');
+  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件中心');
   expect(wrapper.find('main table').exists()).toBe(false);
   expect(wrapper.text()).not.toContain('新增联系人');
   const pageContent = wrapper.get('.shell-page').element;
-  await router.push('/examples/forms?mode=second');
+  await router.push('/components/forms?mode=second');
   await flushPromises();
   const tabs = wrapper.get('nav[aria-label="已打开的页面"]');
   expect(tabs.findAll('a')).toHaveLength(2);
-  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/examples/forms?mode=second');
+  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe(
+    '/components/forms?mode=second',
+  );
   expect(wrapper.get('.shell-page').element).toBe(pageContent);
 });
 test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
   const { wrapper, router } = await openApp();
-  await router.push('/examples/forms');
+  await router.push('/components/forms');
   await router.push('/contacts');
   await router.push('/system/users');
   await flushPromises();
-  await wrapper.get('button[aria-label="关闭表单示例标签"]').trigger('click');
+  await wrapper.get('button[aria-label="关闭表单标签"]').trigger('click');
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/system/users');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');

@@ -8,6 +8,7 @@ import { Check, ChevronDown } from '@lucide/vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { RouterLink, useRoute } from 'vue-router';
 import type { MenuGroup, ShellIcon as IconName, ShellPage } from '../router/routes';
+import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
 import SidebarLink from './SidebarLink.vue';
 const props = defineProps<{
@@ -15,6 +16,7 @@ const props = defineProps<{
   pages: ShellPage[];
   collapsed: boolean;
 }>();
+const { t } = useAppI18n();
 const expanded = defineModel<boolean>('expanded', { required: true });
 const flyout = defineModel<MenuGroup | null>('flyout', { required: true });
 const branch = useTemplateRef<HTMLElement>('branch');
@@ -112,16 +114,12 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
       :aria-controls="collapsed ? `menu-${group.id}` : `inline-menu-${group.id}`"
       class="shell-menu-row h-auto justify-start border-0 relative overflow-hidden whitespace-nowrap flex items-center gap-3 rounded-lg text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       :class="[
-        collapsed
-          ? hasCurrent || isOpen
-            ? 'border-violet-200/70'
-            : 'border-transparent hover:border-border'
-          : 'border-transparent',
+        'border-transparent',
         collapsed && (hasCurrent || isOpen)
           ? 'bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground'
           : hasCurrent
-            ? 'text-accent-foreground hover:bg-stone-200/50'
-            : 'text-muted-foreground hover:bg-stone-200/50 hover:text-foreground',
+            ? 'text-accent-foreground hover:bg-foreground/[0.04]'
+            : 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground',
       ]"
       @focus="open"
       @click="collapsed ? open() : (expanded = !expanded)"
@@ -130,7 +128,8 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
     >
       <ShellIcon
         :name="group.icon"
-        :class="hasCurrent ? 'text-accent-foreground' : 'text-stone-500'"
+        class="size-[18px]"
+        :class="hasCurrent ? 'text-accent-foreground' : 'text-muted-foreground'"
       />
       <span :aria-hidden="collapsed" class="shell-menu-label flex min-w-0 flex-1 items-center"
         ><span>{{ group.title }}</span
@@ -149,12 +148,12 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
         :aria-label="group.title"
         :inert="!isOpen"
         :aria-hidden="!isOpen || undefined"
-        class="fixed z-40 w-52 rounded-[10px] border border-border bg-popover p-1.5 shadow-[0_6px_20px_-6px_#1c19171f] before:absolute before:inset-y-0 before:-left-3 before:w-3"
+        class="fixed z-40 w-52 rounded-xl border border-border/60 bg-popover p-1.5 shadow-[var(--shell-shadow-popover)] before:absolute before:inset-y-0 before:-left-3 before:w-3"
         :style="{ top: `${top}px`, left: `${left}px` }"
       >
         <!-- AI modified: the transparent bridge covers the gap so pointer travel does not dismiss the flyout. -->
         <p
-          class="mx-1.5 mb-1.5 flex h-9 items-center border-b border-border/70 px-1.5 text-xs font-medium text-stone-500"
+          class="mx-1.5 mb-1 flex h-8 items-center px-1.5 text-xs font-medium text-muted-foreground"
         >
           {{ group.title }}
         </p>
@@ -167,9 +166,11 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
           :class="
             route.name === page.name
               ? 'bg-accent text-accent-foreground hover:bg-accent'
-              : 'text-muted-foreground hover:bg-stone-200/50'
+              : 'text-muted-foreground hover:bg-foreground/[0.04]'
           "
-          ><ShellIcon :name="page.meta.icon" class="size-4" /><span>{{ page.meta.title }}</span>
+          ><ShellIcon :name="page.meta.icon" class="size-4" /><span>{{
+            t(page.meta.titleKey)
+          }}</span>
           <Check
             v-if="route.name === page.name"
             :size="14"
@@ -187,13 +188,8 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
       :aria-hidden="collapsed || !expanded || undefined"
     >
       <div :id="`inline-menu-${group.id}`" ref="inlinePanel" class="min-h-0 overflow-hidden">
-        <!-- AI modified: align child labels with the parent label after its 18px icon and 12px gap. -->
+        <!-- AI modified: align child labels with the parent label using clean indentation without a hard vertical line. -->
         <div class="shell-submenu-content relative my-0.5 pl-[30px]">
-          <!-- AI modified: a short guide connects child routes without framing every menu row. -->
-          <span
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-y-1 left-[21px] w-px bg-border/70"
-          />
           <SidebarLink v-for="page in pages" :key="page.name" :page="page" nested />
         </div>
       </div>

@@ -15,57 +15,84 @@ import { useQueryRuntime } from '@/query/runtime';
 import { useResourceMutation } from '@/query/use-resource-mutation';
 import { contactKeys, saveContact, verifyContact } from '@/api/contacts';
 import {
-  contactFormSchema,
+  createContactFormSchema,
   type Contact,
   type ContactContext,
   type ContactFormValues,
   type ContactSearch,
 } from '@/api/contacts/contracts';
+import { useAppI18n } from '@/locales';
 import { contactListQuery, loadContact } from './queries';
 
 // AI modified: the application owns this page; development controls are removed from production.
 const MockControls = import.meta.env.DEV
   ? defineAsyncComponent(() => import('@/mocks/contacts/ContactMockControls.vue'))
   : null;
+const { t } = useAppI18n();
 const runtime = useQueryRuntime();
 const isEditorOpen = shallowRef(false);
 const editingContext = shallowRef<ContactContext>({ mode: 'create' });
 const identity = computed(() => runtime.identity.value?.context ?? '');
-const contactFields = [
-  {
-    name: 'name',
-    label: '姓名',
-    control: 'input',
-    rule: contactFormSchema.shape.name,
-    props: { autocomplete: 'name' },
-  },
-  {
-    name: 'email',
-    label: '邮箱',
-    control: 'input',
-    rule: contactFormSchema.shape.email,
-    props: { type: 'email', autocomplete: 'email' },
-  },
-  { name: 'enabled', label: '启用', control: 'switch', rule: z.boolean() },
-] as const satisfies readonly FormField<ContactFormValues>[];
-const searchFields = [
-  { name: 'keyword', label: '搜索姓名或邮箱', control: 'input' },
-  { name: 'enabledOnly', label: '仅显示启用联系人', control: 'switch' },
-] as const satisfies readonly FormField<ContactSearch>[];
+const localizedFormSchema = computed(() =>
+  createContactFormSchema({
+    nameRequired: t('pages.contacts.validation.nameRequired'),
+    nameMax: t('pages.contacts.validation.nameMax'),
+    emailInvalid: t('pages.contacts.validation.emailInvalid'),
+    emailMax: t('pages.contacts.validation.emailMax'),
+  }),
+);
+const contactFields = computed(
+  () =>
+    [
+      {
+        name: 'name',
+        label: t('pages.contacts.fields.name'),
+        control: 'input',
+        rule: localizedFormSchema.value.shape.name,
+        props: { autocomplete: 'name' },
+      },
+      {
+        name: 'email',
+        label: t('pages.contacts.fields.email'),
+        control: 'input',
+        rule: localizedFormSchema.value.shape.email,
+        props: { type: 'email', autocomplete: 'email' },
+      },
+      {
+        name: 'enabled',
+        label: t('pages.contacts.fields.enabled'),
+        control: 'switch',
+        rule: z.boolean(),
+      },
+    ] as const satisfies readonly FormField<ContactFormValues>[],
+);
+const searchFields = computed(
+  () =>
+    [
+      { name: 'keyword', label: t('pages.contacts.fields.keyword'), control: 'input' },
+      { name: 'enabledOnly', label: t('pages.contacts.fields.enabledOnly'), control: 'switch' },
+    ] as const satisfies readonly FormField<ContactSearch>[],
+);
 const searchDefaults: ContactSearch = { keyword: '', enabledOnly: false };
-const columns: readonly DataTableColumn<Contact>[] = [
-  { id: 'name', title: '姓名', field: 'name', sortField: 'name' },
+const columns = computed<readonly DataTableColumn<Contact>[]>(() => [
+  { id: 'name', title: t('pages.contacts.columns.name'), field: 'name', sortField: 'name' },
   {
     id: 'email',
-    title: '邮箱',
+    title: t('pages.contacts.columns.email'),
     field: 'email',
     sortField: 'email',
     render: ({ row }) =>
       h('a', { href: `mailto:${row.email}`, class: 'underline underline-offset-4' }, row.email),
   },
-  { id: 'enabled', title: '状态', field: 'enabled' },
-  { id: 'actions', title: '操作' },
-];
+  {
+    id: 'enabled',
+    title: t('pages.contacts.columns.status'),
+    field: 'enabled',
+    exportValue: (row) =>
+      row.enabled ? t('pages.contacts.status.enabled') : t('pages.contacts.status.disabled'),
+  },
+  { id: 'actions', title: t('pages.contacts.columns.actions') },
+]);
 function scope(context: ContactContext) {
   return {
     resource: 'contacts',
@@ -109,25 +136,32 @@ function openEditor(context: ContactContext) {
 onBeforeUnmount(mutation.dispose);
 </script>
 <template>
-  <main class="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-8 px-4 py-10 sm:px-8">
+  <main class="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 px-2 py-4 sm:px-4">
     <header class="flex items-start justify-between gap-6">
-      <div class="flex flex-col gap-2">
-        <p class="text-sm text-muted-foreground">GVUETER LITE</p>
-        <h1 class="text-3xl font-semibold tracking-tight">联系人</h1>
-        <p class="text-muted-foreground">管理联系人信息、邮箱与启用状态。</p>
+      <div class="flex flex-col gap-1.5">
+        <p class="text-xs font-medium tracking-wider text-muted-foreground">GVUETER LITE</p>
+        <h1 class="text-2xl font-semibold tracking-tight">{{ t('pages.contacts.title') }}</h1>
+        <p class="text-sm text-muted-foreground">{{ t('pages.contacts.subtitle') }}</p>
       </div>
     </header>
     <MockControls v-if="MockControls" :is-locked="isEditorOpen || mutation.isPending.value" />
     <Alert v-for="operation in mutation.unresolved.value" :key="operation.operationId">
       <AlertTitle>{{
-        operation.status === 'pending' ? '操作进行中' : '操作结果待确认'
+        operation.status === 'pending'
+          ? t('pages.contacts.unresolved.pendingTitle')
+          : t('pages.contacts.unresolved.uncertainTitle')
       }}</AlertTitle>
       <AlertDescription
         ><div class="flex items-center justify-between gap-4">
           <p>
             {{
-              operation.target === 'create' ? '新增联系人' : `联系人 ${operation.target}`
-            }}：相关写入暂不可重复执行。
+              t('pages.contacts.unresolved.description', {
+                target:
+                  operation.target === 'create'
+                    ? t('pages.contacts.unresolved.targetCreate')
+                    : t('pages.contacts.unresolved.targetContact', { id: operation.target }),
+              })
+            }}
           </p>
           <Button
             variant="outline"
@@ -135,7 +169,7 @@ onBeforeUnmount(mutation.dispose);
               operation.status === 'pending' || mutation.checking.value.has(operation.operationId)
             "
             @click="mutation.verifyOperation(operation.operationId)"
-            >核实结果</Button
+            >{{ t('pages.contacts.actions.verify') }}</Button
           >
         </div></AlertDescription
       >
@@ -145,36 +179,43 @@ onBeforeUnmount(mutation.dispose);
       :query="listQuery"
       :columns="columns"
       :search-fields="searchFields"
+      search-summary
       :search-defaults="searchDefaults"
       selectable
     >
       <template #toolbar
-        ><Button @click="openEditor({ mode: 'create' })">新增联系人</Button></template
+        ><Button @click="openEditor({ mode: 'create' })">{{
+          t('pages.contacts.actions.create')
+        }}</Button></template
       >
       <template #cell-enabled="{ row }"
         ><Badge :variant="row.enabled ? 'default' : 'secondary'">{{
-          row.enabled ? '已启用' : '已停用'
+          row.enabled ? t('pages.contacts.status.enabled') : t('pages.contacts.status.disabled')
         }}</Badge></template
       >
       <template #cell-actions="{ row }"
         ><Button
           variant="ghost"
           size="sm"
-          :aria-label="`编辑 ${row.name}`"
+          :aria-label="t('pages.contacts.actions.editRowLabel', { name: row.name })"
           @click="openEditor({ mode: 'edit', id: row.id })"
-          >编辑</Button
+          >{{ t('common.edit') }}</Button
         ></template
       >
     </DataTable>
     <FormDialog
       v-model:open="isEditorOpen"
       :context="editingContext"
-      :title="editingContext.mode === 'create' ? '新增联系人' : '编辑联系人'"
+      :title="
+        editingContext.mode === 'create'
+          ? t('pages.contacts.actions.create')
+          : t('pages.contacts.actions.editTitle')
+      "
       :fields="contactFields"
       :load="loadForm"
       :submit="saveForm"
       :blocked="blocked"
-      @saved="toast.success('保存成功')"
+      @saved="toast.success(t('pages.contacts.savedToast'))"
     />
   </main>
 </template>

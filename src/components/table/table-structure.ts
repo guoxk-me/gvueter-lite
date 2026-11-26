@@ -1,3 +1,4 @@
+import { t } from '@/locales';
 import type { DataTableColumn } from './types';
 
 export interface TableHeading<T> {
@@ -21,13 +22,14 @@ export function inspectColumns<T>(columns: readonly DataTableColumn<T>[]) {
   function visit(branch: readonly DataTableColumn<T>[], depth: number): number {
     let count = 0;
     for (const column of branch) {
-      if (ids.has(column.id)) throw new Error('表格列 ID 重复');
+      if (ids.has(column.id)) throw new Error(t('table.errors.duplicateColumnId'));
       ids.add(column.id);
       if (column.width !== undefined && (!Number.isFinite(column.width) || column.width <= 0))
-        throw new Error('表格列宽必须为正数');
-      if (column.fixed && !column.width) throw new Error('固定列必须设置宽度');
+        throw new Error(t('table.errors.invalidColumnWidth'));
+      if (column.fixed && !column.width) throw new Error(t('table.errors.fixedColumnNeedsWidth'));
       const isGroup = column.children !== undefined;
-      if (isGroup && !column.children?.length) throw new Error('分组表头必须包含子列');
+      if (isGroup && !column.children?.length)
+        throw new Error(t('table.errors.groupNeedsChildren'));
       const colSpan = isGroup ? visit(column.children!, depth + 1) : 1;
       (levels[depth] ??= []).push({ column, colSpan, rowSpan: 1, isGroup });
       if (!isGroup) leaves.push(column);
@@ -55,7 +57,7 @@ export function inspectRows<T>(
   function visit(branch: readonly T[], ancestors: readonly string[]) {
     for (const record of branch) {
       const id = String(rowId(record));
-      if (ids.has(id)) throw new Error('表格行键重复');
+      if (ids.has(id)) throw new Error(t('table.errors.duplicateRowKey'));
       ids.add(id);
       const children = getChildren?.(record) ?? [];
       rows.push({

@@ -1,10 +1,5 @@
 import type { TableQuery, TableRequest } from '@/components/table';
-import type { PreviewState } from './project-query';
-export type ListPreviewState = PreviewState | 'retryable';
-export interface ListPreview {
-  state: ListPreviewState;
-  run: string;
-}
+import type { NumberRangeValue } from '@/components/form';
 export interface KeywordSearch {
   keyword: string;
 }
@@ -13,7 +8,7 @@ export interface BusinessSearch extends KeywordSearch {
   status: string;
   region: string;
   channel: string;
-  amountBand: string;
+  amountRange: NumberRangeValue;
   updatedOn: string;
   createdPeriod: string;
   paymentStatuses: string;
@@ -24,7 +19,7 @@ export const businessSearchDefaults: BusinessSearch = {
   status: '',
   region: '',
   channel: '',
-  amountBand: '',
+  amountRange: { min: null, max: null },
   updatedOn: '',
   createdPeriod: '',
   paymentStatuses: '',
@@ -65,8 +60,8 @@ export function matchesBusinessFilters(
     (!search.status || (row.status ?? (row.isActive ? '正常' : '已归档')) === search.status) &&
     (!search.region || row.region === search.region) &&
     (!search.channel || row.channel === search.channel) &&
-    (!search.amountBand ||
-      (search.amountBand === '5000元以下' ? (row.amount ?? 0) < 5000 : (row.amount ?? 0) >= 5000))
+    (search.amountRange?.min == null || (row.amount ?? 0) >= search.amountRange.min) &&
+    (search.amountRange?.max == null || (row.amount ?? 0) <= search.amountRange.max)
   );
 }
 export interface Department {
@@ -136,7 +131,7 @@ export const performances: TeamPerformance[] = Array.from({ length: 16 }, (_, in
   q2Actual: 90 + index * 14,
   updatedAt: `2026-11-${String(17 - (index % 7)).padStart(2, '0')}`,
 }));
-export interface ExampleOrder {
+export interface OrderRecord {
   id: string;
   customer: string;
   owner: string;
@@ -154,7 +149,7 @@ export const orderAmount = new Intl.NumberFormat('zh-CN', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-export const orders: ExampleOrder[] = Array.from({ length: 32 }, (_, index) => ({
+export const orders: OrderRecord[] = Array.from({ length: 32 }, (_, index) => ({
   id: `ORD-${String(index + 1).padStart(3, '0')}`,
   customer: `${['远山科技', '长风商贸', '星河设计', '青禾文化'][index % 4]} ${Math.floor(index / 4) + 1}`,
   owner: ['林安', '陈晨', '周宁', '许言'][index % 4]!,
@@ -164,30 +159,9 @@ export const orders: ExampleOrder[] = Array.from({ length: 32 }, (_, index) => (
   paymentStatus: ['未收款', '部分收款', '已结清'][index % 3]!,
   status: index % 3 === 0 ? '待发货' : '已完成',
   createdAt: `2026-11-${String(17 - (index % 14)).padStart(2, '0')}`,
-  address: `${['上海市浦东新区', '杭州市西湖区', '深圳市南山区', '北京市海淀区'][index % 4]}示例路 ${index + 1} 号`,
+  address: `${['上海市浦东新区', '杭州市西湖区', '深圳市南山区', '北京市海淀区'][index % 4]}科技路 ${index + 1} 号`,
   remark: index % 4 === 0 ? '请在工作日送达，送达前联系收件人确认。' : '—',
 }));
-// AI modified: abortable local reads exercise slow/error states without writing business records.
-export async function waitForExample(signal: AbortSignal, slow = false) {
-  await new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const abort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener('abort', abort);
-        resolve();
-      },
-      slow ? 1400 : 180,
-    );
-    signal.addEventListener('abort', abort, { once: true });
-  });
-}
 export function filterDepartments(
   keyword: string,
   branch: readonly Department[] = departments,
@@ -231,67 +205,35 @@ function sortDepartments(branch: readonly Department[], direction: number): Depa
 }
 export function departmentQuery(
   identity: string,
-  request: TableRequest<KeywordSearch & Partial<BusinessSearch>, ListPreview>,
+  request: TableRequest<KeywordSearch & Partial<BusinessSearch>, undefined>,
 ): TableQuery<Department> {
-  // AI modified: each query/demo run fails once independently and explicit retry can recover.
-  let hasFailed = false;
   return {
-    queryKey: [identity, 'department-example', request],
+    queryKey: [identity, 'department-table', request],
     queryFn: async ({ signal }) => {
-      await waitForExample(signal, request.context.state === 'slow');
-      if (
-        request.context.state === 'error' ||
-        (request.context.state === 'retryable' && !hasFailed)
-      ) {
-        hasFailed = true;
-        throw new Error(
-          request.context.state === 'retryable'
-            ? '部门首次加载失败，请重试。'
-            : '部门持续失败演示，请恢复正常列表。',
-        );
-      }
-      let records =
-        request.context.state === 'empty'
-          ? []
-          : filterDepartments(request.search.keyword, departments, request.search);
+      signal.throwIfAborted();
+      let records = filterDepartments(request.search.keyword, departments, request.search);
       if (request.sort?.field === 'name')
         records = sortDepartments(records, request.sort.direction === 'asc' ? 1 : -1);
       return { records, total: records.length };
     },
   };
 }
-export function exampleListQuery<T extends { id: string }>(
+export function tableListQuery<T extends { id: string }>(
   identity: string,
   scene: string,
   records: readonly T[],
-  request: TableRequest<KeywordSearch & Partial<BusinessSearch>, ListPreview>,
+  request: TableRequest<KeywordSearch & Partial<BusinessSearch>, undefined>,
 ): TableQuery<T> {
-  // AI modified: failure history belongs to this request, never to shared business caching.
-  let hasFailed = false;
   return {
     queryKey: [identity, scene, request],
     queryFn: async ({ signal }) => {
-      await waitForExample(signal, request.context.state === 'slow');
-      if (
-        request.context.state === 'error' ||
-        (request.context.state === 'retryable' && !hasFailed)
-      ) {
-        hasFailed = true;
-        throw new Error(
-          request.context.state === 'retryable'
-            ? '列表首次加载失败，请重试。'
-            : '列表持续失败演示，请恢复正常列表。',
-        );
-      }
+      signal.throwIfAborted();
       const term = request.search.keyword.trim().toLocaleLowerCase();
-      const matches =
-        request.context.state === 'empty'
-          ? []
-          : records.filter(
-              (row) =>
-                Object.values(row).join(' ').toLocaleLowerCase().includes(term) &&
-                matchesBusinessFilters(row, request.search),
-            );
+      const matches = records.filter(
+        (row) =>
+          Object.values(row).join(' ').toLocaleLowerCase().includes(term) &&
+          matchesBusinessFilters(row, request.search),
+      );
       const field = request.sort?.field as keyof T | undefined;
       if (field)
         matches.sort((a, b) => {

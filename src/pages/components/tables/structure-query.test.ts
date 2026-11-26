@@ -1,14 +1,12 @@
 import { expect, test } from 'vite-plus/test';
 import { QueryClient } from '@tanstack/vue-query';
-import type { ListPreviewState } from './structure-query';
 import {
   filterDepartments,
   matchesBusinessFilters,
   departments,
-  exampleListQuery,
+  tableListQuery,
   performances,
   departmentQuery,
-  waitForExample,
   orderAmount,
 } from './structure-query';
 import { inspectRows } from '@/components/table/table-structure';
@@ -53,91 +51,52 @@ test('tree match markers distinguish actual hits from ancestor paths and include
   expect(matches('   ')).toEqual([]);
   expect(departments.some((row) => row.isSearchMatch)).toBe(false);
 });
-test('example delay cancels promptly, including an already cancelled request', async () => {
-  const controller = new AbortController();
-  const pending = waitForExample(controller.signal, true);
-  controller.abort(new Error('cancelled'));
-  await expect(pending).rejects.toThrow('cancelled');
-  await expect(waitForExample(controller.signal)).rejects.toThrow('cancelled');
-});
-test('example query keys isolate scenes and preserve submitted request contracts', () => {
+test('table query keys isolate scenes and preserve submitted request contracts', () => {
   const request = {
     search: { keyword: '华东' },
-    context: { state: 'normal' as const, run: 'demo-0' },
+    context: undefined,
     page: 2,
     pageSize: 10,
     sort: { field: 'q1Actual', direction: 'desc' as const },
   };
-  expect(exampleListQuery('session', 'quarter', performances, request).queryKey).toEqual([
+  expect(tableListQuery('session', 'quarter', performances, request).queryKey).toEqual([
     'session',
     'quarter',
     request,
   ]);
   expect(departmentQuery('session', request).queryKey).toEqual([
     'session',
-    'department-example',
+    'department-table',
     request,
   ]);
-  const nextRun = { ...request, context: { ...request.context, run: 'demo-1' } };
-  expect(exampleListQuery('session', 'quarter', performances, nextRun).queryKey).not.toEqual(
-    exampleListQuery('session', 'quarter', performances, request).queryKey,
+  const nextPage = { ...request, page: 3 };
+  expect(tableListQuery('session', 'quarter', performances, nextPage).queryKey).not.toEqual(
+    tableListQuery('session', 'quarter', performances, request).queryKey,
   );
-  expect(departmentQuery('session', nextRun).queryKey).not.toEqual(
+  expect(departmentQuery('session', nextPage).queryKey).not.toEqual(
     departmentQuery('session', request).queryKey,
   );
 });
 
-// AI modified: fail-once history must be local to a request/run; cancellation must not consume its first failure.
-for (const scene of ['tree', 'list']) {
-  test(`${scene} failure demos recover explicitly and replay independently`, async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
-    const request = (state: ListPreviewState, run: string) => ({
-      search: { keyword: '' },
-      context: { state, run },
-      page: 1,
-      pageSize: 10,
-      sort: null,
-    });
-    const query = (state: ListPreviewState, run: string) =>
-      scene === 'tree'
-        ? departmentQuery('session', request(state, run))
-        : exampleListQuery('session', 'quarter', performances, request(state, run));
-    try {
-      const first = query('retryable', 'first');
-      // Fetch each concrete query through its typed function; both scenes return a records collection.
-      const read = async (options: ReturnType<typeof query>) => {
-        const controller = new AbortController();
-        return options.queryFn({
-          client,
-          queryKey: options.queryKey,
-          signal: controller.signal,
-          meta: undefined,
-        });
-      };
-      await expect(read(first)).rejects.toThrow('首次加载失败');
-      expect((await read(first)).records.length).toBeGreaterThan(0);
-      expect((await read(first)).records.length).toBeGreaterThan(0);
-      await expect(read(query('retryable', 'next'))).rejects.toThrow('首次加载失败');
-      const persistent = query('error', 'persistent');
-      await expect(read(persistent)).rejects.toThrow('持续失败演示');
-      await expect(read(persistent)).rejects.toThrow('持续失败演示');
-      const cancelled = query('retryable', 'cancelled');
-      const controller = new AbortController();
-      const pending = cancelled.queryFn({
-        client,
-        queryKey: cancelled.queryKey,
-        signal: controller.signal,
-        meta: undefined,
-      });
-      controller.abort(new Error('cancelled'));
-      await expect(pending).rejects.toThrow('cancelled');
-      await expect(read(cancelled)).rejects.toThrow('首次加载失败');
-      expect((await read(cancelled)).records.length).toBeGreaterThan(0);
-    } finally {
-      client.clear();
-    }
-  });
-}
+test('a cancelled table read does not return rows', async () => {
+  const request = {
+    search: { keyword: '' },
+    context: undefined,
+    page: 1,
+    pageSize: 10,
+    sort: null,
+  };
+  const client = new QueryClient();
+  const signal = AbortSignal.abort(new Error('cancelled'));
+  for (const query of [
+    departmentQuery('session', request),
+    tableListQuery('session', 'quarter', performances, request),
+  ]) {
+    await expect(
+      query.queryFn({ client, queryKey: query.queryKey, signal, meta: undefined }),
+    ).rejects.toThrow('cancelled');
+  }
+});
 
 // AI modified: filter boundaries and retained ancestors must not admit nonmatching business records.
 test('business filters use AND and include the exact amount boundary', () => {
@@ -150,12 +109,19 @@ test('business filters use AND and include the exact amount boundary', () => {
     amount: 5000,
   };
   expect(
-    matchesBusinessFilters(order, { owner: '林安', region: '上海', amountBand: '5000元及以上' }),
+    matchesBusinessFilters(order, {
+      owner: '林安',
+      region: '上海',
+      amountRange: { min: 5000, max: null },
+    }),
   ).toBe(true);
-  expect(matchesBusinessFilters(order, { amountBand: '5000元以下' })).toBe(false);
-  expect(matchesBusinessFilters({ ...order, amount: 4999.99 }, { amountBand: '5000元以下' })).toBe(
-    true,
-  );
+  expect(matchesBusinessFilters(order, { amountRange: { min: null, max: 4999.99 } })).toBe(false);
+  expect(
+    matchesBusinessFilters(
+      { ...order, amount: 4999.99 },
+      { amountRange: { min: 1000, max: 5000 } },
+    ),
+  ).toBe(true);
   for (const filter of [
     { owner: '周宁' },
     { region: '杭州' },

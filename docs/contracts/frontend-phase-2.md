@@ -50,7 +50,7 @@ SchemaForm 是唯一字段状态源，FormDialog 负责 context 快照、load、
 
 直接 props：tableId、query、columns、searchFields、searchDefaults、selectable、queryContext、queryEnabled，补充 getRowId／isRowSelectable／pageSize／pageSizeOptions。默认 id 行键、20 条，可选 10／20／50／100。query 接收独立 context／search／page／pageSize／sort 返回 Vue Query 配置和 records／total；服务器结果不再次本地分页／排序。
 
-列有稳定 ID、标题、类型化读取／render、允许的服务端排序；cell-<id> 空插槽仍优先。toolbar 提供只读状态与命令。公开 refresh／submitSearch／resetSearch／clearSelection 及只读选择／请求状态，不导出未实现 resetLayout。
+列有稳定 ID、标题、类型化读取／render、允许的服务端排序；cell-<id> 空插槽仍优先。toolbar 提供只读状态与命令。公开 refresh／submitSearch／resetSearch／clearSelection 及只读选择／请求状态，2026-11-20 已增加 resetLayout，当前接口以 [表格契约](data-table.md) 为准。
 
 草稿只在搜索／Enter 校验成功时应用；翻页／刷新保留草稿。搜索、页大小、排序重置页码并清选择；context 语义变化原子切换、保留草稿／搜索／排序，等价对象不重置。当前查询无缓存显示加载，同查询后台刷新保留结果；刷新成功取可选 ID 交集，失败保留选择。queryEnabled=false 显示等待且清选择／隐藏旧行，重新启用不提交草稿。重复／缺失 ID 报契约错误。
 

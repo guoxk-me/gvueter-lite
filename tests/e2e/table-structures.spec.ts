@@ -9,11 +9,11 @@ const scenes = [
 ] as const;
 // AI modified: exercise each independent page and its boundary behavior, not only successful rendering.
 test.beforeEach(async ({ page }) => {
-  await page.goto('/login?redirect=/examples/tree-table');
+  await page.goto('/login?redirect=/components/tree-table');
   await page.getByLabel('用户名', { exact: true }).fill('admin');
   await page.getByLabel('密码', { exact: true }).fill('123456');
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page).toHaveURL(/\/examples\/tree-table$/);
+  await expect(page).toHaveURL(/\/components\/tree-table$/);
   await ready(page);
 });
 async function ready(page: Page) {
@@ -21,13 +21,15 @@ async function ready(page: Page) {
   await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled();
 }
 async function openScene(page: Page, path: string) {
-  await page.goto(`/examples/${path}`);
+  await page.goto(`/components/${path}`);
   await ready(page);
 }
-async function preview(page: Page, state: string) {
-  const select = page.getByLabel('展示状态', { exact: true });
-  if (!(await select.isVisible())) await page.getByText('查看状态示例', { exact: true }).click();
-  await chooseOption(page, select, state);
+async function expandFilters(page: Page) {
+  const expand = page.locator('[data-slot="table-search-collapse-toggle"][aria-expanded="false"]');
+  if ((await expand.count()) > 0) {
+    await expand.click();
+    await expect(page.locator('.table-search')).not.toHaveClass(/table-search-collapsed/);
+  }
 }
 async function search(page: Page, label: string, keyword: string) {
   await page.getByLabel(label, { exact: true }).fill(keyword);
@@ -91,53 +93,6 @@ for (const viewport of [
     await ready(page);
     await expect(rows(page).first()).toHaveAttribute('data-row-id', 'ORD-001');
     await expectPaginationUncovered(page);
-  });
-}
-
-for (const [path, title, label] of scenes) {
-  test(`${title} replays list loading repeatedly and restores normal without applying draft filters`, async ({
-    page,
-  }) => {
-    await openScene(page, path);
-    const keyword = path === 'tree-table' ? '团队' : path === 'grouped-table' ? '华东' : '远山';
-    await search(page, label, keyword);
-    await ready(page);
-    const count = await rows(page).count();
-    await page.getByLabel(label, { exact: true }).fill('未提交草稿');
-    for (let cycle = 0; cycle < 2; cycle++) {
-      await preview(page, 'slow');
-      await expect(page.locator('[data-slot="table-skeleton-row"]').first()).toBeVisible();
-      await expect(rows(page)).toHaveCount(0);
-      await ready(page);
-      await expect(rows(page)).toHaveCount(count);
-      await page.getByRole('button', { name: '恢复正常列表', exact: true }).last().click();
-      await ready(page);
-      await expect(page.getByLabel(label, { exact: true })).toHaveValue('未提交草稿');
-      await expect(
-        page.getByRole('button', { name: '恢复正常列表', exact: true }).last(),
-      ).toBeDisabled();
-    }
-    await preview(page, 'slow');
-    await expect(page.locator('[data-slot="table-skeleton-row"]').first()).toBeVisible();
-    await ready(page);
-    await page.getByRole('button', { name: '重新演示列表', exact: true }).click();
-    await expect(page.locator('[data-slot="table-skeleton-row"]').first()).toBeVisible();
-    await preview(page, 'empty');
-    await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
-    await page.waitForTimeout(1500);
-    await expect(rows(page)).toHaveCount(0);
-    await page.getByRole('button', { name: '恢复正常列表', exact: true }).last().click();
-    await ready(page);
-    await expect(rows(page)).toHaveCount(count);
-    await preview(page, 'error');
-    await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '重新演示列表', exact: true }).click();
-    await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '恢复正常列表', exact: true }).last().click();
-    await ready(page);
-    await expect(rows(page)).toHaveCount(count);
-    await expect(page.locator('[data-slot="example-preview-trigger"]')).not.toContainText('列表：');
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue('未提交草稿');
   });
 }
 
@@ -256,13 +211,13 @@ test('tree search identifies real matches while draft, ancestors and included de
 
 // AI modified: always-visible filters may require scrolling; rows and actions must remain reachable.
 for (const width of [320, 390]) {
-  test(`all scenes at ${width}px scroll to unobscured data and keep demo controls accessible`, async ({
+  test(`all scenes at ${width}px scroll to unobscured data without showing demo controls`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const [path] of scenes) {
       await openScene(page, path);
-      await expect(page.getByLabel('展示状态', { exact: true })).toBeHidden();
+      await expect(page.getByRole('button', { name: '查看状态示例' })).toHaveCount(0);
       // AI modified: move the row away from the sticky footer; native visibility alone ignores overlays.
       await rows(page)
         .first()
@@ -273,14 +228,6 @@ for (const width of [320, 390]) {
       expect(firstRow!.y + firstRow!.height).toBeLessThanOrEqual(bottom);
       const button = page.getByRole('button', { name: '查询', exact: true });
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await page.getByText('查看状态示例', { exact: true }).click();
-      await expect(page.getByLabel('展示状态', { exact: true })).toBeVisible();
-      if (path === 'expandable-table') {
-        await expect(page.getByLabel('明细状态', { exact: true })).toBeVisible();
-        await expect(page.getByRole('button', { name: '重新演示明细' })).toBeVisible();
-      }
-      await page.getByText('查看状态示例', { exact: true }).click();
-      await expect(page.getByLabel('展示状态', { exact: true })).toBeHidden();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -302,14 +249,24 @@ test('plain cells stay out of Tab order while clipped text supports keyboard, to
   const remark = first.getByRole('button', { name: /^备注：/ });
   await expect(remark).toBeFocused();
   await expect(remark).toHaveAttribute('aria-expanded', 'false');
+  await expect(remark).not.toHaveAttribute('title');
+  const remarkText = (await remark.textContent())?.trim() ?? '';
+  await remark.hover();
+  const cellTooltip = page.locator('[data-table-cell-tooltip]').first();
+  await expect(cellTooltip).toBeVisible();
+  await expect(cellTooltip.getByRole('tooltip')).toHaveText(remarkText);
   await remark.press('Enter');
   await expect(remark).toHaveAttribute('aria-expanded', 'true');
+  await expect(cellTooltip).toBeHidden();
   expect(await remark.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
     true,
   );
   await remark.press('Escape');
   await expect(remark).toHaveAttribute('aria-expanded', 'false');
   await expect(remark).toBeFocused();
+  await first.locator('td[data-column="owner"]').hover();
+  await expect(page.locator('[data-table-cell-tooltip]')).toHaveCount(0);
+  await remark.focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '查看 ORD-001', exact: true })).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -377,65 +334,10 @@ test('tree branch hints follow hidden descendants without changing independent s
   await expect(expandAll).toBeDisabled();
   await expect(collapseAll).toBeDisabled();
   await expect(page.locator('[data-slot="hidden-selection"]')).toHaveCount(0);
-  await preview(page, 'empty');
+  await search(page, '部门关键词', '无匹配部门');
   await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
   await expect(expandAll).toBeDisabled();
   await expect(collapseAll).toBeDisabled();
-});
-
-test('reentering and restarting detail demos consistently resets each expanded order', async ({
-  page,
-}) => {
-  await openScene(page, 'expandable-table');
-  await expect(page.getByRole('button', { name: '收起全部', exact: true })).toBeDisabled();
-  await page.getByText('查看状态示例', { exact: true }).click();
-  const state = page.getByLabel('明细状态', { exact: true });
-  await chooseOption(page, state, '首次失败，可重试');
-  await page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }).click();
-  await page.getByRole('button', { name: '展开 ORD-002 明细', exact: true }).click();
-  for (const id of ['ORD-001', 'ORD-002']) {
-    await expect(detail(page, id).getByRole('alert')).toHaveText('明细加载失败，请重试。');
-    await detail(page, id).getByRole('button', { name: '重试明细', exact: true }).click();
-    await expect(detail(page, id)).toContainText('标准服务包');
-  }
-  await chooseOption(page, state, 'normal');
-  await expect(detail(page)).toContainText('标准服务包');
-  await chooseOption(page, state, '首次失败，可重试');
-  await expect(detail(page).getByRole('alert')).toHaveText('明细加载失败，请重试。');
-  await detail(page).getByRole('button', { name: '重试明细', exact: true }).click();
-  await expect(detail(page)).toContainText('标准服务包');
-  await page.getByRole('button', { name: '重新演示明细', exact: true }).click();
-  await expect(detail(page).getByRole('alert')).toHaveText('明细加载失败，请重试。');
-  await expect(detail(page, 'ORD-002').getByRole('alert')).toHaveText('明细加载失败，请重试。');
-  await page.getByText('查看状态示例', { exact: true }).click();
-  await expect(page.locator('[data-slot="example-preview-trigger"]')).toContainText(
-    '明细：首次失败，可重试',
-  );
-  await page.getByRole('button', { name: '收起全部', exact: true }).click();
-  await expect(page.getByRole('button', { name: '收起全部', exact: true })).toBeDisabled();
-  await expect(rows(page)).toHaveCount(10);
-});
-
-test('restarting slow details cancels the previous run and never revives stale content', async ({
-  page,
-}) => {
-  await openScene(page, 'expandable-table');
-  await page.getByText('查看状态示例', { exact: true }).click();
-  const state = page.getByLabel('明细状态', { exact: true });
-  await chooseOption(page, state, 'slow');
-  await page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }).click();
-  await expect(detail(page)).toContainText('正在加载明细…');
-  await page.getByRole('button', { name: '重新演示明细', exact: true }).click();
-  await expect(detail(page)).toContainText('正在加载明细…');
-  await chooseOption(page, state, 'empty');
-  await expect(detail(page)).toContainText('暂无商品明细');
-  await page.waitForTimeout(1500);
-  await expect(detail(page)).toContainText('暂无商品明细');
-  await chooseOption(page, state, 'normal');
-  await expect(detail(page)).toContainText('1,280.00');
-  await page.getByRole('button', { name: '收起 ORD-001 明细', exact: true }).click();
-  await page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }).click();
-  await expect(detail(page)).toContainText('1,280.00');
 });
 
 for (const path of ['fixed-table', 'expandable-table']) {
@@ -473,7 +375,7 @@ test('independent menu entries open their own pages, breadcrumbs, tabs and searc
   const nav = page.getByRole('navigation', { name: '主导航', exact: true });
   for (const [path, title] of scenes) {
     await nav.getByRole('link', { name: title, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/examples/${path}$`));
+    await expect(page).toHaveURL(new RegExp(`/components/${path}$`));
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await ready(page);
     await expect(
@@ -499,7 +401,7 @@ test('mobile navigation exposes every new table menu without a page-internal tab
     const drawer = page.getByRole('dialog', { name: '导航菜单', exact: true });
     await drawer.getByRole('link', { name: title, exact: true }).click();
     await expect(drawer).toBeHidden();
-    await expect(page).toHaveURL(new RegExp(`/examples/${path}$`));
+    await expect(page).toHaveURL(new RegExp(`/components/${path}$`));
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await ready(page);
   }
@@ -709,61 +611,12 @@ test('expanded details are independent, retained on refresh and cleared by query
   await expect(page.locator('[data-slot="table-detail-row"]')).toHaveCount(0);
 });
 
-test('detail empty error retry and cancelled slow reads never replace the parent list', async ({
-  page,
-}) => {
-  await openScene(page, 'expandable-table');
-  await page.getByText('查看状态示例', { exact: true }).click();
-  await chooseOption(page, page.getByLabel('明细状态', { exact: true }), 'empty');
-  await page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }).click();
-  await expect(detail(page)).toContainText('暂无商品明细');
-  await chooseOption(page, page.getByLabel('明细状态', { exact: true }), '首次失败，可重试');
-  await expect(detail(page).getByRole('alert')).toHaveText('明细加载失败，请重试。');
-  await expect(rows(page)).toHaveCount(10);
-  await detail(page).getByRole('button', { name: '重试明细', exact: true }).click();
-  await expect(detail(page)).toContainText('标准服务包');
-  await chooseOption(page, page.getByLabel('明细状态', { exact: true }), 'slow');
-  await expect(detail(page)).toContainText('正在加载明细…');
-  await page.getByRole('button', { name: '收起 ORD-001 明细', exact: true }).click();
-  await chooseOption(page, page.getByLabel('明细状态', { exact: true }), 'normal');
-  await page.getByRole('button', { name: '展开 ORD-002 明细', exact: true }).click();
-  await expect(detail(page, 'ORD-002')).toContainText('1,630');
-  await page.waitForTimeout(1500);
-  await expect(detail(page)).toHaveCount(0);
-  await expect(detail(page, 'ORD-002')).toContainText('1,630');
-});
-
 for (const [path, title, label] of scenes) {
-  test(`${title} handles no matches, empty data, initial failure, retry, slow loading and cancellation`, async ({
-    page,
-  }) => {
+  test(`${title} recovers from a search with no matching rows`, async ({ page }) => {
     await openScene(page, path);
     await search(page, label, 'no-matching-record');
     await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '重置筛选', exact: true }).click();
-    await ready(page);
-    await preview(page, 'empty');
-    await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
-    await preview(page, 'error');
-    await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-    await expect(
-      page.getByText(path === 'tree-table' ? '节点数量暂不可用' : '分页信息暂不可用', {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: '重试', exact: true }).click();
-    await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled();
-    await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-    await preview(page, 'normal');
-    await ready(page);
-    await preview(page, 'slow');
-    await expect(page.locator('[data-slot="table-skeleton-row"]').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeDisabled();
-    await preview(page, 'empty');
-    await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
-    await page.waitForTimeout(1500);
-    await expect(rows(page)).toHaveCount(0);
-    await preview(page, 'normal');
     await ready(page);
   });
   for (const width of [320, 390]) {
@@ -785,6 +638,7 @@ for (const [path, title, label] of scenes) {
         await page.getByRole('button', { name: '查看 ORD-001', exact: true }).click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toBeHidden();
       } else if (path === 'expandable-table') {
         await viewport.evaluate((element) => {
           element.scrollLeft = 0;
@@ -848,77 +702,6 @@ for (const [path, title, label] of scenes) {
     });
   }
 }
-
-// AI modified: recovery must exercise both outcomes, preserve drafts/sorting and give keyboard users a stable destination.
-for (const [path, title, label] of scenes) {
-  test(`${title} recovers first-failure demos and retains retry focus for persistent failures`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openScene(page, path);
-    await search(
-      page,
-      label,
-      path === 'tree-table' ? '团队' : path === 'grouped-table' ? '华东' : '远山',
-    );
-    await ready(page);
-    const heading = page.locator('th[aria-sort]').first();
-    await heading.getByRole('button').click();
-    await ready(page);
-    const firstId = await rows(page).first().getAttribute('data-row-id');
-    const count = await rows(page).count();
-    await page.getByLabel(label, { exact: true }).fill('尚未提交');
-    for (let run = 0; run < 2; run++) {
-      await preview(page, 'retryable');
-      await expect(page.getByRole('button', { name: '重试', exact: true })).toBeVisible();
-      await page.locator('[data-slot="example-preview-trigger"]').click();
-      await page.getByRole('button', { name: '重试', exact: true }).press('Enter');
-      await ready(page);
-      await expect(page.locator('[data-slot="table-viewport"]')).toBeFocused();
-      await expect(rows(page)).toHaveCount(count);
-      await expect(rows(page).first()).toHaveAttribute('data-row-id', firstId!);
-      await expect(heading).toHaveAttribute('aria-sort', 'ascending');
-      await expect(page.getByLabel(label, { exact: true })).toHaveValue('尚未提交');
-      await page.getByRole('button', { name: '刷新', exact: true }).click();
-      await ready(page);
-      await preview(page, 'normal');
-      await ready(page);
-    }
-    await preview(page, 'error');
-    await expect(page.getByText('持续失败演示，重试仍会失败。')).toBeVisible();
-    await page.locator('[data-slot="example-preview-trigger"]').click();
-    const retry = page.getByRole('button', { name: '重试', exact: true });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      await retry.press('Enter');
-      await expect(retry).toBeEnabled();
-      await expect(retry).toBeFocused();
-    }
-    await page.getByRole('button', { name: '恢复正常列表', exact: true }).click();
-    await ready(page);
-    await expect(page.locator('[data-slot="table-viewport"]')).toBeFocused();
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue('尚未提交');
-    await expect(page.locator('[data-slot="example-preview-trigger"]')).not.toContainText('列表：');
-  });
-}
-
-test('retry does not steal moved focus, no-match recovery stays focusable, and replay resets first failure', async ({
-  page,
-}) => {
-  await openScene(page, 'grouped-table');
-  await search(page, '团队关键词', '不存在');
-  await preview(page, 'retryable');
-  await page.getByRole('button', { name: '重试', exact: true }).press('Enter');
-  await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-slot="table-viewport"]')).toBeFocused();
-  await page.getByRole('button', { name: '重新演示列表', exact: true }).click();
-  const retry = page.getByRole('button', { name: '重试', exact: true });
-  await expect(retry).toBeVisible();
-  await retry.click();
-  await page.getByLabel('团队关键词', { exact: true }).focus();
-  await expect(page.getByText('暂无结果', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('团队关键词', { exact: true })).toBeFocused();
-});
-
 for (const width of [320, 390, 1280]) {
   test(`single detail collapse stays reachable and preserves other orders at ${width}px`, async ({
     page,
@@ -954,32 +737,6 @@ for (const width of [320, 390, 1280]) {
     await expect(page.locator('[data-slot="table-detail-row"]')).toHaveCount(0);
   });
 }
-
-test('local detail collapse works during loading, empty and error without reviving cancelled content', async ({
-  page,
-}) => {
-  await openScene(page, 'expandable-table');
-  await page.getByText('查看状态示例', { exact: true }).click();
-  for (const state of ['slow', 'empty', 'error']) {
-    await chooseOption(
-      page,
-      page.getByLabel('明细状态', { exact: true }),
-      state === 'error' ? '首次失败，可重试' : state,
-    );
-    await page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }).click();
-    await expect(detail(page)).toContainText(
-      state === 'slow' ? '正在加载明细' : state === 'empty' ? '暂无商品明细' : '明细加载失败',
-    );
-    await detail(page).getByRole('button', { name: '收起 ORD-001 本条明细', exact: true }).click();
-    await expect(detail(page)).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: '展开 ORD-001 明细', exact: true }),
-    ).toBeFocused();
-  }
-  await page.waitForTimeout(1500);
-  await expect(detail(page)).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(10);
-});
 
 test('tree summary separates actual matches from retained paths, descendants and selected nodes', async ({
   page,
@@ -1031,9 +788,15 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     for (const path of ['fixed-table', 'expandable-table']) {
       await openScene(page, path);
+      await expect(page.locator('.table-search')).toHaveClass(/table-search-collapsed/);
+      await expandFilters(page);
       await chooseOption(page, page.getByLabel('订单地区', { exact: true }), '上海');
       await chooseOption(page, page.getByLabel('订单状态', { exact: true }), '待发货');
-      await chooseOption(page, page.getByLabel('订单金额', { exact: true }), '5000元及以上');
+      await page.getByLabel('订单金额', { exact: true }).fill('5000');
+      await expect(page.getByRole('button', { name: '查询', exact: true })).toHaveAttribute(
+        'data-dirty',
+        'true',
+      );
       await expect(rows(page).first()).toHaveAttribute('data-row-id', 'ORD-001');
       await page.getByRole('button', { name: '查询', exact: true }).click();
       await ready(page);
@@ -1049,6 +812,7 @@ for (const width of [390, 1280]) {
       await ready(page);
       await expect(page.getByLabel('订单地区', { exact: true })).toHaveText('全部');
       await expect(page.getByLabel('订单渠道', { exact: true })).toHaveText('全部');
+      await expect(page.getByLabel('订单金额', { exact: true })).toHaveValue('');
       await expect(rows(page).first()).toHaveAttribute('data-row-id', 'ORD-001');
       await page.getByRole('button', { name: '下一页', exact: true }).click();
       await ready(page);
@@ -1101,10 +865,13 @@ for (const viewport of [
     for (const [path, , label] of scenes) {
       await openScene(page, path);
       await expect(page.getByRole('button', { name: /更多筛选|收起筛选/ })).toHaveCount(0);
+      if (path === 'fixed-table' || path === 'expandable-table') {
+        await expect(page.locator('.table-search')).toHaveClass(/table-search-collapsed/);
+        await expandFilters(page);
+      }
       await expect(page.getByLabel('负责人', { exact: true })).toBeVisible();
       const query = page.getByRole('button', { name: '查询', exact: true });
       const reset = page.getByRole('button', { name: '重置', exact: true });
-      await expect(page.locator('[data-slot="table-filter-status"]')).toBeHidden();
       await expect(page.locator('form [data-slot="field-description"]')).toHaveCount(0);
       await page.getByLabel(label, { exact: true }).focus();
       await page.keyboard.press('Tab');
@@ -1114,7 +881,15 @@ for (const viewport of [
           ? ['部门状态']
           : path === 'grouped-table'
             ? ['业务区域', '更新日期']
-            : ['订单状态', '订单地区', '订单渠道', '订单金额', '回款状态', '创建日期区间'];
+            : [
+                '订单状态',
+                '订单地区',
+                '订单渠道',
+                '订单金额',
+                '订单金额 最高金额',
+                '回款状态',
+                '创建日期区间',
+              ];
       for (const field of labels) {
         await page.keyboard.press('Tab');
         await expect(page.getByLabel(field, { exact: true })).toBeFocused();
@@ -1157,6 +932,7 @@ for (const [path, title, label] of scenes) {
     page,
   }) => {
     await openScene(page, path);
+    if (path === 'fixed-table' || path === 'expandable-table') await expandFilters(page);
     await chooseOption(page, page.getByLabel('负责人', { exact: true }), '林安');
     const secondLabel =
       path === 'tree-table' ? '部门状态' : path === 'grouped-table' ? '业务区域' : '订单地区';
@@ -1166,15 +942,17 @@ for (const [path, title, label] of scenes) {
     await page.getByRole('button', { name: '查询', exact: true }).click();
     await ready(page);
     const summary = page.getByRole('group', { name: '查询条件摘要', exact: true });
-    await expect(summary.getByRole('button')).toHaveCount(2);
+    await expect(summary.locator('[data-slot="table-search-chip"]')).toHaveCount(2);
+    await expect(summary.locator('[data-slot="table-search-clear-all"]')).toBeVisible();
     await page.getByLabel(label, { exact: true }).fill('未提交草稿');
     await expect(summary).not.toContainText('未提交草稿');
     await page.getByRole('button', { name: '移除 负责人：林安', exact: true }).click();
     await ready(page);
     await expect(summary).toBeFocused();
-    await expect(summary.getByRole('button')).toHaveCount(1);
+    await expect(summary.locator('[data-slot="table-search-chip"]')).toHaveCount(1);
+    await expect(summary.locator('[data-slot="table-search-clear-all"]')).toHaveCount(0);
     await expect(page.getByLabel(label, { exact: true })).toHaveValue('未提交草稿');
-    await expect(page.locator('[data-slot="table-filter-status"]')).toContainText('条件已修改');
+    await expect(page.getByText('条件已修改，查询后生效')).toHaveCount(0);
     await expect(page.getByLabel('负责人', { exact: true })).toHaveText('全部');
     await page
       .getByRole('button', { name: `移除 ${secondLabel}：${secondChoice}`, exact: true })
@@ -1188,15 +966,13 @@ for (const [path, title, label] of scenes) {
     await ready(page);
     await expect(page.getByLabel(label, { exact: true })).toHaveValue('');
     await expect(summary).toHaveCount(0);
-    await expect(page.locator('[data-slot="table-filter-status"]')).not.toContainText('条件已修改');
   });
 }
 
-test('condition removal resets paging, retains sorting and reports loading and failure honestly', async ({
-  page,
-}) => {
+test('condition removal resets paging, retains sorting on the new result', async ({ page }) => {
   await openScene(page, 'fixed-table');
-  await chooseOption(page, page.getByLabel('订单金额', { exact: true }), '5000元及以上');
+  await expandFilters(page);
+  await page.getByLabel('订单金额', { exact: true }).fill('5000');
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await ready(page);
   await chooseOption(page, page.getByLabel('每页条数'), '10');
@@ -1204,28 +980,10 @@ test('condition removal resets paging, retains sorting and reports loading and f
   await ready(page);
   await page.getByRole('button', { name: '下一页', exact: true }).click();
   await ready(page);
-  await page.getByRole('button', { name: '移除 订单金额：5000元及以上', exact: true }).click();
+  await page.getByRole('button', { name: '移除 订单金额：≥ ¥5,000', exact: true }).click();
   await ready(page);
   await expect(page.locator('[data-slot="table-pagination"]')).toContainText('第 1 / 4 页');
   await expect(page.locator('th[data-column="amount"]')).toHaveAttribute('aria-sort', 'ascending');
-  await chooseOption(page, page.getByLabel('负责人', { exact: true }), '林安');
-  await page.getByRole('button', { name: '查询', exact: true }).click();
-  await ready(page);
-  await preview(page, 'slow');
-  const chip = page.getByRole('button', { name: '移除 负责人：林安', exact: true });
-  await expect(chip).toBeDisabled();
-  await expect(page.locator('[data-slot="table-search-summary"]')).toContainText('查询条件：');
-  await ready(page);
-  await expect(chip).toBeEnabled();
-  await preview(page, 'error');
-  await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-slot="table-search-summary"]')).not.toContainText('已应用：');
-  await chip.click();
-  await expect(page.getByText('列表加载失败，请重试。', { exact: true })).toBeVisible();
-  await expect(page.locator('[data-slot="table-search-summary"]')).toHaveCount(0);
-  await page.getByRole('button', { name: '恢复正常列表', exact: true }).last().click();
-  await ready(page);
-  await expect(page.locator('[data-slot="table-pagination"]')).toContainText('共 32 条');
 });
 
 test('long submitted keywords wrap without overflow and reset clears hidden summaries', async ({
@@ -1268,7 +1026,7 @@ for (const width of [320, 1280]) {
   });
 }
 
-// AI modified: inspect the opened popup; a styled closed native select is not sufficient acceptance.
+// AI modified: inspect both standard Select and searchable Combobox popups with keyboard and mobile touch targets.
 for (const width of [390, 1280]) {
   test(`filter dropdowns use styled options and preserve keyboard focus at ${width}px`, async ({
     page,
@@ -1276,15 +1034,21 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 568 });
     for (const [path] of scenes) {
       await openScene(page, path);
-      const owner = page.getByRole('combobox', { name: '负责人', exact: true });
       await expect(page.locator('[data-slot="native-select-wrapper"]')).toHaveCount(0);
+      const owner = page.getByRole('combobox', { name: '负责人', exact: true });
       await expect(owner).toHaveText('全部');
       const previousRows = await rows(page).allTextContents();
+      const isSearchable = (await owner.getAttribute('data-searchable')) === 'true';
+
       await owner.focus();
       await owner.press('Space');
       const popup = page.getByRole('listbox');
       await expect(popup).toBeVisible();
-      await expect(popup).toHaveAttribute('data-slot', 'select-content');
+      if (!isSearchable) {
+        await expect(popup).toHaveAttribute('data-slot', 'select-content');
+      } else {
+        await expect(page.locator('[data-combobox-popup]')).toBeVisible();
+      }
       const firstChoice = popup.getByRole('option', { name: '林安', exact: true });
       await expect(firstChoice).toBeVisible();
       const box = (await popup.boundingBox())!;
@@ -1297,24 +1061,46 @@ for (const width of [390, 1280]) {
         await expect
           .poll(async () => (await firstChoice.boundingBox())!.height)
           .toBeGreaterThanOrEqual(44);
-      // Reka moves option focus asynchronously; verify that state before confirming selection.
-      await expect(popup.getByRole('option', { name: '全部', exact: true })).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await expect(firstChoice).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(popup).toBeHidden();
-      await expect(owner).toHaveText('林安');
-      await expect(owner).toBeFocused();
-      expect(await rows(page).allTextContents()).toEqual(previousRows);
-      await owner.press('Space');
-      await expect(popup).toBeVisible();
-      await expect(firstChoice).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await expect(popup.getByRole('option', { name: '陈晨', exact: true })).toBeFocused();
-      await page.keyboard.press('Escape');
-      await expect(popup).toBeHidden();
-      await expect(owner).toHaveText('林安');
-      await expect(owner).toBeFocused();
+
+      if (isSearchable) {
+        const searchInput = page.locator('[data-combobox-popup] [data-slot="combobox-input"]');
+        await expect(searchInput).toBeFocused();
+        await searchInput.fill('不存在');
+        await expect(page.locator('[data-slot="combobox-empty"]')).toHaveText('无匹配选项');
+        await searchInput.fill('林');
+        await expect(firstChoice).toBeVisible();
+        await firstChoice.click();
+        await expect(popup).toBeHidden();
+        await expect(owner).toHaveText('林安');
+        await expect(owner).toBeFocused();
+        expect(await rows(page).allTextContents()).toEqual(previousRows);
+        await owner.press('Space');
+        await expect(popup).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(popup).toBeHidden();
+        await expect(owner).toHaveText('林安');
+        await expect(owner).toBeFocused();
+      } else {
+        // Reka moves option focus asynchronously; verify that state before confirming selection.
+        await expect(popup.getByRole('option', { name: '全部', exact: true })).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(firstChoice).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(popup).toBeHidden();
+        await expect(owner).toHaveText('林安');
+        await expect(owner).toBeFocused();
+        expect(await rows(page).allTextContents()).toEqual(previousRows);
+        await owner.press('Space');
+        await expect(popup).toBeVisible();
+        await expect(firstChoice).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(popup.getByRole('option', { name: '陈晨', exact: true })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(popup).toBeHidden();
+        await expect(owner).toHaveText('林安');
+        await expect(owner).toBeFocused();
+      }
+
       await chooseOption(page, owner, '');
       await expect(owner).toHaveText('全部');
       await chooseOption(page, owner, '陈晨');
@@ -1372,6 +1158,7 @@ for (const width of [390, 1280]) {
     }) => {
       await page.setViewportSize({ width, height: 720 });
       await openScene(page, path);
+      await expandFilters(page);
       const period = page.getByRole('button', { name: '创建日期区间', exact: true });
       // AI modified: compare painted field styles to catch a date trigger reverting to action-button styling.
       const surfaces = await page
@@ -1392,8 +1179,12 @@ for (const width of [390, 1280]) {
         );
       for (const surface of surfaces) expect(surface).toEqual(surfaces[0]);
       await expect(period).toHaveCSS('font-size', '14px');
-      expect((await period.boundingBox())!.width).toBeCloseTo(
-        (await page.getByRole('combobox', { name: '负责人', exact: true }).boundingBox())!.width,
+      expect((await period.locator('..').locator('..').boundingBox())!.width).toBeCloseTo(
+        (await page
+          .getByRole('combobox', { name: '负责人', exact: true })
+          .locator('..')
+          .locator('..')
+          .boundingBox())!.width,
         0,
       );
       await period.click();
@@ -1426,10 +1217,13 @@ for (const width of [390, 1280]) {
       const payments = page.getByRole('combobox', { name: '回款状态', exact: true });
       await payments.click();
       const options = page.getByRole('listbox');
+      await expect(options.getByRole('button', { name: '清空选择', exact: true })).toBeDisabled();
       await options.getByRole('option', { name: '未收款', exact: true }).click();
       await options.getByRole('option', { name: '部分收款', exact: true }).click();
       await page.keyboard.press('Escape');
-      await expect(payments).toContainText('未收款、部分收款');
+      await expect(payments).toContainText('未收款');
+      await expect(payments.locator('[data-slot="select-overflow-badge"]')).toHaveText('+1');
+      await expect(payments).toHaveAttribute('title', '未收款、部分收款');
       await page.getByRole('button', { name: '查询', exact: true }).click();
       await expect(rows(page)).toHaveCount(4);
       await expect(page.getByRole('group', { name: '查询条件摘要' })).toContainText(
@@ -1463,6 +1257,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await openScene(page, 'fixed-table');
+    await expandFilters(page);
     const trigger = page.getByRole('button', { name: '创建日期区间', exact: true });
     await trigger.click();
     const popup = page.getByRole('dialog', { name: '创建日期区间', exact: true });
@@ -1499,6 +1294,7 @@ test('calendar month navigation and keyboard range selection keep the saved draf
   page,
 }) => {
   await openScene(page, 'fixed-table');
+  await expandFilters(page);
   const trigger = page.getByRole('button', { name: '创建日期区间', exact: true });
   await trigger.click();
   const popup = page.getByRole('dialog', { name: '创建日期区间', exact: true });
@@ -1546,6 +1342,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.clock.setFixedTime(new Date('2026-11-17T12:00:00+08:00'));
     await openScene(page, 'fixed-table');
+    await expandFilters(page);
     const trigger = page.getByRole('button', { name: '创建日期区间', exact: true });
     const popup = page.getByRole('dialog', { name: '创建日期区间', exact: true });
     for (const [label, expected] of [
@@ -1576,3 +1373,126 @@ for (const width of [390, 1280]) {
     await expect(trigger).toContainText('2027-01-01 至 2027-01-31');
   });
 }
+
+test('hiding a complete header group recomputes spans and table layouts stay isolated', async ({
+  page,
+}) => {
+  await openScene(page, 'grouped-table');
+  const settings = page.getByRole('button', { name: '视图', exact: true });
+  await settings.click();
+  await page.getByRole('checkbox', { name: '显示一季度目标' }).uncheck();
+  await page.getByRole('checkbox', { name: '显示一季度完成' }).uncheck();
+  await page.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.locator('th[data-column="q1"]')).toHaveCount(0);
+  await expect(page.locator('th[data-column="halfYear"]')).toHaveAttribute('colspan', '3');
+  await openScene(page, 'fixed-table');
+  await settings.click();
+  await expect(page.getByRole('button', { name: '恢复默认布局' })).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: '显示订单编号' })).toBeDisabled();
+  await page.getByRole('dialog').press('Escape');
+  await openScene(page, 'grouped-table');
+  await expect(page.locator('th[data-column="q1"]')).toHaveCount(0);
+  await settings.click();
+  await page.getByRole('button', { name: '恢复默认布局' }).click();
+  await page.getByRole('dialog').press('Escape');
+  await expect(page.locator('th[data-column="q1"]')).toHaveAttribute('colspan', '2');
+});
+
+test('dragging reorders within a group and rejects a drop into a different quarter', async ({
+  page,
+}) => {
+  await openScene(page, 'grouped-table');
+  await page.getByRole('button', { name: '视图', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const setting = (name: string) =>
+    dialog.getByRole('listitem').filter({
+      has: page.getByRole('checkbox', { name: '显示' + name, exact: true }),
+    });
+  const drag = setting('一季度完成').locator('[draggable="true"]');
+  await drag.dragTo(setting('一季度目标'));
+  await expect(
+    setting('一季度完成').getByRole('button', { name: '上移一季度完成' }),
+  ).toBeDisabled();
+  await drag.dragTo(setting('二季度完成'));
+  await dialog.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(page.locator('thead tr').last().locator('th')).toHaveText([
+    '一季度完成',
+    '一季度目标',
+    '二季度目标',
+    '二季度完成',
+  ]);
+});
+
+test('fixed-table syncs filters to URL across reload, validates number ranges, clears inputs and localizes summaries', async ({
+  page,
+}) => {
+  await openScene(page, 'fixed-table');
+
+  // Keyword input supports one-click clearing and returns focus to the input.
+  const keyword = page.getByLabel('订单关键词', { exact: true });
+  await keyword.fill('远山');
+  await page.getByRole('button', { name: '清空输入', exact: true }).click();
+  await expect(keyword).toHaveValue('');
+  await expect(keyword).toBeFocused();
+
+  await expandFilters(page);
+
+  // Invalid number range blocks submission with inline error.
+  const minAmount = page.getByLabel('订单金额', { exact: true });
+  const maxAmount = page.getByLabel('订单金额 最高金额', { exact: true });
+  await minAmount.fill('8000');
+  await maxAmount.fill('3000');
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(page.getByText('最小值不能大于最大值', { exact: true })).toBeVisible();
+
+  // Valid range + region + payment select-all + date range sync cleanly to URL.
+  await minAmount.fill('5000');
+  await maxAmount.fill('8000');
+  await chooseOption(page, page.getByLabel('订单地区', { exact: true }), '上海');
+  const payments = page.getByRole('combobox', { name: '回款状态', exact: true });
+  await payments.click();
+  await page.getByRole('listbox').getByRole('button', { name: '全选', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(payments.locator('[data-slot="select-overflow-badge"]')).toHaveText('+2');
+
+  const period = page.getByRole('button', { name: '创建日期区间', exact: true });
+  await period.click();
+  const popup = page.getByRole('dialog', { name: '创建日期区间', exact: true });
+  await popup
+    .locator('[data-reka-calendar-cell-trigger][data-value="2026-11-04"]:not([data-outside-view])')
+    .click();
+  await popup
+    .locator('[data-reka-calendar-cell-trigger][data-value="2026-11-17"]:not([data-outside-view])')
+    .click();
+  await expect(popup).toBeHidden();
+
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  await ready(page);
+
+  // URL contains serialized filter params and survives a full page reload.
+  await expect(page).toHaveURL(/amountRange=5000~8000/);
+  await expect(page).toHaveURL(/createdPeriod=2026-11-04~2026-11-17/);
+  await page.reload();
+  await ready(page);
+
+  // Default collapsed after reload shows hidden applied filter count on Expand button.
+  await expect(page.locator('.table-search')).toHaveClass(/table-search-collapsed/);
+  await expect(page.getByRole('button', { name: '展开 (4)', exact: true })).toBeVisible();
+  const summary = page.getByRole('group', { name: '查询条件摘要', exact: true });
+  await expect(summary).toContainText('订单金额：¥5,000 ~ ¥8,000');
+  await expect(summary).toContainText('创建日期区间：2026-11-04 至 2026-11-17');
+
+  // Switching to English localizes date-range separator and chip colons with zero Chinese residue.
+  await page.getByRole('button', { name: '切换为 English', exact: true }).click();
+  const enSummary = page.getByRole('group', { name: 'Applied filter summary', exact: true });
+  await expect(enSummary).toContainText('Amount range: ¥5,000 ~ ¥8,000');
+  await expect(enSummary).toContainText('Created date range: 2026-11-04 to 2026-11-17');
+  await expect(enSummary).not.toContainText('至');
+  await expect(enSummary).not.toContainText('：');
+
+  // Clear all resets all filters and clears URL params.
+  await enSummary.locator('[data-slot="table-search-clear-all"]').click();
+  await ready(page);
+  await expect(enSummary).toHaveCount(0);
+  await expect(page).toHaveURL(/\/components\/fixed-table$/);
+});

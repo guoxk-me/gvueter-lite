@@ -113,7 +113,7 @@ DataTable 通过直接 props 接收配置，内部组合查询与交互；表单
 
 | 工作 | 具体缺口 |
 | --- | --- |
-| 首版能力补齐 | [Phase 2](contracts/frontend-phase-2.md) 已完成联系人＋MSW；FormDrawer、其余七类控件、远程选项／联动、列布局与 URL 等继续按契约实现 |
+| 首版能力补齐 | [Phase 2](contracts/frontend-phase-2.md) 已完成联系人＋MSW；FormDrawer、其余七类控件、远程选项／联动、表格 URL 同步等继续按契约实现。列布局、批量操作与 CSV 导出见[表格契约](contracts/data-table.md) |
 | 前端工程方案 | Q228 A 已完成基础依赖组合、配置、自动导入与检查入口验证；CI 托管工作流及后续业务所需扩展尚待接入 |
 | 组件类型原型 | Phase 2 的字段／行类型、条件提交、泛型组件与插槽已验证；后续控件、跨字段及高级扩展继续验证 |
 | 认证协议 | 认证依赖、Cookie／CSRF、凭据存储／轮换、authContext 生成与传输、错误码、退出待确认恢复、Cookie 乱序处理 |

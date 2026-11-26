@@ -12,7 +12,7 @@ const props = defineProps<{
     data-slot="table-head"
     :class="
       cn(
-        'text-foreground h-10 px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0',
+        'text-muted-foreground h-9 border-r border-border px-3.5 text-left align-middle text-xs font-medium whitespace-nowrap [&:has([role=checkbox])]:px-0 [&:has([role=checkbox])]:text-center',
         props.class,
       )
     "

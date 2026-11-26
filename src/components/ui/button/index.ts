@@ -8,11 +8,12 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
-        // AI modified: form triggers share Input/Select surfaces without action-button fill or emphasis.
-        field: 'border-input bg-transparent font-normal text-foreground dark:bg-input/30',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/90 [a]:hover:bg-primary/80',
+        // AI modified: form triggers share Input/Select soft-filled surfaces without action-button emphasis.
+        field:
+          'border-transparent bg-secondary/80 hover:bg-secondary focus-visible:bg-card font-normal text-foreground dark:bg-input/30',
         outline:
-          'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+          'border-transparent bg-secondary/80 text-secondary-foreground hover:bg-border/70 hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-secondary aria-expanded:text-foreground',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:

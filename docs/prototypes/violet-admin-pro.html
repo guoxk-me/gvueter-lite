@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gvueter Lite · 方案 A 柔和无框内嵌 (Soft Inset Violet) 定稿原型</title>
+<style>
+:root {
+  /* Muted & Restrained Violet Brand Palette */
+  --primary: #6d5aec;         /* 温润克制的灰紫罗兰 */
+  --primary-hover: #5b48d9;
+  --primary-fg: #ffffff;
+  --accent: #f3f1fb;          /* 极柔和的雾紫高亮底色 */
+  --accent-fg: #5340c6;
+  --ring: rgba(109, 90, 236, 0.25);
+
+  /* Scheme A: Soft Inset Surfaces (依靠微色差与留白区分层级，去线条化) */
+  --bg-canvas: #f6f6f9;       /* 略带极微紫灰调的柔和画布 */
+  --bg-sidebar: #f6f6f9;      /* 侧栏与画布同色融合，无分割竖线 */
+  --bg-card: #ffffff;
+  --bg-subtle: #f8f8fb;       /* 表头与次级区块柔和底色 */
+  --bg-control: #f3f3f7;      /* 无框柔和输入框/次级按钮底色 */
+  --bg-control-hover: #eaeaf0;
+
+  --fg-main: #1e1e2a;
+  --fg-secondary: #525266;
+  --fg-muted: #8a8a9e;
+
+  /* Hairline & Ultra-soft Shadow */
+  --hairline: rgba(30, 30, 42, 0.05);
+  --shadow-inset: 0 2px 14px -2px rgba(30, 30, 42, 0.045), 0 1px 3px -1px rgba(30, 30, 42, 0.02);
+
+  --row-py: 12px;
+  --row-font: 13px;
+}
+
+body[data-density="compact"] {
+  --row-py: 7px;
+  --row-font: 12.5px;
+}
+body[data-density="comfortable"] {
+  --row-py: 16px;
+  --row-font: 13.5px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: var(--bg-canvas);
+  color: var(--fg-main);
+  height: 100dvh;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  height: 100dvh;
+  transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+body.is-collapsed .app-shell {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+
+/* Sidebar */
+.sidebar {
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.brand-header {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.brand-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+body.is-collapsed .brand-text {
+  display: none;
+}
+
+.brand-name {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  color: var(--fg-main);
+}
+.brand-edition {
+  font-size: 11px;
+  color: var(--fg-muted);
+  font-weight: 450;
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-section-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-muted);
+  padding: 16px 10px 6px;
+}
+.nav-section-label:first-child {
+  padding-top: 4px;
+}
+body.is-collapsed .nav-section-label {
+  opacity: 0;
+  height: 10px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  font-weight: 450;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+  text-align: left;
+}
+.nav-item:hover {
+  background: rgba(30, 30, 42, 0.04);
+  color: var(--fg-main);
+}
+.nav-item.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 550;
+}
+body.is-collapsed .nav-item {
+  justify-content: center;
+  padding: 0;
+}
+body.is-collapsed .nav-item span,
+body.is-collapsed .nav-item .nav-chevron {
+  display: none;
+}
+
+.nav-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--fg-muted);
+  transition: color 140ms ease;
+}
+.nav-item:hover .nav-icon {
+  color: var(--fg-secondary);
+}
+.nav-item.active .nav-icon {
+  color: var(--primary);
+}
+
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 26px;
+  margin-top: 1px;
+}
+body.is-collapsed .nav-sub {
+  display: none;
+}
+.nav-sub .nav-item {
+  height: 33px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.sidebar-footer {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.user-meta {
+  min-width: 0;
+  flex: 1;
+}
+body.is-collapsed .user-meta {
+  display: none;
+}
+.user-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--fg-main);
+}
+.user-role {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+/* Right Workspace (Soft Inset Card) */
+.workspace-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px 10px 10px 0;
+}
+
+.workspace-surface {
+  background: var(--bg-card);
+  border-radius: 14px;
+  box-shadow: var(--shadow-inset);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Top Header */
+.top-header {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  padding: 0 22px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-secondary);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.icon-btn:hover {
+  background: var(--bg-control);
+  color: var(--fg-main);
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+}
+.breadcrumb .crumb-current {
+  color: var(--fg-main);
+  font-weight: 550;
+}
+
+.header-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cmd-search {
+  height: 32px;
+  width: 200px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--bg-control);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  transition: background-color 140ms ease;
+}
+.cmd-search:hover {
+  background: var(--bg-control-hover);
+}
+.cmd-search kbd {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-family: inherit;
+  color: var(--fg-muted);
+  opacity: 0.85;
+}
+
+/* Borderless Quiet Tabs */
+.tabs-bar {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 22px;
+  gap: 4px;
+  border-bottom: 1px solid var(--hairline);
+  flex-shrink: 0;
+}
+
+.tab-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg-muted);
+  transition: all 140ms ease;
+}
+.tab-pill:hover {
+  color: var(--fg-main);
+  background: var(--bg-subtle);
+}
+.tab-pill.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 550;
+}
+.tab-close {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  display: inline-grid;
+  place-items: center;
+  opacity: 0.55;
+}
+.tab-close:hover {
+  opacity: 1;
+  background: rgba(109, 90, 236, 0.12);
+}
+
+/* Page Main */
+.page-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.table-workspace {
+  background: var(--bg-card);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 1. 顶部筛选与工具栏 (选中时直接在工具栏内联展示轻量按钮，不再插入独立横条) */
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.filters-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.soft-input {
+  height: 34px;
+  border-radius: 8px;
+  background: var(--bg-control);
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--fg-main);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.soft-input:hover {
+  background: var(--bg-control-hover);
+}
+.soft-input:focus-within {
+  background: #ffffff;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.soft-input input,
+.soft-input select {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--fg-main);
+}
+.soft-input input::placeholder {
+  color: var(--fg-muted);
+}
+.soft-prefix {
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.soft-segments {
+  display: inline-flex;
+  background: var(--bg-control);
+  padding: 3px;
+  border-radius: 8px;
+}
+.seg-item {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--fg-secondary);
+  font-weight: 450;
+  transition: all 140ms ease;
+}
+.seg-item:hover {
+  color: var(--fg-main);
+}
+.seg-item.active {
+  background: #ffffff;
+  color: var(--accent-fg);
+  font-weight: 550;
+  box-shadow: 0 1px 3px rgba(30, 30, 42, 0.06);
+}
+
+.actions-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 140ms ease;
+  white-space: nowrap;
+}
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+.btn-soft {
+  background: var(--bg-control);
+  color: var(--fg-secondary);
+}
+.btn-soft:hover {
+  background: var(--bg-control-hover);
+  color: var(--fg-main);
+}
+.btn-accent-soft {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.btn-accent-soft:hover {
+  background: #eae6f9;
+}
+.btn-ghost {
+  color: var(--fg-secondary);
+  padding: 0 9px;
+}
+.btn-ghost:hover {
+  background: var(--bg-subtle);
+  color: var(--fg-main);
+}
+
+/* 2. Clean Borderless Table */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table.clean-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: var(--row-font);
+}
+
+.clean-table thead th {
+  background: var(--bg-subtle);
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 9px 14px;
+  white-space: nowrap;
+  user-select: none;
+}
+.clean-table thead th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.clean-table thead th:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.th-sort:hover {
+  color: var(--fg-main);
+}
+.th-sort.sorted {
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.clean-table tbody td {
+  padding: var(--row-py) 14px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--fg-main);
+  vertical-align: middle;
+  transition: background-color 120ms ease;
+}
+.clean-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.clean-table tbody tr:hover td {
+  background: var(--bg-subtle);
+}
+.clean-table tbody tr.is-selected td {
+  background: var(--accent);
+}
+.clean-table tbody tr td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.clean-table tbody tr td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.chk {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #c8c8d6;
+  background: #fff;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 120ms ease;
+  font-size: 10px;
+}
+.chk:hover {
+  border-color: var(--primary);
+}
+.chk.checked, .chk.indeterminate {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.cell-title {
+  font-weight: 550;
+  color: var(--fg-main);
+}
+.cell-meta {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+  margin-top: 1px;
+}
+.cell-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.owner-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.owner-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-control);
+  color: var(--fg-secondary);
+  font-size: 11px;
+  font-weight: 550;
+  display: inline-grid;
+  place-items: center;
+}
+
+.soft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.soft-badge .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.badge-done {
+  background: #eef7f2;
+  color: #2b6e4e;
+}
+.badge-done .dot { background: #3c9a6c; }
+
+.badge-pending {
+  background: #fdf5ea;
+  color: #966222;
+}
+.badge-pending .dot { background: #d48b35; }
+
+.amount-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  text-align: right;
+  color: var(--fg-main);
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.text-action {
+  font-size: 12.5px;
+  color: var(--fg-secondary);
+  transition: color 120ms ease;
+}
+.text-action:hover {
+  color: var(--primary);
+}
+.text-action.primary {
+  color: var(--accent-fg);
+  font-weight: 500;
+}
+
+.detail-tr td {
+  padding: 4px 14px 14px 52px !important;
+  border-bottom: 1px solid var(--hairline);
+}
+.detail-card {
+  background: var(--bg-subtle);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 16px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+/* 3. Quiet Pagination Footer */
+.table-footer {
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.pager-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.page-pill {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--fg-secondary);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 120ms ease;
+}
+.page-pill:hover:not(:disabled) {
+  background: var(--bg-control);
+  color: var(--fg-main);
+}
+.page-pill.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+.page-pill:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body data-density="default">
+
+<div class="app-shell">
+  <!-- Left Sidebar -->
+  <aside class="sidebar" aria-label="主导航">
+    <div class="brand-header">
+      <div class="brand-logo">G</div>
+      <div class="brand-text">
+        <span class="brand-name">Gvueter</span>
+        <span class="brand-edition">Lite</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <p class="nav-section-label">工作空间</p>
+      <button class="nav-item">
+        <svg class="nav-icon" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="nav-item">
+        <svg class="nav-icon" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.5" cy="9" r="2.3"/><path d="M9 17c0-4 7-4 7 0M3 7h3M3 12h3M3 17h3"/></svg>
+        <span>联系人管理</span>
+      </button>
+
+      <p class="nav-section-label">组件与表格</p>
+      <button class="nav-item">
+        <svg class="nav-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
+        <span style="color:var(--fg-main);font-weight:550">数据表格</span>
+        <svg class="nav-chevron" style="margin-left:auto;width:13px;color:var(--fg-muted)" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="nav-sub">
+        <button class="nav-item active"><span>订单表格</span></button>
+        <button class="nav-item"><span>部门树形表格</span></button>
+        <button class="nav-item"><span>多级表头业绩</span></button>
+      </div>
+
+      <p class="nav-section-label">系统管理</p>
+      <button class="nav-item">
+        <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3"/></svg>
+        <span>用户与角色</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-avatar">林</div>
+      <div class="user-meta">
+        <p class="user-name">林安</p>
+        <p class="user-role">系统管理员</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Workspace (Soft Inset Card) -->
+  <div class="workspace-col">
+    <div class="workspace-surface">
+      <header class="top-header">
+        <button class="icon-btn" onclick="document.body.classList.toggle('is-collapsed')" title="折叠/展开侧栏">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <nav class="breadcrumb" aria-label="面包屑">
+          <span>组件与表格</span>
+          <span style="opacity:0.4">/</span>
+          <span class="crumb-current">订单表格</span>
+        </nav>
+
+        <div class="header-tools">
+          <button class="cmd-search">
+            <svg style="width:14px;height:14px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span>搜索菜单...</span>
+            <kbd>⌘K</kbd>
+          </button>
+          <button class="icon-btn" title="显示偏好">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="tabs-bar">
+        <button class="tab-pill"><span>首页</span></button>
+        <button class="tab-pill active">
+          <span>订单表格</span>
+          <span class="tab-close">×</span>
+        </button>
+        <button class="tab-pill">
+          <span>联系人管理</span>
+          <span class="tab-close">×</span>
+        </button>
+        <button class="tab-pill">
+          <span>部门树形表格</span>
+          <span class="tab-close">×</span>
+        </button>
+      </div>
+
+      <main class="page-main">
+        <section class="table-workspace" aria-label="订单数据表">
+          <!-- 1. 顶部筛选与工具栏（无多余横幅条） -->
+          <div class="controls-bar">
+            <div class="filters-group">
+              <div class="soft-segments" role="tablist">
+                <button class="seg-item active" data-seg="all" onclick="filterByStatus('all')">全部 (128)</button>
+                <button class="seg-item" data-seg="已完成" onclick="filterByStatus('已完成')">已完成</button>
+                <button class="seg-item" data-seg="待发货" onclick="filterByStatus('待发货')">待发货</button>
+              </div>
+
+              <label class="soft-input" style="min-width:210px">
+                <svg style="width:14px;height:14px;color:var(--fg-muted)" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="kw-input" type="text" placeholder="搜索客户、单号或负责人..." oninput="renderTable()" />
+              </label>
+
+              <label class="soft-input">
+                <span class="soft-prefix">负责人</span>
+                <select id="owner-select" onchange="renderTable()">
+                  <option value="">全部</option>
+                  <option value="林安">林安</option>
+                  <option value="陈晨">陈晨</option>
+                  <option value="周宁">周宁</option>
+                  <option value="许言">许言</option>
+                </select>
+              </label>
+
+              <label class="soft-input">
+                <span class="soft-prefix">渠道</span>
+                <select id="channel-select" onchange="renderTable()">
+                  <option value="">全部</option>
+                  <option value="企业直签">企业直签</option>
+                  <option value="线上商城">线上商城</option>
+                  <option value="渠道合作">渠道合作</option>
+                </select>
+              </label>
+
+              <button class="btn btn-ghost" id="reset-btn" onclick="resetFilters()" style="font-size:12px" hidden>重置筛选</button>
+            </div>
+
+            <div class="actions-group">
+              <!-- 勾选行时，仅在工具栏原位轻量激活“批量操作 (N)”，不撑开新的一行 -->
+              <button class="btn btn-accent-soft" id="inline-batch-btn" hidden onclick="alert('打开批量操作弹窗')">
+                批量操作 (<span id="batch-count">0</span>)
+              </button>
+              <button class="btn btn-soft" title="导出 CSV">
+                <svg style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                导出
+              </button>
+              <button class="btn btn-soft" title="列设置">
+                <svg style="width:14px;height:14px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                列设置
+              </button>
+              <button class="btn btn-primary">
+                <svg style="width:14px;height:14px" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                新建订单
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. 无框线柔和表格 -->
+          <div class="table-scroll">
+            <table class="clean-table" aria-label="订单列表">
+              <thead>
+                <tr>
+                  <th style="width:42px;text-align:center">
+                    <span class="chk" id="select-all-chk" onclick="toggleSelectedAll()"></span>
+                  </th>
+                  <th style="width:36px"></th>
+                  <th style="width:140px">订单编号</th>
+                  <th style="min-width:210px">客户与地区</th>
+                  <th style="width:125px">负责人</th>
+                  <th style="width:115px">状态</th>
+                  <th style="width:130px">渠道 / 回款</th>
+                  <th style="width:140px;text-align:right">
+                    <span class="th-sort sorted" onclick="toggleSort()">
+                      金额 (元)
+                      <svg style="width:12px;height:12px" viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></svg>
+                    </span>
+                  </th>
+                  <th style="width:120px">创建日期</th>
+                  <th style="width:115px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="table-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- 3. 轻量底部分页 -->
+          <footer class="table-footer">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span id="footer-summary">共 128 条记录</span>
+              <label style="display:inline-flex;align-items:center;gap:6px">
+                每页
+                <select style="border:none;border-radius:6px;padding:3px 8px;background:var(--bg-control);color:var(--fg-secondary)">
+                  <option>10 条</option>
+                  <option selected>20 条</option>
+                  <option>50 条</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="pager-group">
+              <button class="page-pill" disabled>上一页</button>
+              <button class="page-pill active">1</button>
+              <button class="page-pill">2</button>
+              <button class="page-pill">3</button>
+              <span style="padding:0 4px">…</span>
+              <button class="page-pill">7</button>
+              <button class="page-pill">下一页</button>
+            </div>
+          </footer>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script>
+const ORDERS = [
+  { id: 'ORD-2026-101', customer: '星云智造科技有限公司', region: '上海 · 浦东', owner: '林安', status: '已完成', channel: '企业直签', payment: '已结清', amount: 128500.00, date: '2026-11-21', remark: '包含私有化部署与首年维保服务' },
+  { id: 'ORD-2026-102', customer: '远景数字医疗集团', region: '杭州 · 滨江', owner: '陈晨', status: '待发货', channel: '渠道合作', payment: '部分收款', amount: 64200.00, date: '2026-11-20', remark: '需在11月底前完成硬件网关交付' },
+  { id: 'ORD-2026-103', customer: '深蓝算力网络研究院', region: '深圳 · 南山', owner: '周宁', status: '已完成', channel: '企业直签', payment: '已结清', amount: 256000.00, date: '2026-11-19', remark: '集群授权扩容二期合同' },
+  { id: 'ORD-2026-104', customer: '北辰新零售供应链', region: '北京 · 朝阳', owner: '许言', status: '待发货', channel: '线上商城', payment: '未收款', amount: 19800.00, date: '2026-11-18', remark: '标准 SaaS 年度订阅席位 50 人' },
+  { id: 'ORD-2026-105', customer: '极光半导体设备（苏州）', region: '苏州 · 园区', owner: '林安', status: '已完成', channel: '企业直签', payment: '已结清', amount: 95400.00, date: '2026-11-16', remark: '产线看板定制模块验收完毕' },
+  { id: 'ORD-2026-106', customer: '云帆跨境物流股份', region: '深圳 · 前海', owner: '陈晨', status: '已完成', channel: '渠道合作', payment: '已结清', amount: 43000.00, date: '2026-11-15', remark: '多语种单据模版增值包' },
+];
+
+let selectedIds = new Set();
+let expandedIds = new Set(['ORD-2026-101']);
+let statusFilter = 'all';
+let sortDesc = true;
+
+function formatCurrency(val) {
+  return '¥ ' + val.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderTable() {
+  const kw = document.getElementById('kw-input').value.trim().toLowerCase();
+  const owner = document.getElementById('owner-select').value;
+  const channel = document.getElementById('channel-select').value;
+
+  const hasFilter = statusFilter !== 'all' || owner || channel || kw;
+  document.getElementById('reset-btn').hidden = !hasFilter;
+
+  let list = ORDERS.filter(item => {
+    if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+    if (owner && item.owner !== owner) return false;
+    if (channel && item.channel !== channel) return false;
+    if (kw && !item.id.toLowerCase().includes(kw) && !item.customer.toLowerCase().includes(kw) && !item.owner.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+
+  list.sort((a, b) => sortDesc ? b.amount - a.amount : a.amount - b.amount);
+  const selSuffix = selectedIds.size > 0 ? ` · 已选 ${selectedIds.size} 条` : '';
+  document.getElementById('footer-summary').textContent = `显示 1–${list.length} 条 · 共 ${list.length} 条${selSuffix}`;
+
+  const batchBtn = document.getElementById('inline-batch-btn');
+  if (selectedIds.size > 0) {
+    batchBtn.hidden = false;
+    document.getElementById('batch-count').textContent = String(selectedIds.size);
+  } else {
+    batchBtn.hidden = true;
+  }
+
+  const allChk = document.getElementById('select-all-chk');
+  const validSelected = list.filter(r => selectedIds.has(r.id));
+  if (list.length > 0 && validSelected.length === list.length) {
+    allChk.className = 'chk checked';
+    allChk.textContent = '✓';
+  } else if (selectedIds.size > 0) {
+    allChk.className = 'chk indeterminate';
+    allChk.textContent = '−';
+  } else {
+    allChk.className = 'chk';
+    allChk.textContent = '';
+  }
+
+  const tbody = document.getElementById('table-tbody');
+  tbody.innerHTML = list.map(row => {
+    const isSel = selectedIds.has(row.id);
+    const isExp = expandedIds.has(row.id);
+    const badgeCls = row.status === '已完成' ? 'badge-done' : 'badge-pending';
+
+    return `
+      <tr class="${isSel ? 'is-selected' : ''}" onclick="toggleRowSelect('${row.id}')">
+        <td style="text-align:center" onclick="event.stopPropagation();toggleRowSelect('${row.id}')">
+          <span class="chk ${isSel ? 'checked' : ''}">${isSel ? '✓' : ''}</span>
+        </td>
+        <td onclick="event.stopPropagation();toggleExpand('${row.id}')">
+          <button class="icon-btn" style="width:24px;height:24px" title="展开明细">
+            <svg style="width:13px;height:13px;transition:transform 150ms;transform:rotate(${isExp ? '90deg' : '0deg'})" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </td>
+        <td><span class="cell-id">${row.id}</span></td>
+        <td>
+          <div class="cell-title">${row.customer}</div>
+          <div class="cell-meta">${row.region}</div>
+        </td>
+        <td>
+          <div class="owner-cell">
+            <span class="owner-dot">${row.owner.slice(0, 1)}</span>
+            <span>${row.owner}</span>
+          </div>
+        </td>
+        <td>
+          <span class="soft-badge ${badgeCls}">
+            <span class="dot"></span>
+            ${row.status}
+          </span>
+        </td>
+        <td>
+          <div>${row.channel}</div>
+          <div class="cell-meta">${row.payment}</div>
+        </td>
+        <td class="amount-cell">${formatCurrency(row.amount)}</td>
+        <td style="color:var(--fg-muted);font-variant-numeric:tabular-nums">${row.date}</td>
+        <td style="text-align:right" onclick="event.stopPropagation()">
+          <div class="row-actions">
+            <button class="text-action" onclick="toggleExpand('${row.id}')">${isExp ? '收起' : '明细'}</button>
+            <button class="text-action primary">编辑</button>
+          </div>
+        </td>
+      </tr>
+      ${isExp ? `
+      <tr class="detail-tr">
+        <td colspan="10">
+          <div class="detail-card">
+            <div>
+              <span style="color:var(--fg-muted);font-size:11.5px">包含商品与服务</span>
+              <p style="font-weight:550;margin-top:2px">标准服务包 ×2 · 部署与培训 ×1 · 年度技术支持 ×1</p>
+            </div>
+            <div>
+              <span style="color:var(--fg-muted);font-size:11.5px">交付备注</span>
+              <p style="margin-top:2px;color:var(--fg-secondary)">${row.remark}</p>
+            </div>
+            <div>
+              <span style="color:var(--fg-muted);font-size:11.5px">回款进度</span>
+              <p style="font-weight:550;color:var(--accent-fg);margin-top:2px">${row.payment} · 合同总额 ${formatCurrency(row.amount)}</p>
+            </div>
+            <button class="btn btn-soft" style="height:28px;font-size:12px" onclick="toggleExpand('${row.id}')">收起</button>
+          </div>
+        </td>
+      </tr>` : ''}
+    `;
+  }).join('');
+}
+
+function toggleRowSelect(id) {
+  if (selectedIds.has(id)) selectedIds.delete(id);
+  else selectedIds.add(id);
+  renderTable();
+}
+
+function toggleSelectedAll(force) {
+  if (force === false) selectedIds.clear();
+  else if (selectedIds.size === ORDERS.length) selectedIds.clear();
+  else ORDERS.forEach(r => selectedIds.add(r.id));
+  renderTable();
+}
+
+function toggleExpand(id) {
+  if (expandedIds.has(id)) expandedIds.delete(id);
+  else expandedIds.add(id);
+  renderTable();
+}
+
+function filterByStatus(status) {
+  statusFilter = status;
+  document.querySelectorAll('[data-seg]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.seg === status);
+  });
+  renderTable();
+}
+
+function resetFilters() {
+  document.getElementById('kw-input').value = '';
+  document.getElementById('owner-select').value = '';
+  document.getElementById('channel-select').value = '';
+  filterByStatus('all');
+}
+
+function toggleSort() {
+  sortDesc = !sortDesc;
+  renderTable();
+}
+
+renderTable();
+</script>
+</body>
+</html>

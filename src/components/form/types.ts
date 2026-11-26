@@ -1,13 +1,68 @@
+import type { DateValue } from '@internationalized/date';
 import type { VNodeChild } from 'vue';
 import type { z } from 'zod';
+
+export type SelectOption =
+  | string
+  | {
+      readonly label: string;
+      readonly value: string;
+      readonly disabled?: boolean;
+    };
+
+export interface SelectFieldProps {
+  options: readonly SelectOption[];
+  multiple?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  maxDisplayCount?: number;
+  placeholder?: string;
+  allLabel?: string;
+  clearLabel?: string;
+  separator?: string;
+}
+
+export interface NumberRangeValue {
+  readonly min: number | null;
+  readonly max: number | null;
+}
+
+export interface NumberRangeFieldProps {
+  minPlaceholder?: string;
+  maxPlaceholder?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  prefix?: string;
+  suffix?: string;
+}
+
+export interface DateRangePreset {
+  readonly label: string;
+  readonly resolve: (todayDate: DateValue) => { start: DateValue; end: DateValue };
+}
+
+export interface DateFieldProps {
+  placeholder?: string;
+  startPlaceholder?: string;
+  endPlaceholder?: string;
+  defaultMonth?: string;
+  presets?: boolean | readonly DateRangePreset[];
+  clearLabel?: string;
+}
 
 export type FieldPath<T> = T extends object
   ? {
       [K in keyof T & string]: T[K] extends string | boolean
         ? K
-        : T[K] extends object
-          ? `${K}.${FieldPath<T[K]>}`
-          : never;
+        : T[K] extends readonly string[]
+          ? K
+          : T[K] extends NumberRangeValue
+            ? K
+            : T[K] extends object
+              ? `${K}.${FieldPath<T[K]>}`
+              : never;
     }[keyof T & string]
   : never;
 export type FieldValue<T, P extends string> = P extends `${infer K}.${infer Rest}`
@@ -32,6 +87,37 @@ export interface FieldContext<V> {
   registerFocus: (focus: (() => void) | undefined) => void;
   setDraftPending: (pending: boolean) => void;
 }
+type StringFieldControl =
+  | {
+      control: 'input';
+      props?: {
+        placeholder?: string;
+        type?: 'text' | 'email';
+        autocomplete?: string;
+        maxlength?: number;
+        clearable?: boolean;
+      };
+    }
+  | {
+      control: 'select';
+      props: SelectFieldProps;
+    }
+  | {
+      control: 'date' | 'date-range';
+      props?: DateFieldProps;
+    };
+type StringArrayFieldControl = {
+  control: 'select';
+  props: SelectFieldProps & { multiple: true };
+};
+type NumberRangeFieldControl = {
+  control: 'number-range';
+  props?: NumberRangeFieldProps;
+};
+type BooleanFieldControl = {
+  control: 'switch';
+  props?: { name?: string };
+};
 export type FormField<T> = {
   [P in FieldPath<T>]: {
     name: P;
@@ -45,16 +131,12 @@ export type FormField<T> = {
     rule?: z.ZodType<FieldValue<T, P>, FieldValue<T, P>>;
     render?: (context: FieldContext<FieldValue<T, P>>) => VNodeChild;
   } & (FieldValue<T, P> extends string
-    ? {
-        control: 'input';
-        props?: {
-          placeholder?: string;
-          type?: 'text' | 'email';
-          autocomplete?: string;
-          maxlength?: number;
-        };
-      }
-    : { control: 'switch'; props?: { name?: string } });
+    ? StringFieldControl
+    : FieldValue<T, P> extends readonly string[]
+      ? StringArrayFieldControl
+      : FieldValue<T, P> extends NumberRangeValue
+        ? NumberRangeFieldControl
+        : BooleanFieldControl);
 }[FieldPath<T>];
 
 type HiddenOmission<F> = F extends { hidden: false | undefined }
@@ -79,9 +161,11 @@ type OmittedPath<F> = F extends { name: infer P extends string }
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;
 type OptionalPaths<T, P> = {
   [K in keyof T as K extends P ? never : K]: K extends string
-    ? T[K] extends object
-      ? OptionalPaths<T[K], ChildPaths<P, K>>
-      : T[K]
+    ? T[K] extends readonly string[] | NumberRangeValue
+      ? T[K]
+      : T[K] extends object
+        ? OptionalPaths<T[K], ChildPaths<P, K>>
+        : T[K]
     : T[K];
 } & { [K in keyof T as K extends P ? K : never]?: T[K] };
 // AI modified: only conditionally omitted paths become optional, including nested leaves.
@@ -99,7 +183,9 @@ export interface FormHandle<R = unknown> {
   reset: () => Promise<GuardOutcome>;
   focusField: (name: string) => boolean;
   restoreField: (name: string) => boolean;
+  syncField: (name: string, value: unknown) => boolean;
   readonly isDirty: boolean;
+  readonly dirtyFieldNames: readonly string[];
   readonly isSubmitting: boolean;
 }
 
@@ -111,6 +197,9 @@ export type FieldSlots<T> = {
 
 export type FormSlots<T, R> = FieldSlots<T> & {
   actions?: (
-    commands: Pick<FormHandle<R>, 'submit' | 'reset' | 'isSubmitting' | 'isDirty'>,
+    commands: Pick<
+      FormHandle<R>,
+      'submit' | 'reset' | 'isSubmitting' | 'isDirty' | 'dirtyFieldNames'
+    >,
   ) => VNodeChild;
 };

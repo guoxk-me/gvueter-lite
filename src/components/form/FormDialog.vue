@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 
 import { copySnapshot } from '@/composables/state-snapshot';
+import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import SchemaForm from './SchemaForm.vue';
 import type {
@@ -39,8 +40,10 @@ const props = withDefaults(
     load: (context: C) => T | Promise<T>;
     submit: (values: SubmitValues<T, F>, context: C) => R | Promise<R>;
   }>(),
-  { title: '编辑', blocked: false },
+  { blocked: false },
 );
+const { t } = useAppI18n();
+const resolvedTitle = computed(() => props.title ?? t('form.defaultEditTitle'));
 const slots = defineSlots<FormSlots<T, R>>();
 const fieldSlotNames = computed(() => Object.keys(slots) as (keyof FormSlots<T, R> & string)[]);
 const emit = defineEmits<{
@@ -75,7 +78,7 @@ async function initialize() {
     initialValues.value = copySnapshot(loaded);
   } catch (error) {
     if (alive && current === epoch.value)
-      loadError.value = error instanceof Error ? error.message : '加载失败';
+      loadError.value = error instanceof Error ? error.message : t('form.loadFailed');
   } finally {
     if (alive && current === epoch.value) isLoading.value = false;
   }
@@ -166,15 +169,13 @@ defineExpose({
       @close-auto-focus="afterClose"
     >
       <DialogHeader
-        ><DialogTitle>{{ title }}</DialogTitle
-        ><DialogDescription
-          >填写资料后保存；未保存的修改会在关闭时提示。</DialogDescription
-        ></DialogHeader
+        ><DialogTitle>{{ resolvedTitle }}</DialogTitle
+        ><DialogDescription>{{ t('form.dialogDescription') }}</DialogDescription></DialogHeader
       >
-      <p v-if="isLoading" role="status">正在读取…</p>
+      <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
       <div v-else-if="loadError" class="flex flex-col gap-3">
         <p role="alert">{{ loadError }}</p>
-        <Button variant="outline" @click="initialize">重试读取</Button>
+        <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
       </div>
       <SchemaForm
         v-else-if="initialValues"
@@ -192,11 +193,11 @@ defineExpose({
         /></template>
       </SchemaForm>
       <p v-if="blocked" role="status" class="text-muted-foreground text-sm">
-        相关操作结果待确认，请在列表上方核实后再保存。
+        {{ t('form.blockedNotice') }}
       </p>
-      <Button type="button" variant="ghost" :disabled="isSubmitting" @click="requestClose"
-        >取消</Button
-      >
+      <Button type="button" variant="ghost" :disabled="isSubmitting" @click="requestClose">{{
+        t('common.cancel')
+      }}</Button>
     </DialogContent>
   </Dialog>
   <DiscardDialog ref="confirmation" />

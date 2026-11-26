@@ -18,17 +18,23 @@ import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
+import { X } from '@lucide/vue';
 
 import { useForm } from '@tanstack/vue-form';
 import { ApiError } from '@/http/api-error';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
+import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
+import FormSelectField from './FormSelectField.vue';
+import FormDateField from './FormDateField.vue';
+import FormNumberRangeField from './FormNumberRangeField.vue';
 import { readField, omitField, writeField } from './field-path';
 import type {
   FormSlots,
   FormField,
   FieldState,
   FieldContext,
+  NumberRangeValue,
   SubmitValues,
   SubmitOutcome,
   GuardOutcome,
@@ -44,9 +50,13 @@ const props = withDefaults(
     blocked?: boolean;
     protectReset?: boolean;
     submitLabel?: string;
+    collapsedCount?: number;
+    defaultClearable?: boolean;
   }>(),
-  { active: true, blocked: false, protectReset: true, submitLabel: '保存' },
+  { active: true, blocked: false, protectReset: true, defaultClearable: false },
 );
+const { t } = useAppI18n();
+const resolvedSubmitLabel = computed(() => props.submitLabel ?? t('common.save'));
 const emit = defineEmits<{ saved: [saved: R] }>();
 defineSlots<FormSlots<T, R>>();
 const slots = useSlots();
@@ -89,6 +99,16 @@ const form = useForm({
 });
 const engineValues = form.useSelector((state) => state.values);
 const values = computed(() => engineValues.value as T);
+const dirtyFieldNames = computed<readonly string[]>(() =>
+  props.fields
+    .filter(
+      (field) =>
+        drafts.value.has(field.name) ||
+        snapshotKey(readField(values.value, field.name)) !==
+          snapshotKey(readField(baseline.value, field.name)),
+    )
+    .map((field) => field.name),
+);
 const isDirty = computed(
   () => drafts.value.size > 0 || snapshotKey(values.value) !== snapshotKey(baseline.value),
 );
@@ -113,12 +133,26 @@ async function checkField(field: FormField<T>) {
     return;
   }
   const before = revision;
+  const currentValue = readField(values.value, field.name);
+  const builtInErrors: string[] = [];
+  if (
+    field.control === 'number-range' &&
+    isNumberRange(currentValue) &&
+    currentValue.min !== null &&
+    currentValue.max !== null &&
+    currentValue.min > currentValue.max
+  ) {
+    builtInErrors.push(t('form.numberRange.invalidOrder'));
+  }
   // AI modified: schemas supplied inside reactive field configs retain non-proxy Zod internals.
   const issues = field.rule
-    ? (await toRaw(field.rule)['~standard'].validate(readField(values.value, field.name))).issues
+    ? (await toRaw(field.rule)['~standard'].validate(currentValue)).issues
     : undefined;
   if (!alive || before !== revision) return;
-  errors.value = { ...errors.value, [field.name]: issues?.map((issue) => issue.message) ?? [] };
+  errors.value = {
+    ...errors.value,
+    [field.name]: [...builtInErrors, ...(issues?.map((issue) => issue.message) ?? [])],
+  };
 }
 async function validate() {
   if (!alive || !props.active) return false;
@@ -154,7 +188,7 @@ async function submit(): Promise<SubmitOutcome<R>> {
         (field) =>
           participates(field) && (errors.value[field.name]?.length || drafts.value.has(field.name)),
       );
-      if (!first || !focusField(first.name)) message.value = '请检查表单中的错误。';
+      if (!first || !focusField(first.name)) message.value = t('form.checkErrors');
       return { status: 'validation-failed' };
     }
     await form.handleSubmit();
@@ -168,7 +202,7 @@ async function submit(): Promise<SubmitOutcome<R>> {
       try {
         emit('saved', submitted.saved);
       } catch {
-        message.value = '保存已成功。';
+        message.value = t('form.savedSuccess');
       }
     }
     return submitted;
@@ -177,7 +211,7 @@ async function submit(): Promise<SubmitOutcome<R>> {
     const failure =
       error instanceof ApiError
         ? error
-        : new ApiError({ message: '保存失败，请重试。', kind: 'contract' });
+        : new ApiError({ message: t('form.saveFailed'), kind: 'contract' });
     const fieldErrors: Record<string, string> = {};
     const unlocated: string[] = [];
     for (const [name, text] of Object.entries(failure.fieldErrors)) {
@@ -223,9 +257,7 @@ async function reset(): Promise<GuardOutcome> {
   serverErrors.value = {};
   drafts.value = new Set();
   touched.value = new Set();
-  message.value = hasUnknownOutcome.value
-    ? '本次保存曾出现未知结果，请关闭窗口并核实后重新打开。'
-    : '';
+  message.value = hasUnknownOutcome.value ? t('form.unknownOutcomeLocked') : '';
   return { status: 'completed' };
 }
 // AI modified: removing one applied filter must preserve all other unsubmitted edits.
@@ -243,11 +275,11 @@ function restoreField(name: string): boolean {
     state(field.readonly)
   )
     return false;
-  const original = readField(initial, name);
+  const original = copySnapshot(readField(initial, name));
   const nextBaseline = copySnapshot(baseline.value);
   if (!writeField(nextBaseline, name, original)) return false;
   revision++;
-  form.setFieldValue(name, original);
+  form.setFieldValue(name, copySnapshot(original));
   baseline.value = nextBaseline;
   errors.value = { ...errors.value, [name]: [] };
   serverErrors.value = { ...serverErrors.value, [name]: '' };
@@ -255,17 +287,80 @@ function restoreField(name: string): boolean {
   touched.value = new Set([...touched.value].filter((path) => path !== name));
   return true;
 }
-function fieldContext(field: FormField<T>): FieldContext<string | boolean> {
+// AI modified: external URL sync restores declared search fields while preserving undeclared drafts.
+function syncField(name: string, value: unknown): boolean {
+  const field = props.fields.find((entry) => entry.name === name);
+  if (!alive || !field) return false;
+  const expected = readField(initial, name);
+  const isCompatible = Array.isArray(expected)
+    ? Array.isArray(value) && value.every((item) => typeof item === 'string')
+    : isNumberRange(expected)
+      ? isNumberRange(value)
+      : typeof value === typeof expected;
+  if (!isCompatible) return false;
+  const nextValue = copySnapshot(value);
+  const nextBaseline = copySnapshot(baseline.value);
+  if (!writeField(nextBaseline, name, nextValue)) return false;
+  revision++;
+  form.setFieldValue(name, copySnapshot(nextValue));
+  baseline.value = nextBaseline;
+  errors.value = { ...errors.value, [name]: [] };
+  serverErrors.value = { ...serverErrors.value, [name]: '' };
+  drafts.value = new Set([...drafts.value].filter((path) => path !== name));
+  touched.value = new Set([...touched.value].filter((path) => path !== name));
+  return true;
+}
+type RuntimeFieldValue = string | boolean | readonly string[] | NumberRangeValue;
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+function isNumberRange(value: unknown): value is NumberRangeValue {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  if (!('min' in candidate) || !('max' in candidate)) return false;
+  const minValid =
+    candidate.min === null || (typeof candidate.min === 'number' && Number.isFinite(candidate.min));
+  const maxValid =
+    candidate.max === null || (typeof candidate.max === 'number' && Number.isFinite(candidate.max));
+  return minValid && maxValid;
+}
+function isValidValueForControl(control: FormField<T>['control'], value: unknown): boolean {
+  if (control === 'switch') return typeof value === 'boolean';
+  if (control === 'select') return typeof value === 'string' || isStringArray(value);
+  if (control === 'number-range') return isNumberRange(value);
+  return typeof value === 'string';
+}
+function isInputClearable(field: FormField<T>): boolean {
+  return field.control === 'input' && (field.props?.clearable ?? props.defaultClearable);
+}
+function inputControlProps(field: FormField<T>) {
+  if (field.control !== 'input' || !field.props) return undefined;
+  const { clearable: _clearable, ...rest } = field.props;
+  return rest;
+}
+function clearInputField(name: string, context: FieldContext<RuntimeFieldValue>) {
+  context.update('');
+  focusHandlers.get(name)?.();
+}
+function fieldContext(field: FormField<T>): FieldContext<RuntimeFieldValue> {
   const current = readField(values.value, field.name);
-  if (typeof current !== (field.control === 'input' ? 'string' : 'boolean'))
-    throw new Error(`字段 ${field.name} 缺失或类型不匹配`);
+  if (!isValidValueForControl(field.control, current))
+    throw new Error(t('form.missingField', { name: String(field.name) }));
   const inputId = `${formId}-${field.name}`;
   return {
-    value: current as string | boolean,
+    value: current as RuntimeFieldValue,
     update(next) {
-      if (!canEdit(field) || typeof next !== typeof current) return;
+      const sameShape = Array.isArray(current)
+        ? isStringArray(next)
+        : isNumberRange(current)
+          ? isNumberRange(next)
+          : typeof next === typeof current;
+      if (!canEdit(field) || !sameShape) return;
       revision++;
-      form.setFieldValue(String(field.name), next);
+      form.setFieldValue(
+        String(field.name),
+        Array.isArray(next) || isNumberRange(next) ? copySnapshot(next) : next,
+      );
       const remaining = { ...serverErrors.value };
       delete remaining[field.name];
       serverErrors.value = remaining;
@@ -304,9 +399,9 @@ const rows = computed(() =>
     .map((field) => ({ field, context: fieldContext(field) })),
 );
 const RenderField = (props: { content: () => VNodeChild }) => props.content();
-function renderField(field: FormField<T>, context: FieldContext<string | boolean>) {
+function renderField(field: FormField<T>, context: FieldContext<RuntimeFieldValue>) {
   // Type erasure is local to rendering; the public mapped union checks each callback against its path.
-  return (field.render as ((context: FieldContext<string | boolean>) => VNodeChild) | undefined)?.(
+  return (field.render as ((context: FieldContext<RuntimeFieldValue>) => VNodeChild) | undefined)?.(
     context,
   );
 }
@@ -347,7 +442,9 @@ defineExpose({
   reset,
   focusField,
   restoreField,
+  syncField,
   isDirty,
+  dirtyFieldNames,
   isSubmitting: readonly(isSubmitting),
 });
 </script>
@@ -355,17 +452,60 @@ defineExpose({
   <form novalidate @submit.prevent="submit">
     <FieldGroup>
       <Field
-        v-for="{ field, context } in rows"
+        v-for="({ field, context }, visibleIndex) in rows"
         :key="field.name"
         :data-invalid="context.errors.length ? true : undefined"
         :data-disabled="context.disabled ? true : undefined"
+        :data-collapsed-field="
+          collapsedCount !== undefined && visibleIndex >= collapsedCount ? 'true' : undefined
+        "
       >
         <FieldLabel :for="context.inputId">{{ field.label }}</FieldLabel>
         <slot v-if="slots[`field-${field.name}`]" :name="`field-${field.name}`" v-bind="context" />
         <RenderField v-else-if="field.render" :content="() => renderField(field, context)" />
+        <div
+          v-else-if="field.control === 'input' && isInputClearable(field)"
+          data-slot="field-input-wrap"
+          class="flex min-w-0 flex-1 items-center gap-0.5"
+        >
+          <Input
+            v-bind="inputControlProps(field)"
+            :id="context.inputId"
+            :ref="(el) => registerElement(field.name, el)"
+            :model-value="String(context.value)"
+            :disabled="context.disabled"
+            :readonly="context.readonly"
+            :aria-invalid="Boolean(context.errors.length)"
+            :aria-describedby="
+              [context.descriptionId, context.errors.length ? context.errorId : '']
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
+            class="min-w-0 flex-1"
+            @update:model-value="(next) => context.update(String(next))"
+            @blur="context.blur"
+          />
+          <Button
+            v-if="
+              String(context.value).length > 0 &&
+              !context.disabled &&
+              !context.readonly &&
+              !context.isSubmitting
+            "
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-slot="field-clear"
+            class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+            :aria-label="t('form.input.clearLabel')"
+            @click="clearInputField(field.name, context)"
+          >
+            <X class="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
         <Input
           v-else-if="field.control === 'input'"
-          v-bind="field.props"
+          v-bind="inputControlProps(field)"
           :id="context.inputId"
           :ref="(el) => registerElement(field.name, el)"
           :model-value="String(context.value)"
@@ -379,6 +519,24 @@ defineExpose({
           "
           @update:model-value="(next) => context.update(String(next))"
           @blur="context.blur"
+        />
+        <FormSelectField
+          v-else-if="field.control === 'select'"
+          v-bind="field.props"
+          :context="context as FieldContext<string | readonly string[]>"
+        />
+        <FormDateField
+          v-else-if="field.control === 'date' || field.control === 'date-range'"
+          v-bind="field.props"
+          :label="field.label"
+          :range="field.control === 'date-range'"
+          :context="context as FieldContext<string>"
+        />
+        <FormNumberRangeField
+          v-else-if="field.control === 'number-range'"
+          v-bind="field.props"
+          :label="field.label"
+          :context="context as FieldContext<NumberRangeValue>"
         />
         <div v-else data-slot="field-switch-control" class="flex items-center">
           <Switch
@@ -418,14 +576,19 @@ defineExpose({
         :reset="reset"
         :is-submitting="isSubmitting"
         :is-dirty="isDirty"
+        :dirty-field-names="dirtyFieldNames"
       >
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" :disabled="isSubmitting || !active" @click="reset"
-            >重置</Button
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="isSubmitting || !active"
+            @click="reset"
+            >{{ t('common.reset') }}</Button
           ><Button
             type="submit"
             :disabled="isSubmitting || !active || blocked || hasUnknownOutcome"
-            >{{ isSubmitting ? '保存中…' : submitLabel }}</Button
+            >{{ isSubmitting ? t('common.saving') : resolvedSubmitLabel }}</Button
           >
         </div>
       </slot>

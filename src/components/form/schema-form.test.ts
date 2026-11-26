@@ -246,3 +246,142 @@ test('restoring a hidden nested field clears only its value and dirty baseline',
   await handle.submit();
   expect(save).toHaveBeenLastCalledWith({ keyword: 'applied', filters: { owner: '' } });
 });
+
+test('built-in select, array multi-select and date controls render, sync, restore and submit cleanly', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { status: '', tags: [] as string[], updatedOn: '', period: '' },
+    fields: [
+      {
+        name: 'status',
+        label: '状态',
+        control: 'select',
+        props: {
+          options: [
+            { label: '进行中', value: 'active' },
+            { label: '已归档', value: 'archived' },
+          ],
+        },
+      },
+      {
+        name: 'tags',
+        label: '标签',
+        control: 'select',
+        props: {
+          options: [
+            { label: '核心', value: 'core' },
+            { label: '加急', value: 'urgent' },
+          ],
+          multiple: true,
+        },
+      },
+      { name: 'updatedOn', label: '更新日期', control: 'date' },
+      { name: 'period', label: '创建区间', control: 'date-range' },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect(wrapper.findAll('[role="combobox"]')).toHaveLength(2);
+  expect(wrapper.findAll('[data-date-trigger]')).toHaveLength(2);
+  expect(handle.syncField('status', 'active')).toBe(true);
+  expect(handle.syncField('tags', ['core', 'urgent'])).toBe(true);
+  expect(handle.syncField('tags', 'invalid-non-array')).toBe(false);
+  expect(handle.syncField('updatedOn', '2026-11-16')).toBe(true);
+  expect(handle.syncField('period', '2026-11-10 至 2026-11-12')).toBe(true);
+  await flushPromises();
+  const multiTrigger = wrapper.findAll('[role="combobox"]')[1]!;
+  expect(multiTrigger.text()).toContain('核心');
+  expect(multiTrigger.get('[data-slot="select-overflow-badge"]').text()).toBe('+1');
+  expect(multiTrigger.attributes('title')).toBe('核心、加急');
+  await handle.submit();
+  expect(save).toHaveBeenLastCalledWith({
+    status: 'active',
+    tags: ['core', 'urgent'],
+    updatedOn: '2026-11-16',
+    period: '2026-11-10 至 2026-11-12',
+  });
+  expect(handle.restoreField('tags')).toBe(true);
+  await flushPromises();
+  await handle.submit();
+  expect(save).toHaveBeenLastCalledWith({
+    status: 'active',
+    tags: [],
+    updatedOn: '2026-11-16',
+    period: '2026-11-10 至 2026-11-12',
+  });
+});
+
+test('clearable inputs, searchable combobox select and number-range validation work cleanly', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: {
+      keyword: '',
+      owner: '',
+      amountRange: { min: null as number | null, max: null as number | null },
+    },
+    fields: [
+      { name: 'keyword', label: '关键词', control: 'input', props: { clearable: true } },
+      {
+        name: 'owner',
+        label: '负责人',
+        control: 'select',
+        props: { options: ['林安', '陈晨', '周宁'], searchable: true },
+      },
+      {
+        name: 'amountRange',
+        label: '订单金额',
+        control: 'number-range',
+        props: { prefix: '¥', minPlaceholder: '最低金额', maxPlaceholder: '最高金额' },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // Empty clearable input renders no clear button so tab order stays untouched.
+  expect(wrapper.find('[data-slot="field-clear"]').exists()).toBe(false);
+  const keywordInput = wrapper.get('input[id$="-keyword"]');
+  await keywordInput.setValue('alpha');
+  const clearKeyword = wrapper.get('button[aria-label="清空输入"]');
+  await clearKeyword.trigger('click');
+  expect((keywordInput.element as HTMLInputElement).value).toBe('');
+  expect(wrapper.find('button[aria-label="清空输入"]').exists()).toBe(false);
+
+  // Searchable combobox trigger renders with combobox role and syncs values cleanly.
+  const ownerTrigger = wrapper.get('[role="combobox"][data-searchable="true"]');
+  expect(ownerTrigger.text()).toContain('全部');
+  expect(handle.syncField('owner', '陈晨')).toBe(true);
+  await flushPromises();
+  expect(ownerTrigger.text()).toContain('陈晨');
+
+  // Number-range rejects min > max and submits valid bounds cleanly.
+  const minInput = wrapper.get('input[data-range-bound="min"]');
+  const maxInput = wrapper.get('input[data-range-bound="max"]');
+  await minInput.setValue('6000');
+  await maxInput.setValue('3000');
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(wrapper.text()).toContain('最小值不能大于最大值');
+  expect(save).not.toHaveBeenCalled();
+
+  await maxInput.setValue('9000');
+  await flushPromises();
+  const outcome = await handle.submit();
+  expect(outcome.status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({
+    keyword: '',
+    owner: '陈晨',
+    amountRange: { min: 6000, max: 9000 },
+  });
+
+  // Clearing number-range resets both bounds to null.
+  await wrapper.get('button[aria-label="清空区间"]').trigger('click');
+  await flushPromises();
+  await handle.submit();
+  expect(save).toHaveBeenLastCalledWith({
+    keyword: '',
+    owner: '陈晨',
+    amountRange: { min: null, max: null },
+  });
+});

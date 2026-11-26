@@ -82,7 +82,8 @@ export const pageRoutes: ShellPage[] = [
   },
 ];
 
-const tablePages: Record<string, RouteRecordRaw['component']> = {
+const componentPages: Record<string, RouteRecordRaw['component']> = {
+  forms: () => import('../pages/components/forms/FormsPage.vue'),
   tables: () => import('../pages/components/tables/BasicTablePage.vue'),
   'tree-table': () => import('../pages/components/tables/TreeTablePage.vue'),
   'grouped-table': () => import('../pages/components/tables/GroupedHeadersPage.vue'),
@@ -107,8 +108,8 @@ export const routes: RouteRecordRaw[] = [
   },
   ...pageRoutes.map((page) => ({
     ...page,
-    // AI modified: table examples now exercise the shared table; other unfinished pages keep their placeholder.
-    component: tablePages[page.name] ?? (() => import('../layouts/PlaceholderPage.vue')),
+    // AI modified: component showcase pages exercise shared form and table primitives; other unfinished pages keep their placeholder.
+    component: componentPages[page.name] ?? (() => import('../layouts/PlaceholderPage.vue')),
   })),
   {
     path: '/:pathMatch(.*)*',

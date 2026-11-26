@@ -181,7 +181,9 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
   <TablePageContainer>
     <DataTable
       fill-height
-      :table-id="t('pages.tables.expandable.tableId')"
+      table-id="expandable-table"
+      :legacy-table-ids="['可展开订单表格', 'Expandable orders']"
+      :label="t('pages.tables.expandable.tableId')"
       :query="query"
       :columns="columns"
       :search-fields="fields"

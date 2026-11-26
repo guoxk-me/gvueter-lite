@@ -9,7 +9,9 @@ import TableCellText from './TableCellText.vue';
 import TableColumnSettings from './TableColumnSettings.vue';
 import TableRowActions from './TableRowActions.vue';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { toast } from 'vue-sonner';
 import { estimateColumnMinWidth } from './use-column-layout';
+import { reorderIds } from './use-drag-reorder';
 import type { TableCommandOutcome, TableRequest } from './types';
 interface Row {
   id: string;
@@ -24,6 +26,8 @@ interface Handle {
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
+  document.documentElement.classList.remove('table-fullscreen-open');
+  document.body.style.overflow = '';
 });
 function fixture(
   read = vi.fn(async (_request: Request) => ({ records: [{ id: '1', name: 'first' }], total: 40 })),
@@ -474,17 +478,24 @@ test('search collapse, fullscreen toggle, summary footer, copyable cells and emp
   );
   await settled();
 
-  // 1. Summary footer row
+  // 1. Summary footer row (paginated defaults to page total)
   const summary = wrapper.get('[data-slot="table-summary"]');
-  expect(summary.get('[data-summary-column="id"]').text()).toBe('合计');
+  expect(summary.get('[data-summary-column="id"]').text()).toBe('本页合计');
   expect(summary.get('[data-summary-column="amount"]').text()).toBe('200');
 
   // 2. Empty value fallback & copyable cell trigger
   expect(wrapper.get('tbody tr[data-row-id="ORD-1"] td[data-column="remark"]').text()).toBe('—');
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
   const copyTrigger = wrapper.get(
     'tbody tr[data-row-id="ORD-1"] td[data-column="id"] [data-slot="cell-copy-trigger"]',
   );
   await copyTrigger.trigger('click');
+  await settled();
+  expect(writeText).toHaveBeenCalledWith('ORD-1');
   expect(copyTrigger.attributes('aria-label')).toBe('已复制 编号');
 
   // 3. Collapsible search bar & unified View settings dialog (search toggle + fullscreen)
@@ -1079,4 +1090,673 @@ test('DataTable aligns collapse threshold for 4 fields, marks dirty drafts, form
   await clearAllBtn.trigger('click');
   await settled();
   expect(wrapper.find('[data-slot="table-search-summary"]').exists()).toBe(false);
+});
+
+test('TableRowActions re-checks availability before confirm and catches non-confirm async failures', async () => {
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '');
+  const onDelete = vi.fn(async () => {});
+  const onSync = vi.fn(async () => {
+    throw new Error('网络异常');
+  });
+  const wrapper = mount(TableRowActions, {
+    props: {
+      rowLabel: '订单 A',
+      actions: [
+        { id: 'sync', label: '同步', onClick: onSync },
+        {
+          id: 'delete',
+          label: '删除',
+          variant: 'destructive',
+          confirm: { title: '确认删除' },
+          onClick: onDelete,
+        },
+      ],
+    },
+    attachTo: document.body,
+  });
+  cleanups.push(() => {
+    toastError.mockRestore();
+    wrapper.unmount();
+  });
+
+  // Non-confirm async failure reports via toast instead of unhandled rejection
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === '同步')!
+    .trigger('click');
+  await settled();
+  expect(toastError).toHaveBeenCalledWith('网络异常');
+
+  // Confirm dialog blocks stale execution if background refresh disables the action
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === '删除')!
+    .trigger('click');
+  await settled();
+  await wrapper.setProps({
+    actions: [
+      { id: 'sync', label: '同步', onClick: onSync },
+      {
+        id: 'delete',
+        label: '删除',
+        variant: 'destructive',
+        disabled: true,
+        confirm: { title: '确认删除' },
+        onClick: onDelete,
+      },
+    ],
+  });
+  await settled();
+  const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('确认删除'),
+  )!;
+  expect(confirmBtn.disabled).toBe(true);
+  expect(document.body.textContent).toContain('该操作当前不可用');
+  expect(onDelete).not.toHaveBeenCalled();
+});
+
+test('copyable cells report failure without showing copied state when clipboard rejects', async () => {
+  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '');
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: vi.fn(async () => Promise.reject(new Error('denied'))) },
+    configurable: true,
+  });
+  const { wrapper } = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'Alpha' }], total: 1 })),
+    {
+      tableId: 'copy-fail',
+      columns: [{ id: 'name', title: '姓名', field: 'name', copyable: true }],
+    },
+  );
+  cleanups.push(() => toastError.mockRestore());
+  await settled();
+
+  const trigger = wrapper.get('[data-slot="cell-copy-trigger"]');
+  await trigger.trigger('click');
+  await settled();
+  expect(trigger.classes()).not.toContain('is-copied');
+  expect(trigger.attributes('aria-label')).toBe('复制 姓名');
+  expect(toastError).toHaveBeenCalledWith('复制姓名失败，请手动复制');
+});
+
+test('reorderIds and drag drop respect before/after side accurately', async () => {
+  expect(reorderIds(['a', 'b', 'c'], 'a', 'b', 'before')).toBeNull();
+  expect(reorderIds(['a', 'b', 'c'], 'a', 'b', 'after')).toEqual(['b', 'a', 'c']);
+  expect(reorderIds(['a', 'b', 'c'], 'c', 'b', 'before')).toEqual(['a', 'c', 'b']);
+  expect(reorderIds(['a', 'b', 'c'], 'c', 'b', 'after')).toBeNull();
+
+  localStorage.clear();
+  const { wrapper } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: 'r1', name: 'Alpha' },
+        { id: 'r2', name: 'Beta' },
+        { id: 'r3', name: 'Gamma' },
+      ],
+      total: 3,
+    })),
+    {
+      tableId: 'drag-side',
+      rowDraggable: true,
+      columns: [
+        { id: 'a', title: 'A', field: 'name', width: 120 },
+        { id: 'b', title: 'B', field: 'name', width: 120 },
+        { id: 'c', title: 'C', field: 'name', width: 120 },
+      ],
+    },
+  );
+  await settled();
+
+  const colA = wrapper.get('th[data-column="a"]');
+  const colB = wrapper.get('th[data-column="b"]');
+  vi.spyOn(colB.element, 'getBoundingClientRect').mockReturnValue({
+    left: 100,
+    width: 100,
+    top: 0,
+    height: 40,
+    right: 200,
+    bottom: 40,
+    x: 100,
+    y: 0,
+    toJSON: () => {},
+  });
+  // Dragging A onto the left half ('before') of B keeps ['a', 'b', 'c'] unchanged
+  await colA.trigger('dragstart');
+  await colB.trigger('dragover', { clientX: 110 });
+  expect(colB.attributes('data-column-drop')).toBe('before');
+  await colB.trigger('drop');
+  expect(
+    wrapper.findAll('thead th[data-column]').map((th) => th.attributes('data-column')),
+  ).toEqual(['a', 'b', 'c']);
+
+  // Dragging A onto the right half ('after') of B moves A after B
+  await colA.trigger('dragstart');
+  await colB.trigger('dragover', { clientX: 190 });
+  expect(colB.attributes('data-column-drop')).toBe('after');
+  await colB.trigger('drop');
+  expect(
+    wrapper.findAll('thead th[data-column]').map((th) => th.attributes('data-column')),
+  ).toEqual(['b', 'a', 'c']);
+});
+
+test('tree hierarchy controls stay on hierarchy column after pinning another column, and header pin controls are accessible buttons', async () => {
+  localStorage.clear();
+  interface TreeNode extends Row {
+    code: string;
+    children?: TreeNode[];
+  }
+  const treeRecords: TreeNode[] = [
+    {
+      id: 'd1',
+      name: '研发中心',
+      code: 'DEV',
+      children: [{ id: 'd2', name: '前端组', code: 'FE' }],
+    },
+  ];
+  const { wrapper } = fixture(
+    vi.fn(async () => ({ records: treeRecords, total: 1 })),
+    {
+      tableId: 'tree-pin-hierarchy',
+      paginated: false,
+      getChildren: (row: TreeNode) => row.children,
+      columns: [
+        { id: 'name', title: '部门名称', field: 'name', width: 200 },
+        { id: 'code', title: '部门编号', field: 'code', width: 140 },
+      ],
+    },
+  );
+  await settled();
+
+  const pinCodeBtn = wrapper.get('th[data-column="code"] [data-slot="column-pin-trigger"]');
+  expect(pinCodeBtn.element.tagName).toBe('BUTTON');
+  expect(pinCodeBtn.attributes('aria-pressed')).toBe('false');
+  expect(pinCodeBtn.element.closest('[aria-hidden="true"]')).toBeNull();
+
+  await pinCodeBtn.trigger('click');
+  await settled();
+  expect(pinCodeBtn.attributes('aria-pressed')).toBe('true');
+
+  // After pinning 'code' left, 'code' moves first visually, but tree expand button stays in 'name'
+  expect(
+    wrapper.findAll('thead th[data-column]').map((th) => th.attributes('data-column')),
+  ).toEqual(['code', 'name']);
+  const codeCell = wrapper.get('tbody tr[data-row-id="d1"] td[data-column="code"]');
+  const nameCell = wrapper.get('tbody tr[data-row-id="d1"] td[data-column="name"]');
+  expect(codeCell.find('button[aria-expanded]').exists()).toBe(false);
+  expect(nameCell.find('button[aria-expanded]').exists()).toBe(true);
+});
+
+test('detail rows preserve zebra striping, block stale context menus, and label/fullscreen props work', async () => {
+  localStorage.clear();
+  const { wrapper } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: 'r1', name: 'Row 1' },
+        { id: 'r2', name: 'Row 2' },
+        { id: 'r3', name: 'Row 3' },
+      ],
+      total: 3,
+    })),
+    {
+      tableId: 'detail-a11y',
+      label: '订单列表',
+      striped: true,
+      columns: [{ id: 'name', title: '姓名', field: 'name' }],
+    },
+    {
+      'row-detail': ({ row }: { row: Row }) => `明细 ${row.name}`,
+      'row-context-menu': ({ row }: { row: Row }) => `菜单 ${row.name}`,
+    },
+  );
+  await settled();
+
+  // Accessible label overrides technical tableId
+  expect(wrapper.get('section').attributes('aria-label')).toBe('订单列表');
+  expect(wrapper.get('table').attributes('aria-label')).toBe('订单列表');
+
+  // Expand row 1 detail: data-even on data rows remains r1(no), r2(yes), r3(no)
+  await wrapper.get('tbody tr[data-row-id="r1"] [data-slot="detail-toggle"]').trigger('click');
+  await settled();
+  expect(wrapper.get('tbody tr[data-row-id="r1"]').attributes('data-even')).toBeUndefined();
+  expect(wrapper.get('tbody tr[data-row-id="r2"]').attributes('data-even')).toBe('true');
+  expect(wrapper.get('tbody tr[data-row-id="r3"]').attributes('data-even')).toBeUndefined();
+
+  // Detail row stops contextmenu propagation so stale row targets cannot be reused
+  const detailRow = wrapper.get('[data-slot="table-detail-row"]');
+  const bodyCtx = vi.fn();
+  wrapper.get('tbody').element.addEventListener('contextmenu', bodyCtx);
+  await detailRow.trigger('contextmenu');
+  expect(bodyCtx).not.toHaveBeenCalled();
+
+  // Fullscreen locks scroll via html class without clobbering body inline overflow, and restores focus on exit
+  document.body.style.overflow = 'hidden';
+  const vm = wrapper.vm as unknown as { toggleFullscreen: () => void };
+  vm.toggleFullscreen();
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+  expect(wrapper.get('section').attributes('role')).toBe('dialog');
+  expect(wrapper.get('section').attributes('aria-modal')).toBe('true');
+  // Simulate Settings dialog finishing close and clearing its own inline body overflow
+  document.body.style.overflow = '';
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+  // Escape does not exit fullscreen while a popover wrapper is open
+  const popper = document.createElement('div');
+  popper.setAttribute('data-reka-popper-content-wrapper', '');
+  document.body.appendChild(popper);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+  popper.remove();
+
+  vm.toggleFullscreen();
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(false);
+  expect(document.body.style.overflow).toBe('');
+  expect(wrapper.get('section').attributes('role')).toBeUndefined();
+});
+
+test('keyboard column pin restores focus, wide resize starts from rendered width, and CSV export respects row drag order', async () => {
+  localStorage.clear();
+  const { wrapper } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: 'r1', name: 'Alpha', owner: 'Lin' },
+        { id: 'r2', name: 'Beta', owner: 'Chen' },
+      ],
+      total: 2,
+    })),
+    {
+      tableId: 'pin-resize-csv',
+      rowDraggable: true,
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  document.body.appendChild(wrapper.element);
+  await settled();
+
+  // 1. Keyboard pin restores focus to the same column's left pin button
+  const pinBtn = wrapper.get('th[data-column="owner"] [data-slot="column-pin-trigger"]');
+  (pinBtn.element as HTMLElement).focus();
+  await pinBtn.trigger('click');
+  await settled();
+  const active = document.activeElement as HTMLElement | null;
+  expect(active?.closest('th')?.getAttribute('data-column')).toBe('owner');
+  expect(active?.getAttribute('data-pin-side')).toBe('left');
+
+  // 2. Wide-screen resize starts from rendered cell width (e.g. 200px) rather than configured 160px
+  const nameTh = wrapper.get('th[data-column="name"]');
+  vi.spyOn(nameTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    width: 200,
+    top: 0,
+    height: 40,
+    right: 200,
+    bottom: 40,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+  const resizer = nameTh.get('[data-slot="column-resizer"]');
+  await resizer.trigger('pointerdown', { clientX: 200 });
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: 212 }));
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX: 212 }));
+  await settled();
+  expect((nameTh.element as HTMLElement).style.width).toBe('212px');
+
+  // 3. Reordering rows updates the records passed to TableExport
+  const rows = wrapper.findAll('tbody tr[data-row-id]');
+  await rows[1]!.trigger('dragstart');
+  await rows[0]!.trigger('dragover');
+  await rows[0]!.trigger('drop');
+  await rows[1]!.trigger('dragend');
+  await settled();
+  const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
+  const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  let exportedText = '';
+  const origBlob = globalThis.Blob;
+  vi.spyOn(globalThis, 'Blob').mockImplementation(function (
+    this: Blob,
+    parts?: BlobPart[],
+    options?: BlobPropertyBag,
+  ) {
+    exportedText = (parts ?? []).map(String).join('');
+    return new origBlob(parts, options);
+  } as unknown as typeof Blob);
+  cleanups.push(() => {
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    vi.restoreAllMocks();
+  });
+  await wrapper.get('button[aria-label="导出 CSV"]').trigger('click');
+  await settled();
+  const currentPageBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('当前页'),
+  )!;
+  currentPageBtn.click();
+  await settled();
+  expect(exportedText.indexOf('Beta')).toBeLessThan(exportedText.indexOf('Alpha'));
+});
+
+test('collapsed filter validation expands to reveal errors, alertdialog blocks fullscreen Esc, and multi-instance lock stays intact', async () => {
+  localStorage.clear();
+  const tableA = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A' }], total: 1 })),
+    {
+      tableId: 'collapsed-validate',
+      defaultSearchCollapsed: true,
+      collapsedVisibleCount: 1,
+      searchDefaults: { keyword: '', amountRange: { min: null, max: null } },
+      searchFields: [
+        { name: 'keyword', label: '关键词', control: 'input' },
+        { name: 'amountRange', label: '金额区间', control: 'number-range' },
+      ],
+    },
+  );
+  const tableB = fixture(
+    vi.fn(async () => ({ records: [{ id: '2', name: 'B' }], total: 1 })),
+    { tableId: 'sibling-table' },
+  );
+  document.body.appendChild(tableA.wrapper.element);
+  await settled();
+
+  // Expand, enter invalid number range (min > max), collapse again, then submit
+  await tableA.wrapper.get('[data-slot="table-search-collapse-toggle"]').trigger('click');
+  await tableA.wrapper.get('input[data-range-bound="min"]').setValue('8000');
+  await tableA.wrapper.get('input[data-range-bound="max"]').setValue('3000');
+  await tableA.wrapper.get('[data-slot="table-search-collapse-toggle"]').trigger('click');
+  expect(tableA.wrapper.get('.table-search').classes()).toContain('table-search-collapsed');
+
+  await tableA.wrapper.get('form').trigger('submit');
+  await settled();
+  expect(tableA.wrapper.get('.table-search').classes()).not.toContain('table-search-collapsed');
+  expect(tableA.wrapper.text()).toContain('最小值不能大于最大值');
+
+  // Fullscreen scroll lock survives unmounting an unrelated non-fullscreen table B
+  const vmA = tableA.wrapper.vm as unknown as { toggleFullscreen: () => void };
+  vmA.toggleFullscreen();
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+  tableB.wrapper.unmount();
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+
+  // AlertDialog open inside fullscreen prevents Escape from closing fullscreen
+  const alertDialog = document.createElement('div');
+  alertDialog.setAttribute('role', 'alertdialog');
+  document.body.appendChild(alertDialog);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(true);
+  alertDialog.remove();
+
+  vmA.toggleFullscreen();
+  await settled();
+  expect(document.documentElement.classList.contains('table-fullscreen-open')).toBe(false);
+});
+
+test('first column drag preserves sibling rendered widths, row reorder works via keyboard/popover, and legacy layout migrates once', async () => {
+  localStorage.clear();
+  localStorage.setItem(
+    'gvueter-lite:table-layout:v1:Projects',
+    JSON.stringify({ hidden: ['owner'], order: [], widths: {}, pinned: {}, density: 'compact' }),
+  );
+  const { wrapper } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: 'r1', name: 'Alpha', owner: 'Lin' },
+        { id: 'r2', name: 'Beta', owner: 'Chen' },
+      ],
+      total: 2,
+    })),
+    {
+      tableId: 'basic-table-migrated',
+      legacyTableIds: ['项目列表', 'Projects'],
+      label: '项目列表',
+      rowDraggable: true,
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 120 },
+      ],
+    },
+  );
+  document.body.appendChild(wrapper.element);
+  await settled();
+
+  // 1. Legacy English layout migrates to stable key even in Chinese UI, and legacy key is deleted
+  expect(wrapper.get('[data-slot="table-container"]').attributes('data-density')).toBe('compact');
+  expect(wrapper.find('th[data-column="owner"]').exists()).toBe(false);
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:basic-table-migrated')).not.toBeNull();
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:Projects')).toBeNull();
+
+  // Reset layout clears new key and never re-migrates on subsequent mount
+  (wrapper.vm as unknown as { resetLayout: () => void }).resetLayout();
+  await settled();
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:basic-table-migrated')).toBeNull();
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:Projects')).toBeNull();
+  expect(wrapper.find('th[data-column="owner"]').exists()).toBe(true);
+
+  // 2. First drag snapshots sibling rendered width (e.g. name=240, owner=180) so table does not shrink
+  const nameTh = wrapper.get('th[data-column="name"]');
+  const ownerTh = wrapper.get('th[data-column="owner"]');
+  vi.spyOn(nameTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    width: 240,
+    top: 0,
+    height: 40,
+    right: 240,
+    bottom: 40,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+  vi.spyOn(ownerTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 240,
+    width: 180,
+    top: 0,
+    height: 40,
+    right: 420,
+    bottom: 40,
+    x: 240,
+    y: 0,
+    toJSON: () => {},
+  });
+  const resizer = ownerTh.get('[data-slot="column-resizer"]');
+  await resizer.trigger('pointerdown', { clientX: 420 });
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: 432 }));
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX: 432 }));
+  await settled();
+  expect((nameTh.element as HTMLElement).style.width).toBe('240px');
+  expect((ownerTh.element as HTMLElement).style.width).toBe('192px');
+
+  // 3. Keyboard ArrowUp on row handle reorders rows without mouse drag
+  const secondHandle = wrapper.get('tbody tr[data-row-id="r2"] [data-slot="row-drag-handle"]');
+  expect(secondHandle.element.tagName).toBe('BUTTON');
+  (secondHandle.element as HTMLElement).focus();
+  await secondHandle.trigger('keydown.up');
+  await settled();
+  expect(
+    wrapper.findAll('tbody tr[data-row-id]').map((tr) => tr.attributes('data-row-id')),
+  ).toEqual(['r2', 'r1']);
+});
+
+test('wide-screen single/two-column drags preserve >640px widths, migration prioritizes active locale, skips corrupt JSON, and retains legacy keys on QuotaExceededError', async () => {
+  // 1. Both zh-CN and en-US legacy keys present -> active locale label wins
+  localStorage.clear();
+  localStorage.setItem(
+    'gvueter-lite:table-layout:v1:项目列表',
+    JSON.stringify({ hidden: [], order: [], widths: {}, pinned: {}, density: 'compact' }),
+  );
+  localStorage.setItem(
+    'gvueter-lite:table-layout:v1:Projects',
+    JSON.stringify({ hidden: [], order: [], widths: {}, pinned: {}, density: 'comfortable' }),
+  );
+  const enFirst = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A', owner: 'Lin' }], total: 1 })),
+    {
+      tableId: 'locale-priority-table',
+      legacyTableIds: ['项目列表', 'Projects'],
+      label: 'Projects',
+      columns: [
+        { id: 'name', title: 'Name', field: 'name', width: 160 },
+        { id: 'owner', title: 'Owner', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  await settled();
+  expect(enFirst.wrapper.get('[data-slot="table-container"]').attributes('data-density')).toBe(
+    'comfortable',
+  );
+
+  // 2. Corrupted JSON in first legacy key falls through to second valid legacy key
+  localStorage.clear();
+  localStorage.setItem('gvueter-lite:table-layout:v1:项目列表', '{invalid-json');
+  localStorage.setItem(
+    'gvueter-lite:table-layout:v1:Projects',
+    JSON.stringify({ hidden: ['owner'], order: [], widths: {}, pinned: {}, density: 'compact' }),
+  );
+  const corruptFallback = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A', owner: 'Lin' }], total: 1 })),
+    {
+      tableId: 'corrupt-fallback-table',
+      legacyTableIds: ['项目列表', 'Projects'],
+      label: '项目列表',
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  await settled();
+  expect(
+    corruptFallback.wrapper.get('[data-slot="table-container"]').attributes('data-density'),
+  ).toBe('compact');
+  expect(corruptFallback.wrapper.find('th[data-column="owner"]').exists()).toBe(false);
+
+  // 3. QuotaExceededError on setItem preserves legacy key instead of deleting it
+  localStorage.clear();
+  localStorage.setItem(
+    'gvueter-lite:table-layout:v1:项目列表',
+    JSON.stringify({ hidden: ['owner'], order: [], widths: {}, pinned: {}, density: 'compact' }),
+  );
+  const setItemSpy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('QuotaExceededError');
+  });
+  cleanups.push(() => setItemSpy.mockRestore());
+  fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A', owner: 'Lin' }], total: 1 })),
+    {
+      tableId: 'quota-table',
+      legacyTableIds: ['项目列表', 'Projects'],
+      label: '项目列表',
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  await settled();
+  setItemSpy.mockRestore();
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:项目列表')).not.toBeNull();
+  expect(localStorage.getItem('gvueter-lite:table-layout:v1:quota-table')).toBeNull();
+
+  // 4. Wide-screen >640px columns (e.g. 2 columns at 860px each) do not clamp to 640px on drag
+  localStorage.clear();
+  const wide = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A', owner: 'Lin' }], total: 1 })),
+    {
+      tableId: 'wide-two-col',
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  await settled();
+  const nameTh = wide.wrapper.get('th[data-column="name"]');
+  const ownerTh = wide.wrapper.get('th[data-column="owner"]');
+  vi.spyOn(nameTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    width: 860,
+    top: 0,
+    height: 40,
+    right: 860,
+    bottom: 40,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+  vi.spyOn(ownerTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 860,
+    width: 860,
+    top: 0,
+    height: 40,
+    right: 1720,
+    bottom: 40,
+    x: 860,
+    y: 0,
+    toJSON: () => {},
+  });
+  await nameTh.get('[data-slot="column-resizer"]').trigger('pointerdown', { clientX: 860 });
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: 872 }));
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX: 872 }));
+  await settled();
+  expect((nameTh.element as HTMLElement).style.width).toBe('872px');
+  expect((ownerTh.element as HTMLElement).style.width).toBe('860px');
+
+  // 5. 4K fullscreen single-column drag (>2400px, e.g. 3716px + 12px -> 3728px) persists and restores cleanly
+  localStorage.clear();
+  const fourK = fixture(
+    vi.fn(async () => ({ records: [{ id: '1', name: 'A', owner: 'Lin' }], total: 1 })),
+    {
+      tableId: 'wide-4k-single',
+      columns: [
+        { id: 'name', title: '姓名', field: 'name', width: 160 },
+        { id: 'owner', title: '负责人', field: 'owner', width: 160 },
+      ],
+    },
+  );
+  await settled();
+  const fourKNameTh = fourK.wrapper.get('th[data-column="name"]');
+  vi.spyOn(fourKNameTh.element, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    width: 3716,
+    top: 0,
+    height: 40,
+    right: 3716,
+    bottom: 40,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  });
+  await fourKNameTh.get('[data-slot="column-resizer"]').trigger('pointerdown', { clientX: 3716 });
+  window.dispatchEvent(new PointerEvent('pointermove', { clientX: 3728 }));
+  window.dispatchEvent(new PointerEvent('pointerup', { clientX: 3728 }));
+  await settled();
+  expect((fourKNameTh.element as HTMLElement).style.width).toBe('3728px');
+  const saved4k = JSON.parse(
+    localStorage.getItem('gvueter-lite:table-layout:v1:wide-4k-single') ?? '{}',
+  );
+  expect(saved4k.widths?.name).toBe(3728);
+
+  // 6. Column settings input shares the same max width rule (840 -> 750 -> 840)
+  await fourK.wrapper.get('[data-slot="table-view-settings-trigger"]').trigger('click');
+  await settled();
+  const widthInput = document.body.querySelector<HTMLInputElement>('input[aria-label="姓名列宽"]')!;
+  widthInput.value = '840';
+  widthInput.dispatchEvent(new Event('change'));
+  await settled();
+  widthInput.value = '750';
+  widthInput.dispatchEvent(new Event('change'));
+  await settled();
+  widthInput.value = '840';
+  widthInput.dispatchEvent(new Event('change'));
+  await settled();
+  expect(widthInput.value).toBe('840');
+  const savedSettings = JSON.parse(
+    localStorage.getItem('gvueter-lite:table-layout:v1:wide-4k-single') ?? '{}',
+  );
+  expect(savedSettings.widths?.name).toBe(840);
 });

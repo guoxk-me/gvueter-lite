@@ -92,7 +92,9 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
   <TablePageContainer>
     <DataTable
       fill-height
-      :table-id="t('pages.tables.tree.tableId')"
+      table-id="tree-table"
+      :legacy-table-ids="['部门树形表格', 'Departments tree']"
+      :label="t('pages.tables.tree.tableId')"
       :query="query"
       :columns="columns"
       :search-fields="fields"

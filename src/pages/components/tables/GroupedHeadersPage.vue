@@ -172,7 +172,9 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
   <TablePageContainer>
     <DataTable
       fill-height
-      :table-id="t('pages.tables.grouped.tableId')"
+      table-id="grouped-table"
+      :legacy-table-ids="['季度业绩表格', 'Quarterly performance']"
+      :label="t('pages.tables.grouped.tableId')"
       :query="query"
       :columns="columns"
       :search-fields="fields"

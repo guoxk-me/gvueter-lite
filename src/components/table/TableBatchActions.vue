@@ -94,11 +94,13 @@ async function confirm() {
     <div class="flex min-h-8 items-center gap-2">
       <p role="status" class="text-xs font-medium text-accent-foreground">
         {{ t('table.batch.selectedCount', { count: selected.length })
-        }}<span class="sr-only md:not-sr-only"
-          >（{{
-            paginated ? t('table.batch.scopeCurrentPage') : t('table.batch.scopeLoadedNodes')
-          }}）</span
-        >
+        }}<span class="sr-only md:not-sr-only">{{
+          t('table.batch.scopeSuffix', {
+            scope: paginated
+              ? t('table.batch.scopeCurrentPage')
+              : t('table.batch.scopeLoadedNodes'),
+          })
+        }}</span>
       </p>
       <Button
         type="button"

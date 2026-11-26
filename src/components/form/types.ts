@@ -2,18 +2,111 @@ import type { DateValue } from '@internationalized/date';
 import type { VNodeChild } from 'vue';
 import type { z } from 'zod';
 
-export type SelectOption =
-  | string
-  | {
+export type SelectOptionValue = string | number;
+
+export type SelectOption<V extends SelectOptionValue = string> = V extends string
+  ?
+      | string
+      | {
+          readonly label: string;
+          readonly value: string;
+          readonly disabled?: boolean;
+        }
+  : {
       readonly label: string;
-      readonly value: string;
+      readonly value: V;
       readonly disabled?: boolean;
     };
 
-export interface SelectFieldProps {
-  options: readonly SelectOption[];
+export interface SelectOptionsListResult<Raw> {
+  readonly records: readonly Raw[];
+  readonly total?: number;
+}
+
+export interface SelectOptionsRequest<T> {
+  readonly keyword: string;
+  readonly values: Readonly<T>;
+}
+
+export interface SelectResolveSelectedQuery<Raw = unknown> {
+  readonly queryKey: readonly unknown[];
+  queryFn(context: { signal?: AbortSignal }): Promise<readonly Raw[]>;
+  readonly staleTime?: number;
+  readonly gcTime?: number;
+}
+
+export interface SelectOptionsSourceBase<V extends SelectOptionValue, T, Raw> {
+  getOptionLabel?(item: Raw): string;
+  getOptionValue?(item: Raw): V;
+  isOptionDisabled?(item: Raw): boolean;
+  readonly preload?: boolean;
+  readonly remoteSearch?: boolean;
+  readonly searchDebounceMs?: number;
+  enabled?(values: Readonly<T>): boolean;
+  readonly selectedLabels?: Readonly<Record<string | number, string>>;
+  resolveSelected?(ids: readonly V[], values: Readonly<T>): SelectResolveSelectedQuery<Raw> | null;
+}
+
+export interface SelectListOptionsSource<
+  V extends SelectOptionValue = string,
+  T = Record<string, unknown>,
+  Raw = unknown,
+> extends SelectOptionsSourceBase<V, T, Raw> {
+  readonly mode?: 'list';
+  query(request: SelectOptionsRequest<T>): {
+    readonly queryKey: readonly unknown[];
+    queryFn(context: {
+      signal?: AbortSignal;
+    }): Promise<readonly Raw[] | SelectOptionsListResult<Raw>>;
+    readonly enabled?: boolean;
+    readonly staleTime?: number;
+    readonly gcTime?: number;
+  };
+  getOptions?(data: unknown): readonly Raw[];
+}
+
+export interface SelectPaginatedOptionsSource<
+  V extends SelectOptionValue = string,
+  T = Record<string, unknown>,
+  Raw = unknown,
+  PageParam = unknown,
+  PageData = readonly Raw[] | SelectOptionsListResult<Raw>,
+> extends SelectOptionsSourceBase<V, T, Raw> {
+  readonly mode: 'paginated';
+  query(request: SelectOptionsRequest<T>): {
+    readonly queryKey: readonly unknown[];
+    readonly initialPageParam: PageParam;
+    queryFn(context: { pageParam: PageParam; signal?: AbortSignal }): Promise<PageData>;
+    getNextPageParam(
+      lastPage: PageData,
+      allPages: readonly PageData[],
+    ): PageParam | null | undefined;
+    readonly enabled?: boolean;
+    readonly staleTime?: number;
+    readonly gcTime?: number;
+  };
+  getOptions?(page: PageData): readonly Raw[];
+}
+
+export type SelectOptionsSource<
+  V extends SelectOptionValue = string,
+  T = Record<string, unknown>,
+  Raw = unknown,
+  PageParam = unknown,
+  PageData = readonly Raw[] | SelectOptionsListResult<Raw>,
+> =
+  | SelectListOptionsSource<V, T, Raw>
+  | SelectPaginatedOptionsSource<V, T, Raw, PageParam, PageData>;
+
+export interface SelectFieldProps<
+  V extends SelectOptionValue = string,
+  T = Record<string, unknown>,
+> {
+  options?: readonly SelectOption<V>[];
+  optionsSource?: SelectOptionsSource<V, T, unknown, unknown, unknown>;
   multiple?: boolean;
   searchable?: boolean;
+  nullable?: boolean;
   searchPlaceholder?: string;
   emptyText?: string;
   maxDisplayCount?: number;
@@ -21,6 +114,49 @@ export interface SelectFieldProps {
   allLabel?: string;
   clearLabel?: string;
   separator?: string;
+}
+
+export interface MultiSelectFieldProps<
+  V extends SelectOptionValue = string,
+  T = Record<string, unknown>,
+> {
+  options?: readonly SelectOption<V>[];
+  optionsSource?: SelectOptionsSource<V, T, unknown, unknown, unknown>;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  maxDisplayCount?: number;
+  placeholder?: string;
+  allLabel?: string;
+  clearLabel?: string;
+}
+
+export interface TextareaFieldProps {
+  placeholder?: string;
+  rows?: number;
+  maxlength?: number;
+}
+
+export interface PasswordFieldProps {
+  placeholder?: string;
+  autocomplete?: string;
+  maxlength?: number;
+  showToggle?: boolean;
+}
+
+export interface NumberFieldProps {
+  placeholder?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  prefix?: string;
+  suffix?: string;
+  clearable?: boolean;
+}
+
+export interface CheckboxFieldProps {
+  name?: string;
+  text?: string;
 }
 
 export interface NumberRangeValue {
@@ -50,21 +186,33 @@ export interface DateFieldProps {
   defaultMonth?: string;
   presets?: boolean | readonly DateRangePreset[];
   clearLabel?: string;
+  nullable?: boolean;
+}
+
+export type FormColumns = 1 | 2 | 3;
+export type FieldColSpan = 1 | 2 | 3 | 'full';
+
+export interface FormGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly columns?: FormColumns;
 }
 
 export type FieldPath<T> = T extends object
   ? {
-      [K in keyof T & string]: T[K] extends string | boolean
+      [K in keyof T & string]: [T[K]] extends [string | boolean | number | null]
         ? K
-        : T[K] extends readonly string[]
+        : [T[K]] extends [readonly (string | number)[]]
           ? K
-          : T[K] extends NumberRangeValue
+          : [T[K]] extends [NumberRangeValue]
             ? K
             : T[K] extends object
               ? `${K}.${FieldPath<T[K]>}`
               : never;
     }[keyof T & string]
   : never;
+
 export type FieldValue<T, P extends string> = P extends `${infer K}.${infer Rest}`
   ? K extends keyof T
     ? FieldValue<T[K], Rest>
@@ -72,7 +220,9 @@ export type FieldValue<T, P extends string> = P extends `${infer K}.${infer Rest
   : P extends keyof T
     ? T[P]
     : never;
+
 export type FieldState<T> = boolean | ((values: Readonly<T>) => boolean);
+
 export interface FieldContext<V> {
   value: V;
   update: (value: V) => void;
@@ -80,6 +230,7 @@ export interface FieldContext<V> {
   disabled: boolean;
   readonly: boolean;
   isSubmitting: boolean;
+  draftPending: boolean;
   inputId: string;
   descriptionId: string;
   errorId: string;
@@ -87,7 +238,8 @@ export interface FieldContext<V> {
   registerFocus: (focus: (() => void) | undefined) => void;
   setDraftPending: (pending: boolean) => void;
 }
-type StringFieldControl =
+
+type StringFieldControl<T> =
   | {
       control: 'input';
       props?: {
@@ -99,30 +251,104 @@ type StringFieldControl =
       };
     }
   | {
+      control: 'textarea';
+      props?: TextareaFieldProps;
+    }
+  | {
+      control: 'password';
+      props?: PasswordFieldProps;
+    }
+  | {
       control: 'select';
-      props: SelectFieldProps;
+      props: SelectFieldProps<string, T>;
     }
   | {
       control: 'date' | 'date-range';
       props?: DateFieldProps;
     };
-type StringArrayFieldControl = {
-  control: 'select';
-  props: SelectFieldProps & { multiple: true };
-};
+
+type NullableStringFieldControl<T> =
+  | {
+      control: 'select';
+      props: SelectFieldProps<string, T>;
+    }
+  | {
+      control: 'date';
+      props?: DateFieldProps;
+    };
+
+type NullableNumberFieldControl<T> =
+  | {
+      control: 'number';
+      props?: NumberFieldProps;
+    }
+  | {
+      control: 'select';
+      props: SelectFieldProps<number, T>;
+    };
+
+type StringArrayFieldControl<T> =
+  | {
+      control: 'multi-select';
+      props: MultiSelectFieldProps<string, T>;
+    }
+  | {
+      control: 'select';
+      props: SelectFieldProps<string, T> & { multiple: true };
+    };
+
+type NumberArrayFieldControl<T> =
+  | {
+      control: 'multi-select';
+      props: MultiSelectFieldProps<number, T>;
+    }
+  | {
+      control: 'select';
+      props: SelectFieldProps<number, T> & { multiple: true };
+    };
+
 type NumberRangeFieldControl = {
   control: 'number-range';
   props?: NumberRangeFieldProps;
 };
-type BooleanFieldControl = {
-  control: 'switch';
-  props?: { name?: string };
-};
+
+type BooleanFieldControl =
+  | {
+      control: 'switch';
+      props?: { name?: string };
+    }
+  | {
+      control: 'checkbox';
+      props?: CheckboxFieldProps;
+    };
+
+type ControlForValue<V, T> = [V] extends [boolean]
+  ? BooleanFieldControl
+  : [V] extends [string]
+    ? StringFieldControl<T>
+    : [V] extends [string | null]
+      ? NullableStringFieldControl<T>
+      : [V] extends [number | null]
+        ? [null] extends [V]
+          ? NullableNumberFieldControl<T>
+          : never
+        : [V] extends [readonly string[]]
+          ? StringArrayFieldControl<T>
+          : [V] extends [readonly number[]]
+            ? NumberArrayFieldControl<T>
+            : [V] extends [NumberRangeValue]
+              ? NumberRangeFieldControl
+              : never;
+
 export type FormField<T> = {
   [P in FieldPath<T>]: {
     name: P;
     label: string;
     description?: string;
+    group?: string;
+    colSpan?: FieldColSpan;
+    dependencies?: readonly FieldPath<T>[];
+    clearOnDependencyChange?: boolean | readonly FieldPath<T>[];
     hidden?: FieldState<T>;
     disabled?: FieldState<T>;
     readonly?: FieldState<T>;
@@ -130,14 +356,20 @@ export type FormField<T> = {
     submitWhenDisabled?: boolean;
     rule?: z.ZodType<FieldValue<T, P>, FieldValue<T, P>>;
     render?: (context: FieldContext<FieldValue<T, P>>) => VNodeChild;
-  } & (FieldValue<T, P> extends string
-    ? StringFieldControl
-    : FieldValue<T, P> extends readonly string[]
-      ? StringArrayFieldControl
-      : FieldValue<T, P> extends NumberRangeValue
-        ? NumberRangeFieldControl
-        : BooleanFieldControl);
+  } & ControlForValue<FieldValue<T, P>, T>;
 }[FieldPath<T>];
+
+export type CrossRuleHiddenDisabledPolicy = 'skip' | 'validate';
+
+export interface FormCrossRule<T> {
+  readonly id?: string;
+  readonly dependencies: readonly FieldPath<T>[];
+  readonly target: FieldPath<T>;
+  readonly whenDependencyHiddenOrDisabled: CrossRuleHiddenDisabledPolicy;
+  readonly validate: (
+    values: Readonly<T>,
+  ) => string | null | undefined | Promise<string | null | undefined>;
+}
 
 type HiddenOmission<F> = F extends { hidden: false | undefined }
   ? false
@@ -161,11 +393,13 @@ type OmittedPath<F> = F extends { name: infer P extends string }
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;
 type OptionalPaths<T, P> = {
   [K in keyof T as K extends P ? never : K]: K extends string
-    ? T[K] extends readonly string[] | NumberRangeValue
+    ? [T[K]] extends [readonly (string | number)[] | NumberRangeValue]
       ? T[K]
-      : T[K] extends object
-        ? OptionalPaths<T[K], ChildPaths<P, K>>
-        : T[K]
+      : [T[K]] extends [string | boolean | number | null]
+        ? T[K]
+        : T[K] extends object
+          ? OptionalPaths<T[K], ChildPaths<P, K>>
+          : T[K]
     : T[K];
 } & { [K in keyof T as K extends P ? K : never]?: T[K] };
 // AI modified: only conditionally omitted paths become optional, including nested leaves.

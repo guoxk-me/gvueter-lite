@@ -87,7 +87,9 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
     <DataTable
       fill-height
       class="project-table min-w-0 rounded-xl bg-card text-[13px]"
-      :table-id="t('pages.tables.basic.tableId')"
+      table-id="basic-table"
+      :legacy-table-ids="['项目列表', 'Projects']"
+      :label="t('pages.tables.basic.tableId')"
       :query="query"
       :columns="columns"
       :search-fields="fields"

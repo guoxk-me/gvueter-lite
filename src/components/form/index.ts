@@ -1,9 +1,27 @@
 export { default as SchemaForm } from './SchemaForm.vue';
 export { default as FormDialog } from './FormDialog.vue';
+export { default as FormDrawer } from './FormDrawer.vue';
 export type {
   FormField,
+  FormGroup,
+  FormColumns,
+  FieldColSpan,
+  FormCrossRule,
+  CrossRuleHiddenDisabledPolicy,
+  SelectOptionValue,
   SelectOption,
+  SelectOptionsListResult,
+  SelectOptionsRequest,
+  SelectOptionsSource,
+  SelectListOptionsSource,
+  SelectPaginatedOptionsSource,
+  SelectResolveSelectedQuery,
   SelectFieldProps,
+  MultiSelectFieldProps,
+  TextareaFieldProps,
+  PasswordFieldProps,
+  NumberFieldProps,
+  CheckboxFieldProps,
   DateFieldProps,
   DateRangePreset,
   NumberRangeValue,

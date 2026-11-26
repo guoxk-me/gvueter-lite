@@ -9,10 +9,9 @@ import {
   useSlots,
   useTemplateRef,
   watch,
-  type CSSProperties,
   type VNodeChild,
 } from 'vue';
-
+import { toast } from 'vue-sonner';
 import {
   Table,
   TableHeader,
@@ -26,8 +25,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-
 import {
   ArrowDown,
   ArrowLeftToLine,
@@ -42,17 +41,23 @@ import {
   Lock,
   Minus,
 } from '@lucide/vue';
+import { useResizeObserver } from '@vueuse/core';
+import { copyText } from '@/composables/clipboard';
 import { useAppI18n } from '@/locales';
 import type { DataTableColumn, TableDensity, TableSort } from './types';
 import type { TableDisplayRow, TableHeading } from './table-structure';
 import type { ColumnSetting } from './use-column-layout';
 import TableCellText from './TableCellText.vue';
-import { useResizeObserver } from '@vueuse/core';
+import { cellText, readCellValue } from './table-cell';
+import { useFixedColumns } from './use-fixed-columns';
+import { useColumnResize } from './use-column-resize';
+import { useDragReorder, type DropSide } from './use-drag-reorder';
 
 const { t } = useAppI18n();
 
 const props = defineProps<{
   tableId: string;
+  tableLabel?: string;
   scrollResetKey: string;
   leaves: readonly DataTableColumn<T>[];
   headings: readonly TableHeading<T>[][];
@@ -66,6 +71,9 @@ const props = defineProps<{
   isRowSelectable?: (row: T) => boolean;
   getRowLabel?: (row: T) => string;
   isTree: boolean;
+  treeColumnId?: string;
+  paginated?: boolean;
+  summaryLabel?: string;
   hasDetails: boolean;
   isLoading: boolean;
   loadingRowCount: number;
@@ -87,28 +95,37 @@ const props = defineProps<{
   scrollHeight?: number;
   stickyHeader?: boolean;
 }>();
+
 const emit = defineEmits<{
   sort: [column: DataTableColumn<T>];
   select: [id: string, checked: boolean];
   selectAll: [checked: boolean];
   expand: [id: string];
-  moveColumn: [id: string, target: string];
-  resizeColumn: [id: string, width?: number, persist?: boolean];
+  moveColumn: [id: string, target: string, side?: DropSide];
+  resizeColumn: [
+    id: string,
+    width?: number,
+    persist?: boolean,
+    baselineWidths?: Readonly<Record<string, number>>,
+  ];
   pinColumn: [id: string, fixed?: 'left' | 'right' | 'none'];
-  moveRow: [fromId: string, toId: string];
+  moveRow: [fromId: string, toId: string, side?: DropSide];
   rowClick: [row: T, event: MouseEvent];
   rowDblclick: [row: T, event: MouseEvent];
 }>();
+
 defineSlots<{
   'row-detail'?: (scope: { row: T; collapse: () => void }) => VNodeChild;
   'row-context-menu'?: (scope: { row: T }) => VNodeChild;
   [name: `cell-${string}`]: (scope: { row: T; value: unknown }) => VNodeChild;
 }>();
+
 const slots = useSlots();
 const scrollViewport = useTemplateRef<HTMLElement>('scrollViewport');
-// AI modified: observe the actual table inside the shared component to retain overflow detection.
 const tableElement = computed(() => scrollViewport.value?.querySelector('table') ?? null);
-// AI modified: closing one detail preserves its siblings and returns keyboard users to the owning row.
+const accessibleLabel = computed(() => props.tableLabel || props.tableId);
+const hierarchyColumnId = computed(() => props.treeColumnId ?? props.leaves[0]?.id ?? '');
+
 async function collapseDetail(id: string) {
   if (!props.expandedIds.has(id)) return;
   emit('expand', id);
@@ -117,8 +134,8 @@ async function collapseDetail(id: string) {
     ?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"] [data-slot="detail-toggle"]`)
     ?.focus();
 }
+
 const hasHorizontalOverflow = shallowRef(false);
-// AI modified: advertise scrolling only when columns actually extend beyond the visible area.
 const hasVerticalOverflow = shallowRef(false);
 const isScrolledLeft = shallowRef(false);
 const isScrolledRight = shallowRef(false);
@@ -127,6 +144,7 @@ const stickyHeaderHeight = shallowRef(0);
 const canScroll = computed(
   () => Boolean(props.scrollHeight) || hasHorizontalOverflow.value || hasVerticalOverflow.value,
 );
+
 function updateScrollEdges() {
   const viewport = scrollViewport.value;
   if (!viewport) return;
@@ -147,146 +165,96 @@ function checkOverflow() {
   );
   updateScrollEdges();
 }
-// AI modified: showing the overflow hint resizes a fitted viewport. Measure outside the observer delivery cycle.
+
 let overflowFrame = 0;
 useResizeObserver([scrollViewport, tableElement], () => {
   cancelAnimationFrame(overflowFrame);
   overflowFrame = requestAnimationFrame(checkOverflow);
 });
-onMounted(() => {
-  checkOverflow();
-});
+onMounted(checkOverflow);
 watch(
   () => [props.leaves, props.rows.length, props.isLoading],
-  () => {
-    void nextTick(checkOverflow);
-  },
+  () => void nextTick(checkOverflow),
 );
 
-// --- Header Column Drag Reordering ---
-const draggingColumnId = shallowRef('');
-const dropTargetColumnId = shallowRef('');
-const dropColumnSide = shallowRef<'before' | 'after'>('before');
+const {
+  hasLeftFixed,
+  hasMobileLeftFixed,
+  leadingWidths,
+  leadingCellStyle,
+  pinnedWidths,
+  tableWidth,
+  columnStyle,
+  columnWidth,
+  fixedEdge,
+} = useFixedColumns(props, viewportWidth);
+
+const { resizingColumnId, resizingWidth, resizeGuideX, startColumnResize } = useColumnResize<T>({
+  enabled: () => Boolean(props.canCustomizeColumns),
+  hasCustomWidths: () => Boolean(props.hasCustomWidths),
+  viewport: scrollViewport,
+  settingMinWidth: (column) => props.columnSettingsMap?.get(column.id)?.minWidth ?? 72,
+  onResize: (id, width, persist, baselineWidths) =>
+    emit('resizeColumn', id, width, persist, baselineWidths),
+});
 
 function canDragColumn(heading: TableHeading<T>) {
   if (!props.canCustomizeColumns || heading.isGroup || resizingColumnId.value) return false;
   return (props.columnSettingsMap?.get(heading.column.id)?.peers.length ?? 0) > 1;
 }
-function isColumnPeer(sourceId: string, targetId: string) {
-  if (!sourceId || !targetId || sourceId === targetId) return false;
-  return Boolean(props.columnSettingsMap?.get(sourceId)?.peers.includes(targetId));
-}
 function columnLockReason(heading: TableHeading<T>) {
   if (!props.canCustomizeColumns || heading.isGroup) return undefined;
   return props.columnSettingsMap?.get(heading.column.id)?.lockReason;
 }
+
+const columnDrag = useDragReorder({
+  axis: 'x',
+  canDrop: (sourceId, targetId) =>
+    Boolean(
+      sourceId &&
+      targetId &&
+      sourceId !== targetId &&
+      props.columnSettingsMap?.get(sourceId)?.peers.includes(targetId),
+    ),
+  onMove: (sourceId, targetId, side) => emit('moveColumn', sourceId, targetId, side),
+});
 function onColumnDragStart(heading: TableHeading<T>, event: DragEvent) {
   if (!canDragColumn(heading)) {
     event.preventDefault();
     return;
   }
-  draggingColumnId.value = heading.column.id;
-  dropTargetColumnId.value = '';
-  event.dataTransfer?.setData('text/plain', heading.column.id);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+  columnDrag.start(heading.column.id, event);
 }
-function onColumnDragOver(heading: TableHeading<T>, event: DragEvent) {
-  if (!isColumnPeer(draggingColumnId.value, heading.column.id)) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-  const cell = event.currentTarget;
-  if (cell instanceof HTMLElement) {
-    const rect = cell.getBoundingClientRect();
-    dropColumnSide.value = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+
+const rowDrag = useDragReorder({
+  axis: 'y',
+  canDrop: (sourceId, targetId) => Boolean(sourceId && targetId && sourceId !== targetId),
+  onMove: (fromId, toId, side) => emit('moveRow', fromId, toId, side),
+});
+const openRowReorderId = shallowRef('');
+async function moveRowByStep(rowIndex: number, step: -1 | 1) {
+  const current = props.rows[rowIndex];
+  const target = props.rows[rowIndex + step];
+  if (!current || !target) return;
+  openRowReorderId.value = '';
+  emit('moveRow', current.id, target.id, step < 0 ? 'before' : 'after');
+  await nextTick();
+  scrollViewport.value
+    ?.querySelector<HTMLElement>(
+      `tr[data-row-id="${CSS.escape(current.id)}"] [data-slot="row-drag-handle"]`,
+    )
+    ?.focus();
+}
+function onRowDragStart(id: string, event: DragEvent) {
+  if (!props.rowDraggable || props.isTree) {
+    event.preventDefault();
+    return;
   }
-  dropTargetColumnId.value = heading.column.id;
-}
-function onColumnDragLeave(heading: TableHeading<T>) {
-  if (dropTargetColumnId.value === heading.column.id) dropTargetColumnId.value = '';
-}
-function onColumnDrop(heading: TableHeading<T>, event: DragEvent) {
-  if (!isColumnPeer(draggingColumnId.value, heading.column.id)) return;
-  event.preventDefault();
-  const sourceId = draggingColumnId.value;
-  clearColumnDrag();
-  emit('moveColumn', sourceId, heading.column.id);
-}
-function clearColumnDrag() {
-  draggingColumnId.value = '';
-  dropTargetColumnId.value = '';
+  const rowEl =
+    event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('tr') : null;
+  rowDrag.start(id, event, rowEl);
 }
 
-// --- Header Column Edge Resizing ---
-const resizingColumnId = shallowRef('');
-const resizingWidth = shallowRef(0);
-const resizeGuideX = shallowRef<number | null>(null);
-let stopResizeListeners: (() => void) | null = null;
-
-function cleanupResize() {
-  stopResizeListeners?.();
-  stopResizeListeners = null;
-  resizingColumnId.value = '';
-  resizingWidth.value = 0;
-  resizeGuideX.value = null;
-}
-function startColumnResize(column: DataTableColumn<T>, event: PointerEvent) {
-  if (!props.canCustomizeColumns) return;
-  cleanupResize();
-  const handle = event.currentTarget as HTMLElement | null;
-  const cell = handle?.closest('th');
-  const viewport = scrollViewport.value;
-  const startWidth = column.width ?? cell?.getBoundingClientRect().width ?? 160;
-  const startX = event.clientX;
-  const invert = column.fixed === 'right' ? -1 : 1;
-  const settingMin = props.columnSettingsMap?.get(column.id)?.minWidth ?? 72;
-  let measuredMin = settingMin;
-  if (cell) {
-    const headerContent = cell.querySelector<HTMLElement>('[data-slot="column-header-content"]');
-    if (headerContent) {
-      const style = getComputedStyle(cell);
-      const padX =
-        (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
-      const contentWidth = headerContent.scrollWidth || headerContent.getBoundingClientRect().width;
-      if (contentWidth > 0) measuredMin = Math.ceil(contentWidth + padX + 2);
-    }
-  }
-  const minWidth = Math.min(640, Math.max(settingMin, measuredMin));
-  resizingColumnId.value = column.id;
-  resizingWidth.value = Math.round(startWidth);
-  if (viewport) {
-    const vpRect = viewport.getBoundingClientRect();
-    resizeGuideX.value = event.clientX - vpRect.left + viewport.scrollLeft;
-  }
-
-  let finalWidth = Math.round(startWidth);
-  let moved = false;
-  const onMove = (moveEvent: PointerEvent) => {
-    const delta = (moveEvent.clientX - startX) * invert;
-    const nextWidth = Math.max(minWidth, Math.min(640, Math.round(startWidth + delta)));
-    finalWidth = nextWidth;
-    moved = true;
-    resizingWidth.value = nextWidth;
-    if (viewport) {
-      const vpRect = viewport.getBoundingClientRect();
-      resizeGuideX.value = moveEvent.clientX - vpRect.left + viewport.scrollLeft;
-    }
-    emit('resizeColumn', column.id, nextWidth, false);
-  };
-  const onUp = () => {
-    if (moved) emit('resizeColumn', column.id, finalWidth, true);
-    cleanupResize();
-  };
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp, { once: true });
-  window.addEventListener('pointercancel', onUp, { once: true });
-  stopResizeListeners = () => {
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
-  };
-}
-
-// --- Header Quick Pin ---
 function canPinLeft(heading: TableHeading<T>) {
   if (!props.canCustomizeColumns || heading.isGroup) return false;
   return Boolean(props.columnSettingsMap?.get(heading.column.id)?.canPinLeft);
@@ -298,33 +266,29 @@ function canPinRight(heading: TableHeading<T>) {
 function canPinColumn(heading: TableHeading<T>) {
   return canPinLeft(heading) || canPinRight(heading);
 }
-function toggleColumnPin(column: DataTableColumn<T>, side: 'left' | 'right') {
+async function toggleColumnPin(column: DataTableColumn<T>, side: 'left' | 'right') {
+  // AI modified: reordering partitions remounts the header cell; restore keyboard focus to the same pin button.
+  const shouldRestoreFocus =
+    typeof document !== 'undefined' &&
+    document.activeElement instanceof HTMLElement &&
+    Boolean(document.activeElement.closest('[data-slot="column-pin-actions"]'));
   emit('pinColumn', column.id, column.fixed === side ? 'none' : side);
+  if (!shouldRestoreFocus) return;
+  await nextTick();
+  scrollViewport.value
+    ?.querySelector<HTMLElement>(
+      `th[data-column="${CSS.escape(column.id)}"] [data-pin-side="${side}"]`,
+    )
+    ?.focus();
 }
 
-// --- Body Row Drag Reordering ---
-const draggingRowId = shallowRef('');
-const dropTargetRowId = shallowRef('');
-const dropRowSide = shallowRef<'before' | 'after'>('before');
+// AI modified: only data rows bind contextMenuRow; closing or right-clicking outside clears it.
 const contextMenuRow = shallowRef<T | null>(null);
-
-function onRowDragStart(id: string, event: DragEvent) {
-  if (!props.rowDraggable || props.isTree) {
-    event.preventDefault();
-    return;
-  }
-  draggingRowId.value = id;
-  dropTargetRowId.value = '';
-  event.dataTransfer?.setData('text/plain', id);
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move';
-    const rowEl =
-      event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('tr') : null;
-    if (rowEl && typeof event.dataTransfer.setDragImage === 'function') {
-      event.dataTransfer.setDragImage(rowEl, 20, 20);
-    }
-  }
+function onBodyContextMenu(event: MouseEvent) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target?.closest('tr[data-row-id]')) contextMenuRow.value = null;
 }
+
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
@@ -341,43 +305,18 @@ function onRowDblclick(row: TableDisplayRow<T>, event: MouseEvent) {
   if (isInteractiveTarget(event.target)) return;
   emit('rowDblclick', row.record, event);
 }
-function onRowDragOver(id: string, event: DragEvent) {
-  if (!draggingRowId.value || draggingRowId.value === id) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-  const rowEl = event.currentTarget;
-  if (rowEl instanceof HTMLElement) {
-    const rect = rowEl.getBoundingClientRect();
-    dropRowSide.value = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-  }
-  dropTargetRowId.value = id;
-}
-function onRowDragLeave(id: string) {
-  if (dropTargetRowId.value === id) dropTargetRowId.value = '';
-}
-function onRowDrop(id: string, event: DragEvent) {
-  if (!draggingRowId.value || draggingRowId.value === id) return;
-  event.preventDefault();
-  const fromId = draggingRowId.value;
-  clearRowDrag();
-  emit('moveRow', fromId, id);
-}
-function clearRowDrag() {
-  draggingRowId.value = '';
-  dropTargetRowId.value = '';
-}
 
 // --- Copyable Cell ---
 const copiedCellKey = shallowRef('');
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
-async function copyCellValue(rowId: string, columnId: string, text: string) {
+async function copyCellValue(rowId: string, column: DataTableColumn<T>, text: string) {
   if (!text) return;
-  try {
-    await navigator.clipboard?.writeText(text);
-  } catch {
-    /* Clipboard API may be unavailable in restricted contexts. */
+  const copied = await copyText(text);
+  if (!copied) {
+    toast.error(t('table.content.copyFailedCell', { title: column.title }));
+    return;
   }
-  copiedCellKey.value = `${rowId}:${columnId}`;
+  copiedCellKey.value = `${rowId}:${column.id}`;
   if (copiedTimer) clearTimeout(copiedTimer);
   copiedTimer = setTimeout(() => {
     copiedCellKey.value = '';
@@ -386,73 +325,19 @@ async function copyCellValue(rowId: string, columnId: string, text: string) {
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(overflowFrame);
-  cleanupResize();
   if (copiedTimer) clearTimeout(copiedTimer);
 });
-// AI modified: new query pages start at the first row while retaining the chosen horizontal columns.
+
 watch(
   () => props.scrollResetKey,
   () => {
     if (scrollViewport.value) scrollViewport.value.scrollTop = 0;
   },
 );
-const RenderCell = (props: { content: () => VNodeChild }) => props.content();
+
+const RenderCell = (cellProps: { content: () => VNodeChild }) => cellProps.content();
 const selected = computed(() => new Set(props.selectedIds.map(String)));
-const hasLeftFixed = computed(() => props.leaves.some((column) => column.fixed === 'left'));
-const hasMobileLeftFixed = computed(() =>
-  props.leaves.some((column) => column.fixed === 'left' && column.fixedOnMobile),
-);
-const lastLeftFixedId = computed(() => {
-  let last = '';
-  for (const column of props.leaves) {
-    if (column.fixed === 'left') last = column.id;
-  }
-  return last;
-});
-const firstRightFixedId = computed(
-  () => props.leaves.find((column) => column.fixed === 'right')?.id ?? '',
-);
-function fixedEdge(column: DataTableColumn<T>): 'left' | 'right' | undefined {
-  if (column.fixed === 'left' && column.id === lastLeftFixedId.value) return 'left';
-  if (column.fixed === 'right' && column.id === firstRightFixedId.value) return 'right';
-  return undefined;
-}
-const leadingWidths = computed(() => {
-  const select = props.selectable ? 48 : 0;
-  const detail = props.hasDetails ? 68 : 0;
-  const index = props.showIndex ? 52 : 0;
-  return {
-    selectLeft: 0,
-    detailLeft: select,
-    indexLeft: select + detail,
-    total: select + detail + index,
-  };
-});
-const leadingPinnedWidth = computed(() => (hasLeftFixed.value ? leadingWidths.value.total : 0));
-function leadingCellStyle(offset: number, width: number): CSSProperties {
-  return {
-    width: `${width}px`,
-    ...(hasLeftFixed.value ? { left: `${offset}px`, '--table-mobile-left': `${offset}px` } : {}),
-  };
-}
-// AI modified: keyboard scrolling must reserve pinned columns, including reverse Tab on narrow screens.
-const pinnedWidths = computed(() =>
-  props.leaves.reduce(
-    (widths, column) => {
-      if (column.fixed === 'left') {
-        widths.left += column.width ?? 0;
-        if (column.fixedOnMobile) widths.mobileLeft += column.width ?? 0;
-      } else if (column.fixed === 'right') widths.right += column.width ?? 0;
-      return widths;
-    },
-    {
-      left: leadingPinnedWidth.value,
-      mobileLeft: hasMobileLeftFixed.value ? leadingWidths.value.total : 0,
-      right: 0,
-    },
-  ),
-);
-// AI modified: native focus scrolling can leave partly visible controls behind sticky columns or sticky headers.
+
 function revealFocusedControl(event: FocusEvent) {
   const viewport = scrollViewport.value;
   const control = event.target;
@@ -474,52 +359,9 @@ function revealFocusedControl(event: FocusEvent) {
   if (controlBounds.left < start) viewport.scrollLeft += controlBounds.left - start;
   else if (controlBounds.right > end) viewport.scrollLeft += controlBounds.right - end;
 }
-const rawTableWidth = computed(() =>
-  props.hasCustomWidths || props.hasPinnedColumns || props.leaves.every((column) => column.width)
-    ? props.leaves.reduce((sum, column) => sum + (column.width ?? 160), leadingWidths.value.total)
-    : undefined,
-);
-// AI modified: distribute surplus viewport width only to unpinned columns so sticky columns never stretch past their offsets.
-const effectiveColumnWidths = computed(() => {
-  const map = new Map<string, number>();
-  if (rawTableWidth.value === undefined) return map;
-  const unpinned = props.leaves.filter((column) => !column.fixed);
-  const surplus =
-    props.hasPinnedColumns &&
-    !props.hasCustomWidths &&
-    unpinned.length > 0 &&
-    viewportWidth.value > rawTableWidth.value
-      ? viewportWidth.value - rawTableWidth.value
-      : 0;
-  const share = surplus > 0 ? Math.floor(surplus / unpinned.length) : 0;
-  const remainder = surplus > 0 ? surplus - share * unpinned.length : 0;
-  const lastUnpinnedId = unpinned.at(-1)?.id;
-  for (const column of props.leaves) {
-    const base = column.width ?? 160;
-    const extra = !column.fixed ? share + (column.id === lastUnpinnedId ? remainder : 0) : 0;
-    map.set(column.id, base + extra);
-  }
-  return map;
-});
-const tableWidth = computed(() => {
-  if (rawTableWidth.value === undefined) return undefined;
-  let total = leadingWidths.value.total;
-  for (const column of props.leaves) {
-    total += effectiveColumnWidths.value.get(column.id) ?? column.width ?? 160;
-  }
-  return total;
-});
-function cellValue(column: DataTableColumn<T>, row: T): unknown {
-  return column.read ? column.read(row) : column.field ? row[column.field] : undefined;
-}
-function rawCellText(column: DataTableColumn<T>, row: T): string {
-  const value = cellValue(column, row);
-  if (value === null || value === undefined || value === '') return '';
-  return String(value);
-}
-function formattedCellText(column: DataTableColumn<T>, row: T): string {
-  const text = rawCellText(column, row);
-  return text || (column.emptyText ?? props.emptyText ?? '');
+
+function formattedCellText(column: DataTableColumn<T>, raw: string): string {
+  return raw || (column.emptyText ?? props.emptyText ?? '');
 }
 const hasSummary = computed(() => props.leaves.some((column) => column.summary !== undefined));
 const summaryRecords = computed(() => props.rawRecords ?? props.rows.map((row) => row.record));
@@ -529,47 +371,21 @@ function summaryCellText(column: DataTableColumn<T>, index: number): string {
       typeof column.summary === 'function' ? column.summary(summaryRecords.value) : column.summary;
     return result === null || result === undefined ? '' : String(result);
   }
-  return index === 0 ? t('table.content.summary') : '';
+  if (index !== 0) return '';
+  return (
+    props.summaryLabel ??
+    (props.paginated ? t('table.content.pageSummary') : t('table.content.summary'))
+  );
 }
 function label(row: TableDisplayRow<T>) {
   return props.getRowLabel?.(row.record) ?? row.id;
 }
-// AI modified: expose the next sorting action while aria-sort describes the current state.
 function nextSortLabel(column: DataTableColumn<T>) {
   return props.sort?.field !== column.sortField
     ? t('table.content.sortAscHint')
     : props.sort?.direction === 'asc'
       ? t('table.content.sortDescHint')
       : t('table.content.sortClearHint');
-}
-function columnStyle(column: DataTableColumn<T>): CSSProperties {
-  const index = props.leaves.findIndex((entry) => entry.id === column.id);
-  const effectiveWidth = effectiveColumnWidths.value.get(column.id) ?? column.width;
-  const offset =
-    column.fixed === 'left'
-      ? leadingPinnedWidth.value +
-        props.leaves
-          .slice(0, index)
-          .filter((entry) => entry.fixed === 'left')
-          .reduce((sum, entry) => sum + (entry.width ?? 0), 0)
-      : props.leaves
-          .slice(index + 1)
-          .filter((entry) => entry.fixed === 'right')
-          .reduce((sum, entry) => sum + (entry.width ?? 0), 0);
-  const mobileLeftOffset =
-    column.fixed === 'left' && column.fixedOnMobile
-      ? (hasMobileLeftFixed.value ? leadingWidths.value.total : 0) +
-        props.leaves
-          .slice(0, index)
-          .filter((entry) => entry.fixed === 'left' && entry.fixedOnMobile)
-          .reduce((sum, entry) => sum + (entry.width ?? 0), 0)
-      : undefined;
-  return {
-    textAlign: column.align,
-    width: effectiveWidth ? `${effectiveWidth}px` : undefined,
-    ...(column.fixed ? { [column.fixed]: `${offset}px` } : {}),
-    ...(mobileLeftOffset !== undefined ? { '--table-mobile-left': `${mobileLeftOffset}px` } : {}),
-  };
 }
 </script>
 
@@ -581,7 +397,6 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
   >
     {{ t('table.content.scrollHint') }}
   </p>
-  <!-- AI modified: headers and pinned cells share one scroll container, preserving alignment in both axes. -->
   <div
     ref="scrollViewport"
     data-slot="table-container"
@@ -601,7 +416,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
     }"
     :tabindex="canScroll ? 0 : undefined"
     :role="canScroll ? 'region' : undefined"
-    :aria-label="canScroll ? t('table.scrollRegionLabel', { tableId }) : undefined"
+    :aria-label="canScroll ? t('table.scrollRegionLabel', { tableId: accessibleLabel }) : undefined"
     @scroll.passive="updateScrollEdges"
     @focusin="revealFocusedControl"
   >
@@ -626,7 +441,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
               }
             : undefined
         "
-        :aria-label="tableId"
+        :aria-label="accessibleLabel"
       >
         <colgroup v-if="tableWidth">
           <col v-if="selectable" style="width: 48px" />
@@ -635,7 +450,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
           <col
             v-for="column in leaves"
             :key="column.id"
-            :style="{ width: `${effectiveColumnWidths.get(column.id) ?? column.width ?? 160}px` }"
+            :style="{ width: `${columnWidth(column)}px` }"
           />
         </colgroup>
         <TableHeader :class="stickyHeader && 'sticky top-0 z-25 bg-muted'">
@@ -703,9 +518,11 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
               :data-fixed="heading.column.fixed"
               :data-fixed-edge="fixedEdge(heading.column)"
               :data-mobile-fixed="heading.column.fixedOnMobile"
-              :data-column-dragging="draggingColumnId === heading.column.id || undefined"
+              :data-column-dragging="columnDrag.draggingId.value === heading.column.id || undefined"
               :data-column-drop="
-                dropTargetColumnId === heading.column.id ? dropColumnSide : undefined
+                columnDrag.dropTargetId.value === heading.column.id
+                  ? (columnDrag.dropSide.value ?? 'before')
+                  : undefined
               "
               :draggable="canDragColumn(heading) || undefined"
               :style="columnStyle(heading.column)"
@@ -727,10 +544,10 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                   : undefined
               "
               @dragstart="onColumnDragStart(heading, $event)"
-              @dragover="onColumnDragOver(heading, $event)"
-              @dragleave="onColumnDragLeave(heading)"
-              @drop="onColumnDrop(heading, $event)"
-              @dragend="clearColumnDrag"
+              @dragover="columnDrag.over(heading.column.id, $event)"
+              @dragleave="columnDrag.leave(heading.column.id)"
+              @drop="columnDrag.drop(heading.column.id, $event)"
+              @dragend="columnDrag.clear()"
             >
               <span
                 v-if="canDragColumn(heading)"
@@ -757,7 +574,12 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                   v-if="!heading.isGroup && heading.column.sortField"
                   variant="ghost"
                   class="gap-1 px-1 text-xs font-medium hover:bg-transparent"
-                  :aria-label="`${heading.column.title}，${nextSortLabel(heading.column)}`"
+                  :aria-label="
+                    t('table.content.sortButtonLabel', {
+                      title: heading.column.title,
+                      hint: nextSortLabel(heading.column),
+                    })
+                  "
                   :title="nextSortLabel(heading.column)"
                   :class="
                     sort?.field === heading.column.sortField
@@ -813,41 +635,58 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                 v-if="canPinColumn(heading)"
                 data-slot="column-pin-actions"
                 :data-pin-state="heading.column.fixed ?? 'none'"
-                aria-hidden="true"
                 class="column-pin-actions"
                 :class="heading.column.fixed && 'has-pinned'"
                 @pointerdown.stop
               >
-                <span
+                <Button
                   v-if="canPinLeft(heading)"
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   data-slot="column-pin-trigger"
                   data-pin-side="left"
                   :data-pin-active="heading.column.fixed === 'left' || undefined"
+                  :aria-pressed="heading.column.fixed === 'left'"
+                  :aria-label="
+                    heading.column.fixed === 'left'
+                      ? t('table.columns.unpinLeftColumn', { title: heading.column.title })
+                      : t('table.columns.pinLeftColumn', { title: heading.column.title })
+                  "
                   :title="
                     heading.column.fixed === 'left'
                       ? t('table.content.unpinLeft')
                       : t('table.content.pinLeft')
                   "
-                  class="column-pin-btn"
+                  class="column-pin-btn size-[18px] rounded-[4px] p-0"
                   @click.stop="toggleColumnPin(heading.column, 'left')"
                 >
-                  <ArrowLeftToLine class="size-3" />
-                </span>
-                <span
+                  <ArrowLeftToLine class="size-3" aria-hidden="true" />
+                </Button>
+                <Button
                   v-if="canPinRight(heading)"
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   data-slot="column-pin-right-trigger"
                   data-pin-side="right"
                   :data-pin-active="heading.column.fixed === 'right' || undefined"
+                  :aria-pressed="heading.column.fixed === 'right'"
+                  :aria-label="
+                    heading.column.fixed === 'right'
+                      ? t('table.columns.unpinRightColumn', { title: heading.column.title })
+                      : t('table.columns.pinRightColumn', { title: heading.column.title })
+                  "
                   :title="
                     heading.column.fixed === 'right'
                       ? t('table.content.unpinRight')
                       : t('table.content.pinRight')
                   "
-                  class="column-pin-btn"
+                  class="column-pin-btn size-[18px] rounded-[4px] p-0"
                   @click.stop="toggleColumnPin(heading.column, 'right')"
                 >
-                  <ArrowRightToLine class="size-3" />
-                </span>
+                  <ArrowRightToLine class="size-3" aria-hidden="true" />
+                </Button>
               </span>
               <span
                 v-if="canCustomizeColumns && !heading.isGroup"
@@ -905,13 +744,21 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
             /></TableCell>
           </TableRow>
         </TableBody>
-        <ContextMenu v-else>
+        <ContextMenu
+          v-else
+          @update:open="
+            (open) => {
+              if (!open) contextMenuRow = null;
+            }
+          "
+        >
           <ContextMenuTrigger as-child :disabled="!slots['row-context-menu']" class="select-text">
-            <TableBody>
+            <TableBody @contextmenu="onBodyContextMenu">
               <template v-for="(row, rowIdx) in rows" :key="row.id">
                 <TableRow
                   :data-row-id="row.id"
                   :data-depth="row.depth"
+                  :data-even="rowIdx % 2 === 1 ? 'true' : undefined"
                   :data-state="selected.has(row.id) ? 'selected' : undefined"
                   :data-current="
                     highlightCurrentRow &&
@@ -921,17 +768,21 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                       ? 'true'
                       : undefined
                   "
-                  :data-row-dragging="draggingRowId === row.id || undefined"
-                  :data-row-drop="dropTargetRowId === row.id ? dropRowSide : undefined"
+                  :data-row-dragging="rowDrag.draggingId.value === row.id || undefined"
+                  :data-row-drop="
+                    rowDrag.dropTargetId.value === row.id
+                      ? (rowDrag.dropSide.value ?? 'before')
+                      : undefined
+                  "
                   class="group/row"
                   @click="onRowClick(row, $event)"
                   @dblclick="onRowDblclick(row, $event)"
                   @contextmenu="contextMenuRow = row.record"
                   @dragstart.self="onRowDragStart(row.id, $event)"
-                  @dragover="onRowDragOver(row.id, $event)"
-                  @dragleave="onRowDragLeave(row.id)"
-                  @drop="onRowDrop(row.id, $event)"
-                  @dragend="clearRowDrag"
+                  @dragover="rowDrag.over(row.id, $event)"
+                  @dragleave="rowDrag.leave(row.id)"
+                  @drop="rowDrag.drop(row.id, $event)"
+                  @dragend="rowDrag.clear()"
                 >
                   <TableCell
                     v-if="selectable"
@@ -998,28 +849,77 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                       rowDraggable && !isTree && index === 0 && 'pl-6',
                     ]"
                   >
-                    <span
+                    <Popover
                       v-if="rowDraggable && !isTree && index === 0"
-                      data-slot="row-drag-handle"
-                      draggable="true"
-                      :title="t('table.content.dragRowTitle', { label: label(row) })"
-                      aria-hidden="true"
-                      class="row-drag-handle"
-                      @dragstart.stop="onRowDragStart(row.id, $event)"
-                      @dragend="clearRowDrag"
+                      :open="openRowReorderId === row.id"
+                      @update:open="(open) => (openRowReorderId = open ? row.id : '')"
                     >
-                      <GripVertical class="size-3.5" />
-                    </span>
+                      <PopoverTrigger as-child>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          data-slot="row-drag-handle"
+                          draggable="true"
+                          :aria-label="t('table.content.reorderRowLabel', { label: label(row) })"
+                          :title="t('table.content.dragRowTitle', { label: label(row) })"
+                          class="row-drag-handle size-6 p-0"
+                          @click.stop
+                          @dragstart.stop="
+                            openRowReorderId = '';
+                            onRowDragStart(row.id, $event);
+                          "
+                          @dragend="rowDrag.clear()"
+                          @keydown.up.prevent="moveRowByStep(rowIdx, -1)"
+                          @keydown.down.prevent="moveRowByStep(rowIdx, 1)"
+                        >
+                          <GripVertical class="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        class="w-36 p-1"
+                        :collision-padding="8"
+                        :aria-label="t('table.content.reorderRowLabel', { label: label(row) })"
+                      >
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          class="min-h-10 w-full justify-start gap-1.5 px-2 text-xs md:min-h-8"
+                          :disabled="rowIdx <= 0"
+                          @click="moveRowByStep(rowIdx, -1)"
+                        >
+                          <ArrowUp class="size-3.5" aria-hidden="true" />{{
+                            t('table.content.moveRowUp')
+                          }}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          class="min-h-10 w-full justify-start gap-1.5 px-2 text-xs md:min-h-8"
+                          :disabled="rowIdx >= rows.length - 1"
+                          @click="moveRowByStep(rowIdx, 1)"
+                        >
+                          <ArrowDown class="size-3.5" aria-hidden="true" />{{
+                            t('table.content.moveRowDown')
+                          }}
+                        </Button>
+                      </PopoverContent>
+                    </Popover>
                     <div
                       :class="[
-                        isTree && index === 0 && 'flex items-center gap-1',
+                        isTree && column.id === hierarchyColumnId && 'flex items-center gap-1',
                         column.copyable && !isTree && 'flex items-center gap-1',
                       ]"
                       :style="
-                        isTree && index === 0 ? { paddingLeft: `${row.depth * 20}px` } : undefined
+                        isTree && column.id === hierarchyColumnId
+                          ? { paddingLeft: `${row.depth * 20}px` }
+                          : undefined
                       "
                     >
-                      <template v-if="isTree && index === 0">
+                      <template v-if="isTree && column.id === hierarchyColumnId">
                         <Button
                           v-if="row.hasChildren"
                           variant="ghost"
@@ -1046,7 +946,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                         v-if="slots[`cell-${column.id}`]"
                         :name="`cell-${column.id}`"
                         :row="row.record"
-                        :value="cellValue(column, row.record)"
+                        :value="readCellValue(column, row.record)"
                       />
                       <RenderCell
                         v-else-if="column.render"
@@ -1054,20 +954,19 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                           () =>
                             column.render!({
                               row: row.record,
-                              value: cellValue(column, row.record),
+                              value: readCellValue(column, row.record),
                             })
                         "
                       />
                       <TableCellText
                         v-else
-                        :text="formattedCellText(column, row.record)"
+                        :text="formattedCellText(column, cellText(column, row.record))"
                         :wrap="column.wrap"
                         :title="column.title"
                         :has-explicit-width="Boolean(column.width || tableWidth)"
                       />
-                      <!-- AI modified: keep copy triggers out of default Tab order so unclipped cells obey the table keyboard contract. -->
                       <span
-                        v-if="column.copyable && rawCellText(column, row.record)"
+                        v-if="column.copyable && cellText(column, row.record)"
                         data-slot="cell-copy-trigger"
                         role="button"
                         tabindex="-1"
@@ -1083,9 +982,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                         "
                         class="cell-copy-trigger"
                         :class="copiedCellKey === `${row.id}:${column.id}` && 'is-copied'"
-                        @click.stop="
-                          copyCellValue(row.id, column.id, rawCellText(column, row.record))
-                        "
+                        @click.stop="copyCellValue(row.id, column, cellText(column, row.record))"
                       >
                         <Check
                           v-if="copiedCellKey === `${row.id}:${column.id}`"
@@ -1094,11 +991,10 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                         />
                         <Copy v-else class="size-3" aria-hidden="true" />
                       </span>
-                      <!-- AI modified: identify hidden selections without implying parent/child checkbox linkage. -->
                       <span
                         v-if="
                           isTree &&
-                          index === 0 &&
+                          column.id === hierarchyColumnId &&
                           !expandedIds.has(row.id) &&
                           selectedDescendants.get(row.id)
                         "
@@ -1118,6 +1014,7 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
                   v-if="hasDetails && expandedIds.has(row.id)"
                   data-slot="table-detail-row"
                   class="bg-muted/35 hover:bg-muted/35"
+                  @contextmenu.stop
                 >
                   <TableCell
                     :colspan="leaves.length + (selectable ? 1 : 0) + (showIndex ? 1 : 0) + 1"
@@ -1209,6 +1106,12 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
   .tree-table :deep(tbody tr) {
     height: 53px;
   }
+  .tree-table[data-density='compact'] :deep(tbody tr) {
+    height: 44px;
+  }
+  .tree-table[data-density='comfortable'] :deep(tbody tr) {
+    height: 62px;
+  }
 }
 .pinned-cell {
   position: sticky;
@@ -1224,10 +1127,10 @@ function columnStyle(column: DataTableColumn<T>): CSSProperties {
 .table-scroll[data-scrolled-right='true'] .pinned-cell[data-fixed-edge='right'] {
   box-shadow: -6px 0 10px -4px rgba(30, 30, 42, 0.12);
 }
-:global(.dark) .table-scroll[data-scrolled-left='true'] .pinned-cell[data-fixed-edge='left'] {
+:global(.dark .table-scroll[data-scrolled-left='true'] .pinned-cell[data-fixed-edge='left']) {
   box-shadow: 6px 0 12px -4px rgba(0, 0, 0, 0.45);
 }
-:global(.dark) .table-scroll[data-scrolled-right='true'] .pinned-cell[data-fixed-edge='right'] {
+:global(.dark .table-scroll[data-scrolled-right='true'] .pinned-cell[data-fixed-edge='right']) {
   box-shadow: -6px 0 12px -4px rgba(0, 0, 0, 0.45);
 }
 tbody tr:hover > .pinned-cell,
@@ -1244,20 +1147,13 @@ tbody tr[data-state='selected']:hover > .pinned-cell {
 }
 /* --- Optional Striped & Bordered Variants --- */
 .table-scroll[data-striped='true']
-  :deep(
-    tbody
-      tr:nth-child(even):not([data-state='selected']):not([data-current='true']):not(
-        [data-slot='table-detail-row']
-      )
-  ) {
+  :deep(tbody tr[data-even='true']:not([data-state='selected']):not([data-current='true'])) {
   background: color-mix(in srgb, var(--muted) 35%, var(--card));
 }
 .table-scroll[data-striped='true']
   :deep(
     tbody
-      tr:nth-child(even):not([data-state='selected']):not([data-current='true']):not(
-        [data-slot='table-detail-row']
-      )
+      tr[data-even='true']:not([data-state='selected']):not([data-current='true'])
       > .pinned-cell
   ) {
   background: color-mix(in srgb, var(--muted) 35%, var(--card));
@@ -1276,6 +1172,12 @@ tbody tr[data-state='selected']:hover > .pinned-cell {
 }
 
 /* --- Density Modes --- */
+.table-scroll[data-density='compact'] {
+  --table-row-height: 34px;
+}
+.table-scroll[data-density='comfortable'] {
+  --table-row-height: 54px;
+}
 .table-scroll[data-density='compact'] :deep(thead th) {
   height: 30px;
 }
@@ -1311,7 +1213,6 @@ tbody tr[data-state='selected']:hover > .pinned-cell {
 th:hover > .column-drag-handle {
   opacity: 0.7;
 }
-/* AI modified: locked columns explain why they cannot be dragged instead of silently refusing. */
 .column-lock-indicator {
   position: absolute;
   left: 2px;
@@ -1347,35 +1248,34 @@ th[data-column-drop='after'] {
   z-index: 2;
   transition: background-color 150ms ease;
 }
-th:hover > .column-pin-actions {
+th:hover > .column-pin-actions,
+th:focus-within > .column-pin-actions {
   background: color-mix(in srgb, var(--muted) 92%, transparent);
 }
 .column-pin-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  display: none;
-  align-items: center;
-  justify-content: center;
   color: var(--muted-foreground);
-  opacity: 0.75;
-  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
   transition:
     opacity 150ms ease,
     background-color 150ms ease,
     color 150ms ease;
 }
-th:hover > .column-pin-actions > .column-pin-btn {
-  display: inline-flex;
+th:hover > .column-pin-actions > .column-pin-btn,
+th:focus-within > .column-pin-actions > .column-pin-btn {
+  opacity: 0.75;
+  pointer-events: auto;
 }
 .column-pin-btn[data-pin-active='true'] {
-  display: inline-flex;
   opacity: 0.9;
+  pointer-events: auto;
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.column-pin-btn:hover {
+.column-pin-btn:hover,
+.column-pin-btn:focus-visible {
   opacity: 1 !important;
+  pointer-events: auto;
   background: var(--accent);
   color: var(--accent-foreground);
 }
@@ -1477,7 +1377,7 @@ td:hover .cell-copy-trigger {
   color: #15803d;
   background: color-mix(in srgb, #16a34a 14%, transparent);
 }
-:global(.dark) .cell-copy-trigger.is-copied {
+:global(.dark .cell-copy-trigger.is-copied) {
   color: #4ade80;
 }
 
@@ -1526,9 +1426,11 @@ tbody tr[data-row-drop='after'] > td {
   }
   .column-pin-actions,
   .column-drag-handle,
-  .column-lock-indicator,
-  .row-drag-handle {
+  .column-lock-indicator {
     display: none;
+  }
+  .row-drag-handle {
+    opacity: 0.7;
   }
 }
 </style>

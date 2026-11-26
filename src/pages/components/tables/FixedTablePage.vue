@@ -11,6 +11,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'vue-sonner';
+import { copyText } from '@/composables/clipboard';
 
 import {
   DataTable,
@@ -245,19 +246,18 @@ const urlSync = useTableUrlSync<BusinessSearch>({
 const query = (request: TableRequest<BusinessSearch, undefined>) =>
   tableListQuery(runtime.identity.value?.context ?? '', 'fixed-table', orders, request);
 async function copyOrderId(id: string) {
-  try {
-    await navigator.clipboard?.writeText(id);
-  } catch {
-    /* Clipboard API may be unavailable in restricted contexts. */
-  }
-  toast.success(t('pages.tables.fixed.copiedOrderId', { id }));
+  // AI modified: only confirm a copy after the clipboard write actually succeeds.
+  if (await copyText(id)) toast.success(t('pages.tables.fixed.copiedOrderId', { id }));
+  else toast.error(t('pages.tables.fixed.copyOrderIdFailed', { id }));
 }
 </script>
 <template>
   <TablePageContainer>
     <DataTable
       fill-height
-      :table-id="t('pages.tables.fixed.tableId')"
+      table-id="fixed-table"
+      :legacy-table-ids="['固定列订单表格', 'Fixed orders']"
+      :label="t('pages.tables.fixed.tableId')"
       :query="query"
       :columns="columns"
       :search-fields="fields"

@@ -1,9 +1,15 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { mount, flushPromises } from '@vue/test-utils';
 import { type Component, h, nextTick } from 'vue';
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { z } from 'zod';
 import SchemaForm from './SchemaForm.vue';
-import type { FieldContext, FormHandle } from './types';
+import type {
+  FieldContext,
+  FormHandle,
+  SelectOptionsListResult,
+  SelectOptionsSource,
+} from './types';
 import { ApiError } from '@/http/api-error';
 const wrappers: ReturnType<typeof mount>[] = [];
 afterEach(() => {
@@ -11,8 +17,12 @@ afterEach(() => {
   wrappers.length = 0;
   document.body.innerHTML = '';
 });
-function form(props: Record<string, unknown>) {
-  const wrapper = mount(SchemaForm as Component, { attachTo: document.body, props });
+function form(props: Record<string, unknown>, queryClient?: QueryClient) {
+  const wrapper = mount(SchemaForm as Component, {
+    attachTo: document.body,
+    props,
+    global: queryClient ? { plugins: [[VueQueryPlugin, { queryClient }]] } : undefined,
+  });
   wrappers.push(wrapper);
   return wrapper;
 }
@@ -384,4 +394,453 @@ test('clearable inputs, searchable combobox select and number-range validation w
     owner: '陈晨',
     amountRange: { min: null, max: null },
   });
+});
+
+test('textarea, password toggle, and binary checkbox preserve exact values', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { bio: '', secret: '', agreed: false },
+    fields: [
+      {
+        name: 'bio',
+        label: '简介',
+        control: 'textarea',
+        props: { rows: 3, placeholder: '输入简介' },
+      },
+      {
+        name: 'secret',
+        label: '密码',
+        control: 'password',
+        rule: z.string().min(8, '至少 8 位'),
+      },
+      {
+        name: 'agreed',
+        label: '协议',
+        control: 'checkbox',
+        props: { text: '已阅读并同意' },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  const passwordInput = wrapper.get('input[id$="-secret"]');
+  expect(passwordInput.attributes('type')).toBe('password');
+  const toggleBtn = wrapper.get('[data-slot="password-toggle"]');
+  expect(toggleBtn.attributes('aria-pressed')).toBe('false');
+  await toggleBtn.trigger('click');
+  expect(passwordInput.attributes('type')).toBe('text');
+  expect(toggleBtn.attributes('aria-pressed')).toBe('true');
+
+  await wrapper.get('textarea').setValue('多行备注');
+  await passwordInput.setValue('Pass1234');
+  // Submit while checkbox is still false: false must survive submission.
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ bio: '多行备注', secret: 'Pass1234', agreed: false });
+
+  // Toggle checkbox to true via Reka checkbox root button.
+  await wrapper.get('[data-slot="checkbox"]').trigger('click');
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ bio: '多行备注', secret: 'Pass1234', agreed: true });
+});
+
+test('number control keeps 0 valid, clears to null, blocks invalid drafts without coercion, and resets cleanly', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { count: null as number | null },
+    fields: [
+      {
+        name: 'count',
+        label: '数量',
+        control: 'number',
+        props: { clearable: true },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  const input = wrapper.get('input[id$="-count"]');
+
+  // Invalid text marks form dirty, preserves draft text, and blocks submit with an error.
+  await input.setValue('12abc');
+  expect(handle.isDirty).toBe(true);
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(wrapper.text()).toContain('请输入有效数字');
+  expect((input.element as HTMLInputElement).value).toBe('12abc');
+  expect(save).not.toHaveBeenCalled();
+
+  // Reset clears the invalid draft back to empty even though underlying model stayed null.
+  expect(await handle.reset()).toEqual({ status: 'completed' });
+  await flushPromises();
+  expect((input.element as HTMLInputElement).value).toBe('');
+  expect(handle.isDirty).toBe(false);
+
+  // Zero is a valid numeric value and must not be coerced to null.
+  await input.setValue('0');
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ count: 0 });
+
+  // Partial draft after a valid value must block submit instead of submitting the previous 0.
+  await input.setValue('12.');
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(save).toHaveBeenCalledOnce();
+
+  // Clear button sets value to null and clears error.
+  await wrapper.get('[data-slot="field-clear"]').trigger('click');
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ count: null });
+});
+
+test('numeric select, multi-select, and nullable date preserve exact types and null clears', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: {
+      roleId: null as number | null,
+      teamIds: [] as number[],
+      birthday: null as string | null,
+    },
+    fields: [
+      {
+        name: 'roleId',
+        label: '角色',
+        control: 'select',
+        props: {
+          options: [
+            { label: '管理员', value: 1 },
+            { label: '审核员', value: 2 },
+          ],
+          searchable: true,
+        },
+      },
+      {
+        name: 'teamIds',
+        label: '团队',
+        control: 'multi-select',
+        props: {
+          options: [
+            { label: '平台组', value: 10 },
+            { label: '数据组', value: 20 },
+          ],
+        },
+      },
+      {
+        name: 'birthday',
+        label: '出生日期',
+        control: 'date',
+        props: { nullable: true },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // String value must be rejected for numeric select; number and null succeed.
+  expect(handle.syncField('roleId', '1')).toBe(false);
+  expect(handle.syncField('roleId', 2)).toBe(true);
+  expect(handle.syncField('teamIds', [10, 20])).toBe(true);
+  expect(handle.syncField('birthday', '2026-05-01')).toBe(true);
+  await flushPromises();
+
+  expect(wrapper.get('[id$="-roleId"]').text()).toContain('审核员');
+  expect(wrapper.get('[id$="-teamIds"]').text()).toContain('平台组');
+  expect(wrapper.get('[id$="-birthday"]').text()).toContain('2026-05-01');
+
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({
+    roleId: 2,
+    teamIds: [10, 20],
+    birthday: '2026-05-01',
+  });
+
+  // Clearing nullable fields emits null / [].
+  expect(handle.syncField('roleId', null)).toBe(true);
+  expect(handle.syncField('teamIds', [])).toBe(true);
+  expect(handle.syncField('birthday', null)).toBe(true);
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({
+    roleId: null,
+    teamIds: [],
+    birthday: null,
+  });
+});
+
+test('multi-column groups hide empty sections and focus errors in displayed group order', async () => {
+  const wrapper = form({
+    initialValues: { first: '', second: '', hiddenNote: '' },
+    columns: 2,
+    groups: [
+      { id: 'sec-b', title: '第二组', description: '先显示' },
+      { id: 'sec-empty', title: '空分组' },
+      { id: 'sec-a', title: '第一组' },
+    ],
+    fields: [
+      {
+        name: 'first',
+        label: '字段一',
+        control: 'input',
+        group: 'sec-a',
+        rule: z.string().min(1, '字段一必填'),
+      },
+      {
+        name: 'second',
+        label: '字段二',
+        control: 'input',
+        group: 'sec-b',
+        colSpan: 'full',
+        rule: z.string().min(1, '字段二必填'),
+      },
+      {
+        name: 'hiddenNote',
+        label: '隐藏备注',
+        control: 'input',
+        group: 'sec-empty',
+        hidden: true,
+      },
+    ],
+    protectReset: false,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  const groupEls = wrapper.findAll('[data-slot="form-group"]');
+  expect(groupEls.map((el) => el.attributes('data-group-id'))).toEqual(['sec-b', 'sec-a']);
+  expect(wrapper.text()).not.toContain('空分组');
+
+  // Even though `first` is earlier in `fields`, `second` is displayed first in `sec-b`.
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(document.activeElement).toBe(wrapper.get('input[id$="-second"]').element);
+});
+
+test('cross-field rules honor hidden/disabled policy and allow readonly dependencies', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: {
+      setPassword: true,
+      password: 'Secret123',
+      confirmPassword: 'Other123',
+      lockedMin: 10 as number | null,
+      maxValue: 5 as number | null,
+    },
+    fields: [
+      { name: 'setPassword', label: '设置密码', control: 'switch' },
+      {
+        name: 'password',
+        label: '新密码',
+        control: 'password',
+        hidden: (v: { setPassword: boolean }) => !v.setPassword,
+      },
+      { name: 'confirmPassword', label: '确认密码', control: 'password' },
+      { name: 'lockedMin', label: '下限', control: 'number', readonly: true },
+      { name: 'maxValue', label: '上限', control: 'number' },
+    ],
+    rules: [
+      {
+        id: 'password-match',
+        dependencies: ['password', 'confirmPassword'],
+        target: 'confirmPassword',
+        whenDependencyHiddenOrDisabled: 'skip',
+        validate: (v: { password: string; confirmPassword: string }) =>
+          v.password !== v.confirmPassword ? '两次密码不一致' : null,
+      },
+      {
+        id: 'max-gte-min',
+        dependencies: ['lockedMin', 'maxValue'],
+        target: 'maxValue',
+        whenDependencyHiddenOrDisabled: 'validate',
+        validate: (v: { lockedMin: number | null; maxValue: number | null }) =>
+          v.lockedMin !== null && v.maxValue !== null && v.maxValue < v.lockedMin
+            ? '上限不能小于下限'
+            : null,
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // Both cross-field rules fail initially (including readonly dependency `lockedMin`).
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(wrapper.text()).toContain('两次密码不一致');
+  expect(wrapper.text()).toContain('上限不能小于下限');
+
+  // Fix maxValue so readonly dependency check passes.
+  await wrapper.get('input[id$="-maxValue"]').setValue('15');
+  await flushPromises();
+  expect(wrapper.text()).not.toContain('上限不能小于下限');
+
+  // Hide `password` via switch -> rule with `whenDependencyHiddenOrDisabled: 'skip'` is skipped and error clears.
+  await wrapper.get('[id$="-setPassword"]').trigger('click');
+  await flushPromises();
+  expect(wrapper.text()).not.toContain('两次密码不一致');
+
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenCalledOnce();
+});
+
+test('cascading clearOnDependencyChange only runs on user changes, supports multi-hop, and guards cycles', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: {
+      country: 'cn',
+      province: 'zj',
+      city: 'hz',
+      untouchedDep: 'keep',
+    },
+    fields: [
+      { name: 'country', label: '国家', control: 'input' },
+      {
+        name: 'province',
+        label: '省份',
+        control: 'input',
+        dependencies: ['country'],
+        clearOnDependencyChange: true,
+      },
+      {
+        name: 'city',
+        label: '城市',
+        control: 'input',
+        dependencies: ['province'],
+        clearOnDependencyChange: ['province'],
+      },
+      {
+        name: 'untouchedDep',
+        label: '仅依赖不清值',
+        control: 'input',
+        dependencies: ['country'],
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // Initial load and syncField must NOT clear dependent fields.
+  expect((wrapper.get('input[id$="-province"]').element as HTMLInputElement).value).toBe('zj');
+  expect((wrapper.get('input[id$="-city"]').element as HTMLInputElement).value).toBe('hz');
+  expect(handle.syncField('country', 'us')).toBe(true);
+  await flushPromises();
+  expect((wrapper.get('input[id$="-province"]').element as HTMLInputElement).value).toBe('zj');
+  expect((wrapper.get('input[id$="-city"]').element as HTMLInputElement).value).toBe('hz');
+
+  // User edit on country cascades country -> province -> city while leaving untouchedDep intact.
+  await wrapper.get('input[id$="-country"]').setValue('jp');
+  await flushPromises();
+  expect((wrapper.get('input[id$="-province"]').element as HTMLInputElement).value).toBe('');
+  expect((wrapper.get('input[id$="-city"]').element as HTMLInputElement).value).toBe('');
+  expect((wrapper.get('input[id$="-untouchedDep"]').element as HTMLInputElement).value).toBe(
+    'keep',
+  );
+
+  // Reset restores original snapshot without triggering user cascade.
+  expect(await handle.reset()).toEqual({ status: 'completed' });
+  await flushPromises();
+  expect((wrapper.get('input[id$="-country"]').element as HTMLInputElement).value).toBe('cn');
+  expect((wrapper.get('input[id$="-province"]').element as HTMLInputElement).value).toBe('zj');
+  expect((wrapper.get('input[id$="-city"]').element as HTMLInputElement).value).toBe('hz');
+});
+
+test('async optionsSource supports lazy open, retry without clearing value, pagination load more, and resolveSelected', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const save = vi.fn(async (values: unknown) => values);
+  let shouldFail = true;
+  const fetchPage = vi.fn(async ({ pageParam }: { pageParam: number }) => {
+    if (shouldFail) {
+      shouldFail = false;
+      throw new Error('options network error');
+    }
+    return pageParam === 1
+      ? {
+          records: [
+            { id: 1, name: '项目一' },
+            { id: 2, name: '项目二' },
+          ],
+          total: 3,
+        }
+      : { records: [{ id: 3, name: '项目三' }], total: 3 };
+  });
+  const resolveById = vi.fn(async () => [{ id: 99, name: '历史已选项目' }]);
+
+  const projectSource: SelectOptionsSource<
+    number,
+    { projectId: number | null },
+    { id: number; name: string },
+    number,
+    SelectOptionsListResult<{ id: number; name: string }>
+  > = {
+    mode: 'paginated',
+    remoteSearch: true,
+    searchDebounceMs: 0,
+    getOptionValue: (item) => item.id,
+    getOptionLabel: (item) => item.name,
+    resolveSelected: (ids) => ({
+      queryKey: ['test-projects-resolve', ...ids],
+      queryFn: resolveById,
+    }),
+    query: ({ keyword }) => ({
+      queryKey: ['test-projects', keyword],
+      initialPageParam: 1,
+      queryFn: ({ pageParam }) => fetchPage({ pageParam: Number(pageParam) }),
+      getNextPageParam: (_last, allPages) => {
+        const count = allPages.reduce((sum, p) => sum + p.records.length, 0);
+        return count < (allPages[0]?.total ?? 0) ? allPages.length + 1 : undefined;
+      },
+    }),
+  };
+
+  const wrapper = form(
+    {
+      initialValues: { projectId: 99 as number | null },
+      fields: [
+        {
+          name: 'projectId',
+          label: '项目',
+          control: 'select',
+          props: {
+            optionsSource: projectSource,
+            searchable: true,
+            nullable: true,
+          },
+        },
+      ],
+      protectReset: false,
+      submit: save,
+    },
+    queryClient,
+  );
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // Before opening: lazy candidate query has not fired, while resolveSelected resolves existing ID label.
+  await flushPromises();
+  expect(fetchPage).not.toHaveBeenCalled();
+  expect(resolveById).toHaveBeenCalledOnce();
+  expect(wrapper.get('[data-slot="select-trigger"]').text()).toContain('历史已选项目');
+
+  // Open popup -> first load fails -> error shown, existing value preserved, form still submittable.
+  await wrapper.get('[data-slot="select-trigger"]').trigger('click');
+  await flushPromises();
+  expect(fetchPage).toHaveBeenCalledTimes(1);
+  expect(document.body.textContent).toContain('options network error');
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ projectId: 99 });
+
+  // Retry loads page 1, then clicking Load more appends page 2.
+  document.querySelector<HTMLButtonElement>('[data-slot="select-error"] button')?.click();
+  await flushPromises();
+  expect(document.body.textContent).toContain('项目一');
+  expect(document.body.textContent).toContain('项目二');
+  const loadMoreBtn = document.querySelector<HTMLButtonElement>('[data-slot="select-load-more"]');
+  expect(loadMoreBtn).not.toBeNull();
+  loadMoreBtn?.click();
+  await flushPromises();
+  expect(document.body.textContent).toContain('项目三');
+  expect(document.querySelector('[data-slot="select-load-more"]')).toBeNull();
+
+  queryClient.clear();
 });

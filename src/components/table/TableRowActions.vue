@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, shallowRef } from 'vue';
+import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -24,7 +25,11 @@ const hasConfirmableActions = computed(() =>
   visibleActions.value.some((action) => Boolean(action.confirm)),
 );
 
-const pendingConfirm = shallowRef<TableRowAction | null>(null);
+// AI modified: keep only the action ID; confirmation re-reads the latest definition before writing.
+const pendingId = shallowRef<string | null>(null);
+const pendingConfirm = computed(
+  () => props.actions.find((action) => action.id === pendingId.value) ?? null,
+);
 const isRunning = shallowRef(false);
 const error = shallowRef('');
 let mounted = true;
@@ -35,42 +40,62 @@ onScopeDispose(() => {
 function actionAriaLabel(action: TableRowAction) {
   return props.rowLabel ? `${action.label} ${props.rowLabel}` : action.label;
 }
+function isAvailable(action: TableRowAction | null | undefined): action is TableRowAction {
+  return Boolean(action && action.visible !== false && !action.disabled);
+}
+function failureMessage(cause: unknown) {
+  return cause instanceof Error && cause.message
+    ? cause.message
+    : t('table.rowActions.actionFailed');
+}
 
-function runAction(action: TableRowAction) {
-  if (action.disabled || isRunning.value) return;
+async function runAction(action: TableRowAction) {
+  if (!isAvailable(action) || isRunning.value) return;
   if (action.confirm) {
     error.value = '';
-    pendingConfirm.value = action;
+    pendingId.value = action.id;
     return;
   }
-  const result = action.onClick();
-  if (result && typeof (result as Promise<unknown>).then === 'function') {
-    isRunning.value = true;
-    void Promise.resolve(result).finally(() => {
-      if (mounted) isRunning.value = false;
-    });
+  let result: void | Promise<void>;
+  try {
+    result = action.onClick();
+  } catch (cause) {
+    toast.error(failureMessage(cause));
+    return;
+  }
+  if (!result || typeof result.then !== 'function') return;
+  isRunning.value = true;
+  try {
+    await result;
+  } catch (cause) {
+    // AI modified: surface async failures instead of leaking an unhandled rejection.
+    if (mounted) toast.error(failureMessage(cause));
+  } finally {
+    if (mounted) isRunning.value = false;
   }
 }
 
 function closeConfirm() {
   if (isRunning.value) return;
-  pendingConfirm.value = null;
+  pendingId.value = null;
   error.value = '';
 }
 
 async function confirmAction() {
-  const action = pendingConfirm.value;
-  if (!action || isRunning.value) return;
+  if (!pendingId.value || isRunning.value) return;
+  const action = props.actions.find((entry) => entry.id === pendingId.value);
+  // AI modified: a background refresh may hide or disable the action while the dialog is open.
+  if (!isAvailable(action)) {
+    error.value = t('table.rowActions.unavailable');
+    return;
+  }
   isRunning.value = true;
   error.value = '';
   try {
     await action.onClick();
-    if (mounted) {
-      pendingConfirm.value = null;
-    }
+    if (mounted) pendingId.value = null;
   } catch (cause) {
-    if (mounted)
-      error.value = cause instanceof Error ? cause.message : t('table.rowActions.actionFailed');
+    if (mounted) error.value = failureMessage(cause);
   } finally {
     if (mounted) isRunning.value = false;
   }
@@ -97,8 +122,8 @@ async function confirmAction() {
       {{ action.label }}
     </Button>
     <AlertDialog
-      v-if="hasConfirmableActions"
-      :open="Boolean(pendingConfirm)"
+      v-if="hasConfirmableActions || pendingId"
+      :open="Boolean(pendingId)"
       @update:open="
         (open) => {
           if (!open) closeConfirm();
@@ -111,8 +136,17 @@ async function confirmAction() {
           <AlertDialogDescription v-if="pendingConfirm?.confirm?.description">
             {{ pendingConfirm.confirm.description }}
           </AlertDialogDescription>
+          <AlertDialogDescription v-else class="sr-only">
+            {{ pendingConfirm?.confirm?.title }}
+          </AlertDialogDescription>
         </AlertDialogHeader>
-        <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+        <p
+          v-if="error || (!isRunning && !isAvailable(pendingConfirm))"
+          role="alert"
+          class="text-sm text-destructive"
+        >
+          {{ error || t('table.rowActions.unavailable') }}
+        </p>
         <AlertDialogFooter>
           <Button type="button" variant="outline" :disabled="isRunning" @click="closeConfirm">
             {{ t('common.cancel') }}
@@ -120,7 +154,7 @@ async function confirmAction() {
           <Button
             type="button"
             :variant="pendingConfirm?.variant === 'destructive' ? 'destructive' : 'default'"
-            :disabled="isRunning"
+            :disabled="isRunning || !isAvailable(pendingConfirm)"
             @click="confirmAction"
           >
             {{

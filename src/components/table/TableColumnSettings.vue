@@ -28,7 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useAppI18n } from '@/locales';
-import type { ColumnSetting } from './use-column-layout';
+import { MAX_STORED_COLUMN_WIDTH, type ColumnSetting } from './use-column-layout';
 import type { TableDensity } from './types';
 
 const { t } = useAppI18n();
@@ -114,7 +114,10 @@ function commitWidth(column: ColumnSetting, event: Event) {
     input.value = column.defaultWidth?.toString() ?? '';
     emit('width', column.id);
   } else {
-    const width = Math.min(640, Math.max(column.minWidth, Math.round(input.valueAsNumber)));
+    const width = Math.min(
+      MAX_STORED_COLUMN_WIDTH,
+      Math.max(column.minWidth, Math.round(input.valueAsNumber)),
+    );
     input.value = String(width);
     emit('width', column.id, width);
   }
@@ -138,6 +141,7 @@ function handleToggleFullscreen() {
     <DialogTrigger as-child>
       <Button
         variant="ghost"
+        data-slot="table-view-settings-trigger"
         class="relative size-11 gap-1.5 rounded-md text-xs font-medium text-foreground/80 hover:bg-card hover:text-foreground hover:shadow-2xs aria-expanded:bg-card aria-expanded:text-foreground aria-expanded:shadow-2xs md:h-7 md:w-auto md:px-2.5"
         :aria-label="t('table.columns.buttonLabel')"
         :title="t('table.columns.buttonTitle')"
@@ -390,11 +394,16 @@ function handleToggleFullscreen() {
               class="h-11 w-16 md:h-8"
               type="number"
               :min="column.minWidth"
-              max="640"
+              :max="MAX_STORED_COLUMN_WIDTH"
               step="1"
               inputmode="numeric"
               :placeholder="t('common.auto')"
-              :title="t('table.columns.widthRangeTitle', { min: column.minWidth })"
+              :title="
+                t('table.columns.widthRangeTitle', {
+                  min: column.minWidth,
+                  max: MAX_STORED_COLUMN_WIDTH,
+                })
+              "
               :aria-label="t('table.columns.widthInputLabel', { title: column.title })"
               :model-value="column.width ?? ''"
               @change="commitWidth(column, $event)"

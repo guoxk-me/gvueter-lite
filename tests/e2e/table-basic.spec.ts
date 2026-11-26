@@ -543,14 +543,19 @@ test('direct header drag reorder, edge resize, quick pin, density and row drag r
   await page.locator('th[data-column="status"]').dragTo(page.locator('th[data-column="owner"]'));
   await expect(heads).toHaveText(['项目名称', '状态', '负责人', '所属团队', '最近更新']);
 
-  // 2. Direct header column edge resize: drag "状态" resizer +60px (115 -> 175)
-  const resizer = page.locator('th[data-column="status"] [data-slot="column-resizer"]');
+  // 2. Direct header column edge resize: drag "状态" resizer +60px from its actual rendered width
+  const statusHead = page.locator('th[data-column="status"]');
+  const initialStatusWidth = (await statusHead.boundingBox())!.width;
+  const resizer = statusHead.locator('[data-slot="column-resizer"]');
   const box = (await resizer.boundingBox())!;
+  const initialRightEdge = (await page.locator('table').boundingBox())!.width;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
-  await expect(page.locator('th[data-column="status"]')).toHaveCSS('width', '175px');
+  await expect(statusHead).toHaveCSS('width', `${Math.round(initialStatusWidth + 60)}px`);
+  const nextRightEdge = (await page.locator('table').boundingBox())!.width;
+  expect(nextRightEdge).toBeGreaterThanOrEqual(initialRightEdge + 55);
 
   // 3. Handle-only row drag reorder: drag row PRJ-002 handle onto PRJ-001
   const firstRow = page.locator('tbody tr[data-row-id]').first();
@@ -566,7 +571,9 @@ test('direct header drag reorder, edge resize, quick pin, density and row drag r
   // 4. View settings dialog reflects changes, switches density and explicit left/right pinning, preserves leading sticky offset, and resets all
   await page.getByRole('button', { name: '视图', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '视图设置' });
-  await expect(dialog.getByLabel('状态列宽')).toHaveValue('175');
+  await expect(dialog.getByLabel('状态列宽')).toHaveValue(
+    String(Math.round(initialStatusWidth + 60)),
+  );
   await dialog.getByRole('button', { name: '紧凑', exact: true }).click();
   await expect(page.locator('[data-slot="table-container"]')).toHaveAttribute(
     'data-density',
@@ -622,6 +629,7 @@ test('pinned columns never overlap on wide screens, never leak resizers through 
 
   // 2. On FixedTablePage, scroll horizontally so unpinned columns pass behind pinned 'id' header,
   // and verify elementFromPoint hits the pinned header (not a buried resizer) AND right-fixed column resizes leftward
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/components/fixed-table');
   const viewport = page.locator('[data-slot="table-container"]');
   await viewport.evaluate((el) => {
@@ -669,6 +677,7 @@ test('column tooltips, inline TableRowActions and explicit-width text expansion 
   await tooltipTrigger.hover();
   await expect(page.getByRole('tooltip')).toContainText('上半年累计完成额');
 
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/components/fixed-table');
   const firstAddressText = page
     .locator('tbody tr[data-row-id="ORD-001"] td[data-column="address"] span')

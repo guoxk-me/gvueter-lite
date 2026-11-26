@@ -2,12 +2,15 @@ import { computed, shallowRef, watch } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { z } from 'zod';
 import { t } from '@/locales';
+import { reorderIds, type DropSide } from './use-drag-reorder';
 import type { DataTableColumn, TableDensity } from './types';
+
+export const MAX_STORED_COLUMN_WIDTH = 16384;
 
 const savedLayout = z.object({
   hidden: z.array(z.string()).default([]),
   order: z.array(z.string()).default([]),
-  widths: z.record(z.string(), z.number().int().min(60).max(640)).default({}),
+  widths: z.record(z.string(), z.number().int().min(60).max(MAX_STORED_COLUMN_WIDTH)).default({}),
   pinned: z.record(z.string(), z.enum(['left', 'right', 'none'])).default({}),
   density: z.enum(['compact', 'default', 'comfortable']).default('default'),
 });
@@ -63,14 +66,57 @@ export function useColumnLayout<T>(
   tableId: () => string,
   definitions: () => readonly DataTableColumn<T>[],
   lockFirstColumn: () => boolean = () => false,
+  legacyIds: () => readonly string[] = () => [],
 ) {
   const storageKey = computed(() => `gvueter-lite:table-layout:v1:${tableId()}`);
   const layout = shallowRef<ColumnLayout>(defaults);
+  function clearLegacyKeys() {
+    for (const legacyId of legacyIds()) {
+      if (!legacyId || legacyId === tableId()) continue;
+      try {
+        localStorage.removeItem(`gvueter-lite:table-layout:v1:${legacyId}`);
+      } catch {
+        /* Storage is optional. */
+      }
+    }
+  }
   function restoreLayout() {
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(storageKey.value) ?? 'null');
-      const checked = savedLayout.safeParse(stored);
-      layout.value = checked.success ? checked.data : defaults;
+      const raw = localStorage.getItem(storageKey.value);
+      if (raw !== null) {
+        const checked = savedLayout.safeParse(JSON.parse(raw));
+        layout.value = checked.success ? checked.data : defaults;
+        return;
+      }
+      // AI modified: parse each legacy key independently and delete legacy keys only after writing the new key succeeds.
+      for (const legacyId of legacyIds()) {
+        if (!legacyId || legacyId === tableId()) continue;
+        const legacyKey = `gvueter-lite:table-layout:v1:${legacyId}`;
+        let legacyRaw: string | null = null;
+        try {
+          legacyRaw = localStorage.getItem(legacyKey);
+        } catch {
+          continue;
+        }
+        if (legacyRaw === null) continue;
+        let checked: ReturnType<typeof savedLayout.safeParse>;
+        try {
+          checked = savedLayout.safeParse(JSON.parse(legacyRaw));
+        } catch {
+          continue;
+        }
+        if (checked.success) {
+          layout.value = checked.data;
+          try {
+            localStorage.setItem(storageKey.value, JSON.stringify(checked.data));
+            clearLegacyKeys();
+          } catch {
+            /* Keep legacy keys intact when storage cannot persist the migrated layout. */
+          }
+          return;
+        }
+      }
+      layout.value = defaults;
     } catch {
       layout.value = defaults;
     }
@@ -250,22 +296,35 @@ export function useColumnLayout<T>(
           .map((column) => column.id);
     save({ ...layout.value, hidden });
   }
-  function moveColumn(id: string, target: string) {
+  function moveColumn(id: string, target: string, side?: DropSide) {
     const peers = presentation.value.settings.find((column) => column.id === id)?.peers;
-    if (!peers?.includes(target) || id === target) return;
-    const order = peers.filter((peer) => peer !== id);
-    order.splice(peers.indexOf(target), 0, id);
+    if (!peers) return;
+    const order = reorderIds(peers, id, target, side);
+    if (!order) return;
     save({
       ...layout.value,
       order: [...layout.value.order.filter((peer) => !peers.includes(peer)), ...order],
     });
   }
-  function setWidth(id: string, width?: number, persist = true) {
+  function setWidth(
+    id: string,
+    width?: number,
+    persist = true,
+    baselineWidths?: Readonly<Record<string, number>>,
+  ) {
     const widths = { ...layout.value.widths };
+    if (baselineWidths) {
+      for (const [colId, colWidth] of Object.entries(baselineWidths)) {
+        if (colId === id || Object.hasOwn(widths, colId) || !Number.isFinite(colWidth)) continue;
+        const min =
+          presentation.value.settings.find((column) => column.id === colId)?.minWidth ?? 72;
+        widths[colId] = Math.max(min, Math.min(MAX_STORED_COLUMN_WIDTH, Math.round(colWidth)));
+      }
+    }
     if (width === undefined) delete widths[id];
     else if (Number.isFinite(width)) {
       const min = presentation.value.settings.find((column) => column.id === id)?.minWidth ?? 72;
-      widths[id] = Math.max(min, Math.min(640, Math.round(width)));
+      widths[id] = Math.max(min, Math.min(MAX_STORED_COLUMN_WIDTH, Math.round(width)));
     } else return;
     save({ ...layout.value, widths }, persist);
   }
@@ -298,7 +357,10 @@ export function useColumnLayout<T>(
     setWidth,
     setFixed,
     setDensity,
-    resetLayout: () => save(defaults),
+    resetLayout: () => {
+      clearLegacyKeys();
+      save(defaults);
+    },
     hasCustomWidths: computed(() =>
       presentation.value.settings.some(
         (column) => column.isVisible && Object.hasOwn(layout.value.widths, column.id),

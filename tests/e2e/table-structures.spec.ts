@@ -243,8 +243,8 @@ test('plain cells stay out of Tab order while clipped text supports keyboard, to
   await expect(first.locator('td[data-column="id"] button')).toHaveCount(0);
   await expect(first.locator('td[data-column="owner"] button')).toHaveCount(0);
   await expect(page.locator('tbody span[tabindex="0"]')).toHaveCount(0);
-  const sort = page.locator('thead').getByRole('button', { name: /^创建日期/ });
-  await sort.focus();
+  const lastHeaderButton = page.locator('thead').getByRole('button').last();
+  await lastHeaderButton.focus();
   await page.keyboard.press('Tab');
   const remark = first.getByRole('button', { name: /^备注：/ });
   await expect(remark).toBeFocused();
@@ -1364,7 +1364,15 @@ for (const width of [390, 1280]) {
     await expect(page.locator('[data-slot="table-pagination"]')).toContainText('共 18 条');
     await page.getByRole('button', { name: '重置', exact: true }).click();
     await expect(trigger).toContainText('开始日期 至 结束日期');
+    // AI modified: jumping 45 days forward expires the 8h mock session; re-authenticate at the target date.
     await page.clock.setFixedTime(new Date('2027-01-01T12:00:00+08:00'));
+    await page.goto('/login?redirect=/components/fixed-table');
+    await page.getByLabel('用户名', { exact: true }).fill('admin');
+    await page.getByLabel('密码', { exact: true }).fill('123456');
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await expect(page).toHaveURL(/\/components\/fixed-table$/);
+    await ready(page);
+    await expandFilters(page);
     await trigger.click();
     await popup.getByRole('button', { name: '最近 7 天', exact: true }).click();
     await expect(trigger).toContainText('2026-12-26 至 2027-01-01');
@@ -1492,7 +1500,8 @@ test('fixed-table syncs filters to URL across reload, validates number ranges, c
 
   // Clear all resets all filters and clears URL params.
   await enSummary.locator('[data-slot="table-search-clear-all"]').click();
-  await ready(page);
+  await expect(page.locator('tbody tr[data-row-id]').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
   await expect(enSummary).toHaveCount(0);
   await expect(page).toHaveURL(/\/components\/fixed-table$/);
 });

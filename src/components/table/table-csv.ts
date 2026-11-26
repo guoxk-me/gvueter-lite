@@ -1,4 +1,5 @@
 import type { DataTableColumn } from './types';
+import { readCellValue } from './table-cell';
 
 // AI modified: quote CSV fields and neutralize formula-like text while preserving numeric business values.
 function csvCell(content: unknown): string {
@@ -17,11 +18,7 @@ export function tableCsv<T>(columns: readonly DataTableColumn<T>[], records: rea
         .map((column) => {
           const content = column.exportValue
             ? column.exportValue(row)
-            : column.read
-              ? column.read(row)
-              : column.field
-                ? row[column.field]
-                : '';
+            : (readCellValue(column, row) ?? '');
           return csvCell(content);
         })
         .join(','),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// AI modified: formal Select and searchable Combobox control for SchemaForm supporting single, string-joined and array multi-select.
+// AI modified: formal Select and searchable Combobox control supporting static & async optionsSource, remote search with IME guard, pagination load-more, and label resolution.
 import {
   computed,
   nextTick,
@@ -32,16 +32,22 @@ import {
 } from '@/components/ui/select';
 
 import { useAppI18n } from '@/locales';
-import type { FieldContext, SelectOption } from './types';
+import { encodeSelectKey, useSelectOptions } from './use-select-options';
+import type { FieldContext, SelectOption, SelectOptionsSource, SelectOptionValue } from './types';
+
+type SelectFieldModel = string | number | null | readonly string[] | readonly number[];
 
 const { t } = useAppI18n();
 
 const props = withDefaults(
   defineProps<{
-    context: FieldContext<string | readonly string[]>;
-    options: readonly SelectOption[];
+    context: FieldContext<SelectFieldModel>;
+    options?: readonly SelectOption<SelectOptionValue>[];
+    optionsSource?: SelectOptionsSource<SelectOptionValue, unknown, unknown, unknown, unknown>;
+    formValues?: object;
     multiple?: boolean;
     searchable?: boolean;
+    nullable?: boolean;
     searchPlaceholder?: string;
     emptyText?: string;
     maxDisplayCount?: number;
@@ -64,12 +70,19 @@ const resolvedSearchPlaceholder = computed(
   () => props.searchPlaceholder ?? t('form.select.searchPlaceholder'),
 );
 const resolvedEmptyText = computed(() => props.emptyText ?? t('form.select.noResults'));
+const fallbackErrorText = computed(() => t('form.select.loadError'));
 
 const root = useTemplateRef<HTMLElement>('root');
 const allChoice = '__all__';
-const isSearchOpen = shallowRef(false);
+const isPopupOpen = shallowRef(false);
 const searchTerm = shallowRef('');
+const isComposing = shallowRef(false);
+const initialWasNull = props.context.value === null;
 let shouldRestoreFocus = false;
+
+const useSearchablePopup = computed(
+  () => props.searchable || Boolean(props.optionsSource?.remoteSearch),
+);
 
 const isDisabled = computed(
   () => props.context.disabled || props.context.readonly || props.context.isSubmitting,
@@ -81,34 +94,69 @@ const describedBy = computed(
       .join(' ') || undefined,
 );
 
-const normalizedOptions = computed(() =>
-  props.options.map((option) =>
-    typeof option === 'string'
-      ? { label: option, value: option, disabled: false }
-      : { label: option.label, value: option.value, disabled: Boolean(option.disabled) },
-  ),
+const selectedRawValues = computed<readonly SelectOptionValue[]>(() => {
+  const current = props.context.value;
+  if (current === null) return [];
+  if (typeof current === 'number') return [current];
+  if (typeof current === 'string') {
+    if (!current) return [];
+    return props.multiple ? current.split(props.separator).filter(Boolean) : [current];
+  }
+  return current;
+});
+
+const {
+  normalizedOptions,
+  isLoading,
+  isError,
+  errorMessage,
+  hasNextPage,
+  isFetchingNextPage,
+  isRemoteSearch,
+  resolveLabel,
+  retry,
+  loadMore,
+} = useSelectOptions({
+  staticOptions: computed(() => props.options),
+  optionsSource: computed(() => props.optionsSource),
+  formValues: computed(() => (props.formValues ?? {}) as Readonly<Record<string, unknown>>),
+  selectedRawValues,
+  searchTerm,
+  isOpen: isPopupOpen,
+  isComposing,
+  disabled: computed(() => props.context.disabled || props.context.isSubmitting),
+  readonly: computed(() => props.context.readonly),
+  fallbackErrorText,
+});
+
+const optionByKey = computed(
+  () => new Map(normalizedOptions.value.map((option) => [option.key, option])),
 );
 
-const optionLabelMap = computed(
-  () => new Map(normalizedOptions.value.map((option) => [option.value, option.label])),
+const isNumberBacked = computed(
+  () =>
+    typeof props.context.value === 'number' ||
+    (Array.isArray(props.context.value) &&
+      props.context.value.some((item) => typeof item === 'number')) ||
+    normalizedOptions.value.some((option) => typeof option.value === 'number'),
 );
 
-const selectableOptionValues = computed(() =>
-  normalizedOptions.value.filter((option) => !option.disabled).map((option) => option.value),
+const useNullEmpty = computed(() => props.nullable ?? (initialWasNull || isNumberBacked.value));
+
+const selectableOptionKeys = computed(() =>
+  normalizedOptions.value.filter((option) => !option.disabled).map((option) => option.key),
 );
 
 const isArrayBacked = computed(() => Array.isArray(props.context.value));
 
-const selectedValues = computed<string[]>(() => {
-  const current = props.context.value;
-  if (typeof current !== 'string') return [...current];
-  return current ? current.split(props.separator).filter(Boolean) : [];
-});
+const selectedKeys = computed<string[]>(() =>
+  selectedRawValues.value.map((item) => encodeSelectKey(item)),
+);
 
 const allSelected = computed(
   () =>
-    selectableOptionValues.value.length > 0 &&
-    selectableOptionValues.value.every((value) => selectedValues.value.includes(value)),
+    selectableOptionKeys.value.length > 0 &&
+    selectableOptionKeys.value.every((key) => selectedKeys.value.includes(key)),
 );
 
 const multiplePlaceholderText = computed(
@@ -116,63 +164,64 @@ const multiplePlaceholderText = computed(
 );
 
 const fullMultipleDisplayText = computed(() =>
-  selectedValues.value
-    .map((value) => optionLabelMap.value.get(value) ?? value)
-    .join(t('common.separator')),
+  selectedKeys.value.map(resolveLabel).join(t('common.separator')),
 );
 
 const visibleMultipleDisplayText = computed(() => {
-  if (!selectedValues.value.length) return multiplePlaceholderText.value;
+  if (!selectedKeys.value.length) return multiplePlaceholderText.value;
   const limit = Math.max(1, props.maxDisplayCount);
-  return selectedValues.value
-    .slice(0, limit)
-    .map((value) => optionLabelMap.value.get(value) ?? value)
-    .join(t('common.separator'));
+  return selectedKeys.value.slice(0, limit).map(resolveLabel).join(t('common.separator'));
 });
 
 const overflowCount = computed(() =>
-  Math.max(0, selectedValues.value.length - Math.max(1, props.maxDisplayCount)),
+  Math.max(0, selectedKeys.value.length - Math.max(1, props.maxDisplayCount)),
 );
 
-const singleModelValue = computed(() => {
+const singleModelKey = computed(() => {
   const current = props.context.value;
-  if (typeof current !== 'string') return current[0] || allChoice;
-  return current || allChoice;
+  if (current === null) return allChoice;
+  if (typeof current === 'number') return encodeSelectKey(current);
+  if (typeof current === 'string') return current ? encodeSelectKey(current) : allChoice;
+  return current.length ? encodeSelectKey(current[0]!) : allChoice;
 });
 
 const singleDisplayText = computed(() => {
-  if (singleModelValue.value === allChoice) return props.placeholder ?? resolvedAllLabel.value;
-  return optionLabelMap.value.get(singleModelValue.value) ?? singleModelValue.value;
+  if (singleModelKey.value === allChoice) return props.placeholder ?? resolvedAllLabel.value;
+  return resolveLabel(singleModelKey.value);
 });
 
 const triggerTitle = computed(() => {
-  if (props.multiple)
-    return selectedValues.value.length ? fullMultipleDisplayText.value : undefined;
-  return singleModelValue.value === allChoice ? undefined : singleDisplayText.value;
+  if (props.multiple) return selectedKeys.value.length ? fullMultipleDisplayText.value : undefined;
+  return singleModelKey.value === allChoice ? undefined : singleDisplayText.value;
 });
 
 const normalizedQuery = computed(() => searchTerm.value.trim().toLowerCase());
 
 const filteredOptions = computed(() => {
+  if (isRemoteSearch.value) return normalizedOptions.value;
   const query = normalizedQuery.value;
   if (!query) return normalizedOptions.value;
   return normalizedOptions.value.filter(
     (option) =>
-      option.label.toLowerCase().includes(query) || option.value.toLowerCase().includes(query),
+      option.label.toLowerCase().includes(query) ||
+      String(option.value).toLowerCase().includes(query),
   );
 });
 
 const showAllOption = computed(
   () =>
     !props.multiple &&
+    !isLoading.value &&
+    !isError.value &&
     (!normalizedQuery.value ||
       resolvedAllLabel.value.toLowerCase().includes(normalizedQuery.value)),
 );
 
-watch(isSearchOpen, async (open) => {
-  if (!open) return;
+watch(isPopupOpen, async (open) => {
+  if (!open || !useSearchablePopup.value) return;
   shouldRestoreFocus = false;
   searchTerm.value = '';
+  isComposing.value = false;
   await nextTick();
   document
     .querySelector<HTMLInputElement>('[data-combobox-popup] [data-slot="combobox-input"]')
@@ -180,12 +229,12 @@ watch(isSearchOpen, async (open) => {
 });
 
 function openSearchPopover() {
-  if (!isDisabled.value) isSearchOpen.value = true;
+  if (!isDisabled.value) isPopupOpen.value = true;
 }
 
 function closeSearchPopover() {
   shouldRestoreFocus = true;
-  isSearchOpen.value = false;
+  isPopupOpen.value = false;
 }
 
 function restoreSearchFocus(event: Event) {
@@ -202,14 +251,30 @@ function restoreSearchFocus(event: Event) {
 
 function chooseValues(next: unknown) {
   if (props.multiple && Array.isArray(next)) {
-    const ordered = normalizedOptions.value
-      .map((option) => option.value)
-      .filter((value) => next.includes(value));
-    props.context.update(isArrayBacked.value ? ordered : ordered.join(props.separator));
+    const selectedSet = new Set(next.map(String));
+    const ordered: SelectOptionValue[] = [];
+    // Preserve already-selected IDs that might not be in the current filtered/remote page.
+    for (const raw of selectedRawValues.value) {
+      const key = encodeSelectKey(raw);
+      if (selectedSet.has(key) && !optionByKey.value.has(key)) ordered.push(raw);
+    }
+    for (const option of normalizedOptions.value) {
+      if (selectedSet.has(option.key)) ordered.push(option.value);
+    }
+    if (isArrayBacked.value) {
+      props.context.update(ordered as readonly string[] | readonly number[]);
+    } else {
+      props.context.update(ordered.map(String).join(props.separator));
+    }
     return;
   }
   if (typeof next === 'string') {
-    props.context.update(next === allChoice ? '' : next);
+    if (next === allChoice) {
+      props.context.update(useNullEmpty.value ? null : '');
+      return;
+    }
+    const found = optionByKey.value.get(next);
+    if (found) props.context.update(found.value);
   }
 }
 
@@ -224,15 +289,21 @@ function chooseSearchableValues(next: unknown) {
   }
 }
 
-function handleSingleItemSelect(value: string) {
+function handleSingleItemSelect(key: string) {
   if (props.multiple) return;
-  chooseValues(value);
+  chooseValues(key);
   closeSearchPopover();
 }
 
 function selectAll() {
-  const all = selectableOptionValues.value;
-  props.context.update(isArrayBacked.value ? all : all.join(props.separator));
+  const all = normalizedOptions.value
+    .filter((option) => !option.disabled)
+    .map((option) => option.value);
+  if (isArrayBacked.value) {
+    props.context.update(all as readonly string[] | readonly number[]);
+  } else {
+    props.context.update(all.map(String).join(props.separator));
+  }
 }
 
 function clearSelection() {
@@ -249,7 +320,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 
 <template>
   <div ref="root" class="min-w-0">
-    <Popover v-if="searchable" v-model:open="isSearchOpen">
+    <Popover v-if="useSearchablePopup" v-model:open="isPopupOpen">
       <PopoverTrigger as-child>
         <Button
           :id="context.inputId"
@@ -258,7 +329,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           role="combobox"
           data-slot="select-trigger"
           data-searchable="true"
-          :aria-expanded="isSearchOpen"
+          :aria-expanded="isPopupOpen"
           aria-haspopup="listbox"
           :title="triggerTitle"
           :disabled="isDisabled"
@@ -271,7 +342,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           <span
             v-if="multiple"
             class="flex min-w-0 flex-1 items-center gap-1.5"
-            :class="!selectedValues.length && 'text-muted-foreground'"
+            :class="!selectedKeys.length && 'text-muted-foreground'"
           >
             <span class="truncate">{{ visibleMultipleDisplayText }}</span>
             <Badge
@@ -285,7 +356,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           <span
             v-else
             class="min-w-0 flex-1 truncate text-left"
-            :class="singleModelValue === allChoice && 'text-muted-foreground'"
+            :class="singleModelKey === allChoice && 'text-muted-foreground'"
             >{{ singleDisplayText }}</span
           >
           <ChevronDownIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -300,17 +371,21 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         @escape-key-down="closeSearchPopover"
       >
         <Combobox
-          :model-value="multiple ? selectedValues : singleModelValue"
+          :model-value="multiple ? selectedKeys : singleModelKey"
           :multiple="multiple"
           :open="true"
           ignore-filter
           @update:model-value="chooseSearchableValues"
+          @keydown.esc.stop.prevent="closeSearchPopover"
         >
           <ComboboxInput
             v-model="searchTerm"
             :display-value="() => ''"
             :placeholder="resolvedSearchPlaceholder"
             :aria-label="resolvedSearchPlaceholder"
+            @compositionstart="isComposing = true"
+            @compositionend="isComposing = false"
+            @keydown.esc.stop.prevent="closeSearchPopover"
           >
             <Button
               v-if="searchTerm"
@@ -326,36 +401,83 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           </ComboboxInput>
           <ComboboxList position="inline">
             <ComboboxViewport>
-              <ComboboxGroup>
-                <ComboboxItem
-                  v-if="showAllOption"
-                  :value="allChoice"
-                  @select.prevent="handleSingleItemSelect(allChoice)"
-                  >{{ resolvedAllLabel }}</ComboboxItem
-                >
-                <ComboboxItem
-                  v-for="option in filteredOptions"
-                  :key="option.value"
-                  :value="option.value"
-                  :disabled="option.disabled"
-                  @select="
-                    (event) => {
-                      if (!multiple) {
-                        event.preventDefault();
-                        handleSingleItemSelect(option.value);
-                      }
-                    }
-                  "
-                  >{{ option.label }}</ComboboxItem
-                >
-              </ComboboxGroup>
               <p
-                v-if="!filteredOptions.length && !showAllOption"
-                data-slot="combobox-empty"
+                v-if="isLoading && !filteredOptions.length"
+                data-slot="select-loading"
+                role="status"
                 class="py-5 text-center text-xs text-muted-foreground"
               >
-                {{ resolvedEmptyText }}
+                {{ t('form.select.loadingOptions') }}
               </p>
+              <div
+                v-else-if="isError && !filteredOptions.length"
+                data-slot="select-error"
+                role="alert"
+                class="flex flex-col items-center gap-2 px-3 py-4 text-center"
+              >
+                <p class="text-xs text-destructive">{{ errorMessage }}</p>
+                <Button type="button" variant="outline" size="sm" @click="retry">{{
+                  t('form.select.retryOptions')
+                }}</Button>
+              </div>
+              <template v-else>
+                <ComboboxGroup>
+                  <ComboboxItem
+                    v-if="showAllOption"
+                    :value="allChoice"
+                    @select.prevent="handleSingleItemSelect(allChoice)"
+                    >{{ resolvedAllLabel }}</ComboboxItem
+                  >
+                  <ComboboxItem
+                    v-for="option in filteredOptions"
+                    :key="option.key"
+                    :value="option.key"
+                    :disabled="option.disabled"
+                    @select="
+                      (event) => {
+                        if (!multiple) {
+                          event.preventDefault();
+                          handleSingleItemSelect(option.key);
+                        }
+                      }
+                    "
+                    >{{ option.label }}</ComboboxItem
+                  >
+                </ComboboxGroup>
+                <p
+                  v-if="!filteredOptions.length && !showAllOption"
+                  data-slot="combobox-empty"
+                  class="py-5 text-center text-xs text-muted-foreground"
+                >
+                  {{ resolvedEmptyText }}
+                </p>
+                <div
+                  v-if="isError && filteredOptions.length"
+                  data-slot="select-append-error"
+                  role="alert"
+                  class="flex items-center justify-between gap-2 border-t px-2.5 py-1.5 text-xs text-destructive"
+                >
+                  <span class="truncate">{{ errorMessage }}</span>
+                  <Button type="button" variant="ghost" size="sm" @click="retry">{{
+                    t('form.select.retryOptions')
+                  }}</Button>
+                </div>
+                <div v-if="hasNextPage" class="border-t p-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-slot="select-load-more"
+                    class="w-full"
+                    :disabled="isFetchingNextPage"
+                    @click="loadMore"
+                  >
+                    {{
+                      isFetchingNextPage ? t('form.select.loadingMore') : t('form.select.loadMore')
+                    }}
+                  </Button>
+                </div>
+              </template>
             </ComboboxViewport>
           </ComboboxList>
         </Combobox>
@@ -365,7 +487,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             variant="ghost"
             size="sm"
             class="min-h-11 flex-1 md:min-h-8"
-            :disabled="allSelected || !selectableOptionValues.length"
+            :disabled="allSelected || !selectableOptionKeys.length"
             @click="selectAll"
             >{{ t('form.select.selectAll') }}</Button
           >
@@ -374,7 +496,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             variant="ghost"
             size="sm"
             class="min-h-11 flex-1 md:min-h-8"
-            :disabled="!selectedValues.length"
+            :disabled="!selectedKeys.length"
             @click="clearSelection"
             >{{ resolvedClearLabel }}</Button
           >
@@ -384,7 +506,8 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 
     <Select
       v-else
-      :model-value="multiple ? selectedValues : singleModelValue"
+      v-model:open="isPopupOpen"
+      :model-value="multiple ? selectedKeys : singleModelKey"
       :multiple="multiple"
       :disabled="isDisabled"
       @update:model-value="chooseValues"
@@ -403,7 +526,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         <span
           v-else
           class="flex min-w-0 flex-1 items-center gap-1.5"
-          :class="!selectedValues.length && 'text-muted-foreground'"
+          :class="!selectedKeys.length && 'text-muted-foreground'"
         >
           <span class="truncate">{{ visibleMultipleDisplayText }}</span>
           <Badge
@@ -416,23 +539,57 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         </span>
       </SelectTrigger>
       <SelectContent position="popper" :collision-padding="8">
-        <SelectGroup>
-          <SelectItem v-if="!multiple" :value="allChoice">{{ resolvedAllLabel }}</SelectItem>
-          <SelectItem
-            v-for="option in normalizedOptions"
-            :key="option.value"
-            :value="option.value"
-            :disabled="option.disabled"
-            >{{ option.label }}</SelectItem
-          >
-        </SelectGroup>
+        <p
+          v-if="isLoading && !normalizedOptions.length"
+          data-slot="select-loading"
+          role="status"
+          class="py-4 text-center text-xs text-muted-foreground"
+        >
+          {{ t('form.select.loadingOptions') }}
+        </p>
+        <div
+          v-else-if="isError && !normalizedOptions.length"
+          data-slot="select-error"
+          role="alert"
+          class="flex flex-col items-center gap-2 px-3 py-3 text-center"
+        >
+          <p class="text-xs text-destructive">{{ errorMessage }}</p>
+          <Button type="button" variant="outline" size="sm" @click="retry">{{
+            t('form.select.retryOptions')
+          }}</Button>
+        </div>
+        <template v-else>
+          <SelectGroup>
+            <SelectItem v-if="!multiple" :value="allChoice">{{ resolvedAllLabel }}</SelectItem>
+            <SelectItem
+              v-for="option in normalizedOptions"
+              :key="option.key"
+              :value="option.key"
+              :disabled="option.disabled"
+              >{{ option.label }}</SelectItem
+            >
+          </SelectGroup>
+          <div v-if="hasNextPage" class="mt-1 border-t pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-slot="select-load-more"
+              class="w-full"
+              :disabled="isFetchingNextPage"
+              @click="loadMore"
+            >
+              {{ isFetchingNextPage ? t('form.select.loadingMore') : t('form.select.loadMore') }}
+            </Button>
+          </div>
+        </template>
         <div v-if="multiple" class="mt-1 flex items-center justify-between gap-1 border-t pt-1">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             class="min-h-11 flex-1 md:min-h-8"
-            :disabled="allSelected || !selectableOptionValues.length"
+            :disabled="allSelected || !selectableOptionKeys.length"
             @click="selectAll"
             >{{ t('form.select.selectAll') }}</Button
           >
@@ -441,7 +598,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             variant="ghost"
             size="sm"
             class="min-h-11 flex-1 md:min-h-8"
-            :disabled="!selectedValues.length"
+            :disabled="!selectedKeys.length"
             @click="clearSelection"
             >{{ resolvedClearLabel }}</Button
           >

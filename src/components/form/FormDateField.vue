@@ -40,9 +40,10 @@ const defaultPresets = computed<readonly DateRangePreset[]>(() => [
 
 const props = withDefaults(
   defineProps<{
-    context: FieldContext<string>;
+    context: FieldContext<string | null>;
     label: string;
     range?: boolean;
+    nullable?: boolean;
     placeholder?: string;
     startPlaceholder?: string;
     endPlaceholder?: string;
@@ -56,6 +57,10 @@ const props = withDefaults(
   },
 );
 
+const initialWasNull = props.context.value === null;
+const useNullEmpty = computed(() => props.nullable ?? initialWasNull);
+const stringValue = computed(() => props.context.value ?? '');
+
 const resolvedPlaceholder = computed(() => props.placeholder ?? t('form.date.placeholder'));
 const resolvedStartPlaceholder = computed(
   () => props.startPlaceholder ?? t('form.date.startPlaceholder'),
@@ -67,12 +72,12 @@ const resolvedClearLabel = computed(() => props.clearLabel ?? t('form.date.clear
 
 const root = useTemplateRef<HTMLElement>('root');
 const isOpen = shallowRef(false);
-const dateParts = computed(() => props.context.value.split(' 至 '));
+const dateParts = computed(() => stringValue.value.split(' 至 '));
 const localizedDisplayTitle = computed(() => {
-  if (!props.context.value) return undefined;
-  if (!props.range) return props.context.value;
+  if (!stringValue.value) return undefined;
+  if (!props.range) return stringValue.value;
   const [start, end] = dateParts.value;
-  return start && end ? `${start}${t('form.date.rangeSeparator')}${end}` : props.context.value;
+  return start && end ? `${start}${t('form.date.rangeSeparator')}${end}` : stringValue.value;
 });
 let shouldRestoreFocus = false;
 const selectedDate = shallowRef<DateValue>();
@@ -111,7 +116,7 @@ const isDisabled = computed(
 watch(isOpen, (open) => {
   if (!open) return;
   shouldRestoreFocus = false;
-  const [start, end] = props.context.value.split(' 至 ');
+  const [start, end] = stringValue.value.split(' 至 ');
   selectedDate.value = readCalendarDate(start);
   selectedPeriod.value = { start: readCalendarDate(start), end: readCalendarDate(end) };
   calendarPlaceholder.value = selectedDate.value ?? resolveFallbackMonth();
@@ -136,8 +141,12 @@ function restoreDateFocus(event: Event) {
   root.value?.querySelector<HTMLButtonElement>('[data-date-trigger]')?.focus();
 }
 
+function emptyValue(): string | null {
+  return !props.range && useNullEmpty.value ? null : '';
+}
+
 function chooseDate(date: DateValue | undefined) {
-  props.context.update(date?.toString() ?? '');
+  props.context.update(date?.toString() ?? emptyValue());
   closeDatePicker();
 }
 
@@ -157,7 +166,7 @@ function choosePreset(preset: DateRangePreset) {
 }
 
 function clearDate() {
-  props.context.update('');
+  props.context.update(emptyValue());
   closeDatePicker();
 }
 
@@ -195,7 +204,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               cn(
                 'min-w-0 flex-1 tabular-nums',
                 range && 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5',
-                !context.value && 'text-muted-foreground',
+                !stringValue && 'text-muted-foreground',
               )
             "
           >
@@ -211,7 +220,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               }}</span>
             </template>
             <span v-else class="block truncate text-left">{{
-              context.value || resolvedPlaceholder
+              stringValue || resolvedPlaceholder
             }}</span>
           </span>
           <CalendarDays class="text-muted-foreground" data-icon="inline-end" aria-hidden="true" />
@@ -271,7 +280,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             variant="ghost"
             size="sm"
             class="mr-auto min-h-11 md:min-h-8"
-            :disabled="!context.value"
+            :disabled="!stringValue"
             @click="clearDate"
             >{{ resolvedClearLabel }}</Button
           >

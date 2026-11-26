@@ -198,7 +198,7 @@ test('an uncached failed search offers one retry and preserves a newer draft on 
 }) => {
   await openContacts(page);
   await scenario(page, 'read-failure');
-  const keyword = page.getByLabel('搜索姓名或邮箱');
+  const keyword = page.getByLabel('搜索姓名或邮箱', { exact: true });
   await keyword.fill('contact53@');
   await keyword.press('Enter');
   const failure = page.locator('[data-slot="table-state"]');

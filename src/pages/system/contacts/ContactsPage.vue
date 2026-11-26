@@ -176,6 +176,7 @@ onBeforeUnmount(mutation.dispose);
     </Alert>
     <DataTable
       table-id="contacts"
+      :label="t('pages.contacts.title')"
       :query="listQuery"
       :columns="columns"
       :search-fields="searchFields"

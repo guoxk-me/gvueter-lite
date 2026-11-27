@@ -18,6 +18,135 @@ export type SelectOption<V extends SelectOptionValue = string> = V extends strin
       readonly disabled?: boolean;
     };
 
+export type ChoiceOption<V extends SelectOptionValue = string> = V extends string
+  ?
+      | string
+      | {
+          readonly label: string;
+          readonly value: string;
+          readonly description?: string;
+          readonly disabled?: boolean;
+        }
+  : {
+      readonly label: string;
+      readonly value: V;
+      readonly description?: string;
+      readonly disabled?: boolean;
+    };
+
+export interface RadioGroupFieldProps<V extends SelectOptionValue = string> {
+  options: readonly ChoiceOption<V>[];
+  orientation?: 'horizontal' | 'vertical';
+  variant?: 'default' | 'card';
+  nullable?: boolean;
+}
+
+export interface CheckboxGroupFieldProps<V extends SelectOptionValue = string> {
+  options: readonly ChoiceOption<V>[];
+  orientation?: 'horizontal' | 'vertical';
+  showSelectAll?: boolean;
+}
+
+export interface SliderFieldProps {
+  min?: number;
+  max?: number;
+  step?: number;
+  showValue?: boolean;
+  unit?: string;
+}
+
+export interface TagsInputFieldProps {
+  placeholder?: string;
+  max?: number;
+  maxTagLength?: number;
+  duplicate?: boolean;
+  addOnBlur?: boolean;
+  clearable?: boolean;
+}
+
+export interface PinInputFieldProps {
+  length?: number;
+  type?: 'text' | 'number';
+  mask?: boolean;
+  otp?: boolean;
+  placeholder?: string;
+}
+
+export interface TimeFieldProps {
+  granularity?: 'minute' | 'second';
+  hourCycle?: 12 | 24;
+  nullable?: boolean;
+  clearLabel?: string;
+}
+
+export interface DateTimeFieldProps {
+  granularity?: 'minute' | 'second';
+  hourCycle?: 12 | 24;
+  nullable?: boolean;
+  showNow?: boolean;
+  placeholder?: string;
+  clearLabel?: string;
+}
+
+export interface TreeOptionNode<V extends SelectOptionValue = string> {
+  readonly label: string;
+  readonly value: V;
+  readonly disabled?: boolean;
+  readonly children?: readonly TreeOptionNode<V>[];
+}
+
+export interface TreeSelectFieldProps<V extends SelectOptionValue = string> {
+  nodes: readonly TreeOptionNode<V>[];
+  multiple?: boolean;
+  searchable?: boolean;
+  onlyLeaf?: boolean;
+  nullable?: boolean;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  clearLabel?: string;
+  maxDisplayCount?: number;
+}
+
+export interface UploadedFileItem {
+  readonly id: string;
+  readonly name: string;
+  readonly url?: string;
+  readonly size?: number;
+  readonly type?: string;
+}
+
+export interface UploadFieldProps {
+  upload(
+    file: File,
+    context: { signal: AbortSignal; onProgress: (percent: number) => void },
+  ): Promise<UploadedFileItem>;
+  accept?: string;
+  maxSize?: number;
+  maxCount?: number;
+  multiple?: boolean;
+  listType?: 'list' | 'picture';
+  label?: string;
+  hint?: string;
+}
+
+export interface RichTextFieldProps {
+  placeholder?: string;
+  minHeight?: number;
+  maxLength?: number;
+}
+
+export interface ArrayFieldProps<TItem extends object = Record<string, unknown>> {
+  readonly itemFields: readonly FormField<TItem>[];
+  createItem(): TItem;
+  readonly columns?: FormColumns;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  readonly sortable?: boolean;
+  readonly addLabel?: string;
+  readonly emptyText?: string;
+}
+
 export interface SelectOptionsListResult<Raw> {
   readonly records: readonly Raw[];
   readonly total?: number;
@@ -152,6 +281,7 @@ export interface NumberFieldProps {
   prefix?: string;
   suffix?: string;
   clearable?: boolean;
+  controls?: boolean;
 }
 
 export interface CheckboxFieldProps {
@@ -205,11 +335,15 @@ export type FieldPath<T> = T extends object
         ? K
         : [T[K]] extends [readonly (string | number)[]]
           ? K
-          : [T[K]] extends [NumberRangeValue]
+          : [T[K]] extends [readonly UploadedFileItem[]]
             ? K
-            : T[K] extends object
-              ? `${K}.${FieldPath<T[K]>}`
-              : never;
+            : [T[K]] extends [readonly object[]]
+              ? K
+              : [T[K]] extends [NumberRangeValue]
+                ? K
+                : T[K] extends object
+                  ? `${K}.${FieldPath<T[K]>}`
+                  : never;
     }[keyof T & string]
   : never;
 
@@ -259,12 +393,32 @@ type StringFieldControl<T> =
       props?: PasswordFieldProps;
     }
   | {
+      control: 'pin-input';
+      props?: PinInputFieldProps;
+    }
+  | {
+      control: 'richtext';
+      props?: RichTextFieldProps;
+    }
+  | {
+      control: 'radio-group';
+      props: RadioGroupFieldProps<string>;
+    }
+  | {
       control: 'select';
       props: SelectFieldProps<string, T>;
     }
   | {
       control: 'date' | 'date-range';
       props?: DateFieldProps;
+    }
+  | {
+      control: 'time';
+      props?: TimeFieldProps;
+    }
+  | {
+      control: 'datetime';
+      props?: DateTimeFieldProps;
     };
 
 type NullableStringFieldControl<T> =
@@ -273,9 +427,30 @@ type NullableStringFieldControl<T> =
       props: SelectFieldProps<string, T>;
     }
   | {
+      control: 'radio-group';
+      props: RadioGroupFieldProps<string>;
+    }
+  | {
+      control: 'tree-select';
+      props: TreeSelectFieldProps<string>;
+    }
+  | {
       control: 'date';
       props?: DateFieldProps;
+    }
+  | {
+      control: 'time';
+      props?: TimeFieldProps;
+    }
+  | {
+      control: 'datetime';
+      props?: DateTimeFieldProps;
     };
+
+type NumberFieldControl = {
+  control: 'slider';
+  props?: SliderFieldProps;
+};
 
 type NullableNumberFieldControl<T> =
   | {
@@ -283,8 +458,20 @@ type NullableNumberFieldControl<T> =
       props?: NumberFieldProps;
     }
   | {
+      control: 'slider';
+      props?: SliderFieldProps;
+    }
+  | {
+      control: 'radio-group';
+      props: RadioGroupFieldProps<number>;
+    }
+  | {
       control: 'select';
       props: SelectFieldProps<number, T>;
+    }
+  | {
+      control: 'tree-select';
+      props: TreeSelectFieldProps<number>;
     };
 
 type StringArrayFieldControl<T> =
@@ -295,6 +482,18 @@ type StringArrayFieldControl<T> =
   | {
       control: 'select';
       props: SelectFieldProps<string, T> & { multiple: true };
+    }
+  | {
+      control: 'checkbox-group';
+      props: CheckboxGroupFieldProps<string>;
+    }
+  | {
+      control: 'tags-input';
+      props?: TagsInputFieldProps;
+    }
+  | {
+      control: 'tree-select';
+      props: TreeSelectFieldProps<string> & { multiple: true };
     };
 
 type NumberArrayFieldControl<T> =
@@ -305,7 +504,25 @@ type NumberArrayFieldControl<T> =
   | {
       control: 'select';
       props: SelectFieldProps<number, T> & { multiple: true };
+    }
+  | {
+      control: 'checkbox-group';
+      props: CheckboxGroupFieldProps<number>;
+    }
+  | {
+      control: 'tree-select';
+      props: TreeSelectFieldProps<number> & { multiple: true };
     };
+
+type UploadFieldControl = {
+  control: 'upload';
+  props: UploadFieldProps;
+};
+
+type ArrayFieldControl<TItem extends object> = {
+  control: 'field-array';
+  props: ArrayFieldProps<TItem>;
+};
 
 type NumberRangeFieldControl = {
   control: 'number-range';
@@ -328,17 +545,23 @@ type ControlForValue<V, T> = [V] extends [boolean]
     ? StringFieldControl<T>
     : [V] extends [string | null]
       ? NullableStringFieldControl<T>
-      : [V] extends [number | null]
-        ? [null] extends [V]
-          ? NullableNumberFieldControl<T>
-          : never
-        : [V] extends [readonly string[]]
-          ? StringArrayFieldControl<T>
-          : [V] extends [readonly number[]]
-            ? NumberArrayFieldControl<T>
-            : [V] extends [NumberRangeValue]
-              ? NumberRangeFieldControl
-              : never;
+      : [V] extends [number]
+        ? NumberFieldControl
+        : [V] extends [number | null]
+          ? [null] extends [V]
+            ? NullableNumberFieldControl<T>
+            : NumberFieldControl
+          : [V] extends [readonly string[]]
+            ? StringArrayFieldControl<T>
+            : [V] extends [readonly number[]]
+              ? NumberArrayFieldControl<T>
+              : [V] extends [readonly UploadedFileItem[]]
+                ? UploadFieldControl
+                : [V] extends [readonly (infer TItem extends object)[]]
+                  ? ArrayFieldControl<TItem>
+                  : [V] extends [NumberRangeValue]
+                    ? NumberRangeFieldControl
+                    : never;
 
 export type FormField<T> = {
   [P in FieldPath<T>]: {
@@ -393,7 +616,7 @@ type OmittedPath<F> = F extends { name: infer P extends string }
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;
 type OptionalPaths<T, P> = {
   [K in keyof T as K extends P ? never : K]: K extends string
-    ? [T[K]] extends [readonly (string | number)[] | NumberRangeValue]
+    ? [T[K]] extends [readonly (string | number | object)[] | NumberRangeValue]
       ? T[K]
       : [T[K]] extends [string | boolean | number | null]
         ? T[K]

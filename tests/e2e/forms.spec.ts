@@ -123,3 +123,55 @@ test('FormDrawer and FormDialog support loading, dirty close guard, and saving',
   await expect(dialog).toBeHidden();
   await expect(page.locator('[data-slot="form-submit-payload"]')).toContainText('new.member');
 });
+
+test('extended forms page exercises radio-group, checkbox-group, slider, tags-input, time, datetime and tree-select', async ({
+  page,
+}) => {
+  await page.goto('/components/extended-forms');
+  await expect(page.getByRole('heading', { name: '扩展表单', exact: true }).first()).toBeVisible();
+
+  // Select card radio option "蓝绿部署".
+  await page.getByLabel('蓝绿部署', { exact: true }).click();
+  // Select all notification channels.
+  await page.getByRole('button', { name: '全选', exact: true }).click();
+  // Open single-select tree-select (onlyLeaf) and pick "后端核心组".
+  const deptTrigger = page.getByLabel('归属部门（TreeSelect 仅叶子）', { exact: true });
+  await deptTrigger.click();
+  const treePopup = page.locator('[data-tree-select-popup]');
+  await treePopup.getByRole('button', { name: '后端核心组', exact: true }).click();
+  await expect(deptTrigger).toContainText('后端核心组');
+
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  const payload = page.locator('[data-slot="form-submit-payload"]');
+  await expect(payload).toBeVisible();
+  const parsed = JSON.parse(await payload.innerText()) as Record<string, unknown>;
+  expect(parsed.deployStrategy).toBe('blue-green');
+  expect(parsed.notifyChannels).toEqual(['inbox', 'email', 'webhook']);
+  expect(parsed.departmentId).toBe(112);
+});
+
+test('complex forms page exercises upload, field-array add/validate/reorder, and Tiptap richtext', async ({
+  page,
+}) => {
+  await page.goto('/components/complex-forms');
+  await expect(page.getByRole('heading', { name: '复杂表单', exact: true }).first()).toBeVisible();
+
+  // Add a second member row and confirm per-row validation blocks empty submit.
+  await page.getByRole('button', { name: '新增成员', exact: true }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('请输入成员姓名', { exact: true })).toBeVisible();
+
+  // Fill second member name and submit.
+  const nameInputs = page.locator('input[id$="-name"]');
+  await nameInputs.nth(1).fill('陈晨');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+
+  const payload = page.locator('[data-slot="form-submit-payload"]');
+  await expect(payload).toBeVisible();
+  const parsed = JSON.parse(await payload.innerText()) as {
+    contacts: { name: string }[];
+    content: string;
+  };
+  expect(parsed.contacts.map((c) => c.name)).toEqual(['林安', '陈晨']);
+  expect(parsed.content).toContain('SchemaForm');
+});

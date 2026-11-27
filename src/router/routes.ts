@@ -14,6 +14,8 @@ export type PageTitleKey =
   | 'nav.pages.home'
   | 'nav.pages.contacts'
   | 'nav.pages.forms'
+  | 'nav.pages.extended-forms'
+  | 'nav.pages.complex-forms'
   | 'nav.pages.tables'
   | 'nav.pages.tree-table'
   | 'nav.pages.grouped-table'
@@ -44,6 +46,16 @@ export const pageRoutes: ShellPage[] = [
     path: '/components/forms',
     name: 'forms',
     meta: { titleKey: 'nav.pages.forms', icon: 'form', group: 'components' },
+  },
+  {
+    path: '/components/extended-forms',
+    name: 'extended-forms',
+    meta: { titleKey: 'nav.pages.extended-forms', icon: 'form', group: 'components' },
+  },
+  {
+    path: '/components/complex-forms',
+    name: 'complex-forms',
+    meta: { titleKey: 'nav.pages.complex-forms', icon: 'form', group: 'components' },
   },
   {
     path: '/components/tables',
@@ -84,6 +96,8 @@ export const pageRoutes: ShellPage[] = [
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
   forms: () => import('../pages/components/forms/FormsPage.vue'),
+  'extended-forms': () => import('../pages/components/forms/ExtendedFormsPage.vue'),
+  'complex-forms': () => import('../pages/components/forms/ComplexFormsPage.vue'),
   tables: () => import('../pages/components/tables/BasicTablePage.vue'),
   'tree-table': () => import('../pages/components/tables/TreeTablePage.vue'),
   'grouped-table': () => import('../pages/components/tables/GroupedHeadersPage.vue'),

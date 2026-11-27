@@ -44,7 +44,7 @@ test('navigation groups survive drawer reopening and viewport changes', async ({
 // AI modified: the first keyboard stop bypasses chrome without replacing query/hash or opening another tab.
 test('skip link focuses main content without changing the current route', async ({ page }) => {
   await page.goto('/components/forms?mode=keyboard#details');
-  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
   const skip = page.getByRole('link', { name: '跳到主内容', exact: true });
   const main = page.getByRole('main');
   expect((await skip.boundingBox())!.width).toBe(1);
@@ -149,20 +149,20 @@ test('route, browser history and tabs stay aligned without mounting business pag
     if (new URL(request.url()).pathname.startsWith('/api/')) businessRequests.push(request.url());
   });
   await page.goto('/components/forms?mode=first');
-  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
   const sidebar = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
   const crumbs = page.getByRole('navigation', { name: '面包屑' });
   await sidebar.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
   await page.goBack();
-  await expect(crumbs).toContainText('表单');
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText('表单');
+  await expect(crumbs).toContainText('基础表单');
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText('基础表单');
   await page.goForward();
   await expect(page.getByRole('heading', { name: '联系人管理', exact: true })).toBeVisible();
   await tabs.getByRole('button', { name: '关闭联系人管理标签' }).click();
   await expect(page).toHaveURL(/\/components\/forms\?mode=first$/);
-  await tabs.getByRole('button', { name: '关闭表单标签' }).click();
+  await tabs.getByRole('button', { name: '关闭基础表单标签' }).click();
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
   await expect(tabs.getByRole('button', { name: '关闭首页标签' })).toHaveCount(0);
   await sidebar.getByRole('link', { name: '用户管理', exact: true }).click();
@@ -231,7 +231,10 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await expect(sidebar).toHaveCSS('width', '224px');
   expect(await toggleSeamOffset()).toBe(0);
   await expect(header).toHaveCSS('height', '56px');
-  await expect(nav.getByRole('link', { name: '表单', exact: true })).toHaveCSS('height', '36px');
+  await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toHaveCSS(
+    'height',
+    '36px',
+  );
   await nav.getByRole('button', { name: '系统管理', exact: true }).click();
   await page.getByRole('button', { name: '折叠侧栏' }).click();
   await expect(sidebar).toHaveCSS('width', '72px');
@@ -247,7 +250,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   expect(avatarCenter).toBe(36);
   const group = nav.getByRole('button', { name: '组件中心', exact: true });
   await group.hover();
-  await expect(nav.getByRole('link', { name: '表单', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toBeVisible();
   // AI modified: pausing inside the detached flyout gap must survive the delayed pointer-leave close.
   const groupBounds = await group.boundingBox();
   await page.mouse.move(76, groupBounds!.y + 20);
@@ -256,12 +259,12 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await page.mouse.move(500, 500);
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   await group.hover();
-  await expect(nav.getByRole('link', { name: '表单', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toBeVisible();
   await page.screenshot({
     path: `/private/tmp/gvueter-shell-collapsed-${test.info().project.name}.png`,
   });
-  await nav.getByRole('link', { name: '表单', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
+  await nav.getByRole('link', { name: '基础表单', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
   await expect(group).toBeFocused();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
   const system = nav.getByRole('button', { name: '系统管理', exact: true });
@@ -324,7 +327,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
     element.scrollTop = 0;
   });
   // AI modified: capture a nested route with multiple tabs to review the complete shell hierarchy.
-  await nav.getByRole('link', { name: '表单', exact: true }).click();
+  await nav.getByRole('link', { name: '基础表单', exact: true }).click();
   await nav.getByRole('link', { name: '基础表格', exact: true }).click();
   await expect(page.getByRole('heading', { name: '基础表格', exact: true })).toBeVisible();
   await page.mouse.move(1100, 800);
@@ -367,7 +370,7 @@ test('responsive shell keeps tools reachable and mobile navigation dismissible',
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
-  for (const title of ['联系人管理', '表单', '用户管理', '角色管理']) {
+  for (const title of ['联系人管理', '基础表单', '用户管理', '角色管理']) {
     await menu.click();
     await drawer.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -434,7 +437,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
             opacity: Number(style?.opacity ?? 0),
             shifted: Boolean(style && style.transform !== 'none'),
             duration: style?.animationDuration ?? '',
-            matchesRoute: title === (location.pathname === '/' ? '首页' : '表单'),
+            matchesRoute: title === (location.pathname === '/' ? '首页' : '基础表单'),
             stable:
               header.getBoundingClientRect().top === headerTop &&
               sidebar.getBoundingClientRect().right === sidebarRight,
@@ -461,16 +464,18 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       ).toBe(true);
       expect(frames.every((frame) => frame.duration === '0.2s')).toBe(true);
       expect(
-        frames.some((frame) => frame.title === '表单' && frame.opacity > 0 && frame.opacity < 1),
+        frames.some(
+          (frame) => frame.title === '基础表单' && frame.opacity > 0 && frame.opacity < 1,
+        ),
       ).toBe(true);
     }
-    await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
     const navigation = page.getByRole('navigation', { name: '主导航' });
     await navigation.getByRole('link', { name: '用户管理', exact: true }).click();
     await navigation.getByRole('link', { name: '角色管理', exact: true }).click();
-    await navigation.getByRole('link', { name: '表单', exact: true }).click();
+    await navigation.getByRole('link', { name: '基础表单', exact: true }).click();
     await expect(page).toHaveURL(/\/components\/forms$/);
-    await expect(page.locator('header h1')).toHaveText('表单');
+    await expect(page.locator('header h1')).toHaveText('基础表单');
     await expect(page.locator('main .shell-page')).not.toHaveAttribute('inert');
     await expect(page.locator('main .shell-page')).toHaveCSS('opacity', '1');
   });
@@ -573,7 +578,7 @@ test('tab surfaces navigate and closing controls restore a surviving link', asyn
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
   await navigation.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
-  const form = tabs.getByRole('link', { name: '表单', exact: true });
+  const form = tabs.getByRole('link', { name: '基础表单', exact: true });
   const bounds = await form.locator('..').boundingBox();
   await page.mouse.click(bounds!.x + 4, bounds!.y + bounds!.height / 2);
   await expect(page).toHaveURL(/\/components\/forms$/);
@@ -582,11 +587,11 @@ test('tab surfaces navigate and closing controls restore a surviving link', asyn
   await tabs.getByRole('button', { name: '关闭联系人管理标签' }).press('Enter');
   await expect(tabs.getByRole('link', { name: '首页', exact: true })).toBeFocused();
   await form.click();
-  await tabs.getByRole('button', { name: '关闭表单标签' }).press('Enter');
+  await tabs.getByRole('button', { name: '关闭基础表单标签' }).press('Enter');
   await expect(page).toHaveURL(/\/$/);
   await expect(tabs.getByRole('link', { name: '首页', exact: true })).toBeFocused();
 
-  await navigation.getByRole('link', { name: '表单', exact: true }).click();
+  await navigation.getByRole('link', { name: '基础表单', exact: true }).click();
   await expect(page).toHaveURL(/\/components\/forms$/);
   await navigation.getByRole('link', { name: '联系人管理', exact: true }).click();
   await expect(page).toHaveURL(/\/contacts$/);
@@ -754,7 +759,7 @@ test('mobile tab menu rows are 44px while desktop stays compact', async ({ page 
     await expect(action).toBeInViewport();
   }
   await page.getByRole('menuitem', { name: '关闭其他', exact: true }).click();
-  await expect(tabs.getByRole('link', { name: '表单', exact: true })).toHaveCount(0);
+  await expect(tabs.getByRole('link', { name: '基础表单', exact: true })).toHaveCount(0);
   await expect(table).toBeFocused();
   await expect(page).toHaveURL(/\/components\/tables$/);
   await table.press('Shift+F10');
@@ -922,7 +927,7 @@ test('fullscreen request rejection leaves the control available for retry', asyn
 test('active tab stays visible when the available width shrinks', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const navigation = page.getByRole('navigation', { name: '主导航', exact: true });
-  for (const title of ['基础表格', '联系人管理', '表单', '用户管理', '角色管理']) {
+  for (const title of ['基础表格', '联系人管理', '基础表单', '用户管理', '角色管理']) {
     await navigation.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }

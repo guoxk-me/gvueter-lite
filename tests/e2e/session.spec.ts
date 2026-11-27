@@ -35,7 +35,7 @@ test('deep-link login, refresh and an authenticated login visit retain the safe 
   await page.reload();
   await expect(page.getByRole('heading', { name: '正在恢复登录' })).toBeVisible();
   await expect(page.locator('aside')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '表单', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
   await scenario(page, 'normal');
   await page.goto('/login?redirect=%2Fsystem%2Froles%3Ffilter%3Dactive');
   await expect(page).toHaveURL(/\/system\/roles\?filter=active$/);

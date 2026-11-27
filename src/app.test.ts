@@ -71,7 +71,7 @@ test('direct links render placeholders and query changes reuse the existing tab'
   const { wrapper, router } = await openApp('/components/forms?mode=first');
   // AI modified: a single header title identifies the main content without a duplicate body heading.
   expect(wrapper.findAll('h1')).toHaveLength(1);
-  expect(wrapper.get('header h1').text()).toBe('表单');
+  expect(wrapper.get('header h1').text()).toBe('基础表单');
   expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
   expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件中心');
   expect(wrapper.find('main table').exists()).toBe(false);
@@ -92,7 +92,7 @@ test('closing current selects its left neighbor; closing another tab preserves t
   await router.push('/contacts');
   await router.push('/system/users');
   await flushPromises();
-  await wrapper.get('button[aria-label="关闭表单标签"]').trigger('click');
+  await wrapper.get('button[aria-label="关闭基础表单标签"]').trigger('click');
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/system/users');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');

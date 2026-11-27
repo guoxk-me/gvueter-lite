@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// AI modified: formal single Number control preserving invalid drafts and blocking submission without coercion.
+// AI modified: formal Number stepper input preserving invalid drafts and blocking submission without coercion.
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
-import { X } from '@lucide/vue';
+import { Minus, Plus, X } from '@lucide/vue';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,9 +20,12 @@ const props = withDefaults(
     prefix?: string;
     suffix?: string;
     clearable?: boolean;
+    controls?: boolean;
   }>(),
   {
+    step: 1,
     clearable: false,
+    controls: true,
   },
 );
 
@@ -41,6 +44,18 @@ const describedBy = computed(
       .join(' ') || undefined,
 );
 
+const canDecrement = computed(() => {
+  if (isDisabled.value) return false;
+  if (props.min === undefined || props.context.value === null) return true;
+  return props.context.value > props.min;
+});
+
+const canIncrement = computed(() => {
+  if (isDisabled.value) return false;
+  if (props.max === undefined || props.context.value === null) return true;
+  return props.context.value < props.max;
+});
+
 function formatNumber(value: number | null): string {
   return value === null ? '' : String(value);
 }
@@ -55,6 +70,31 @@ function parseDraft(raw: string): {
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed)) return { kind: 'invalid' };
   return { kind: 'valid', value: parsed };
+}
+
+function decimalPrecision(value: number): number {
+  const text = String(value);
+  const dot = text.indexOf('.');
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+function stepBy(direction: 1 | -1) {
+  if (isDisabled.value) return;
+  const delta = (Number.isFinite(props.step) && props.step > 0 ? props.step : 1) * direction;
+  const parsed = parseDraft(draftText.value);
+  const base =
+    parsed.kind === 'valid' && parsed.value !== undefined
+      ? parsed.value
+      : (props.context.value ?? (props.min !== undefined && props.min > 0 ? props.min : 0));
+  const precision = Math.max(decimalPrecision(base), decimalPrecision(Math.abs(delta)));
+  let next = Number((base + delta).toFixed(precision));
+  if (props.min !== undefined && next < props.min) next = props.min;
+  if (props.max !== undefined && next > props.max) next = props.max;
+  if (!Number.isFinite(next)) return;
+  draftText.value = formatNumber(next);
+  isPending.value = false;
+  props.context.setDraftPending(false);
+  props.context.update(next);
 }
 
 watch(
@@ -94,6 +134,16 @@ function handleInput(nextRaw: string) {
   props.context.setDraftPending(true);
 }
 
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    stepBy(1);
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    stepBy(-1);
+  }
+}
+
 function handleBlur() {
   props.context.blur();
 }
@@ -121,20 +171,53 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
     <span v-if="prefix" aria-hidden="true" class="shrink-0 text-xs text-muted-foreground">{{
       prefix
     }}</span>
-    <Input
-      :id="context.inputId"
-      type="text"
-      inputmode="decimal"
-      :model-value="draftText"
-      :placeholder="placeholder"
-      :disabled="context.disabled"
-      :readonly="context.readonly"
-      :aria-invalid="Boolean(context.errors.length)"
-      :aria-describedby="describedBy"
-      class="min-w-0 flex-1 tabular-nums"
-      @update:model-value="(next) => handleInput(String(next))"
-      @blur="handleBlur"
-    />
+    <div class="relative flex min-w-0 flex-1 items-center">
+      <Button
+        v-if="controls"
+        type="button"
+        variant="ghost"
+        size="icon"
+        data-slot="number-decrement"
+        class="absolute top-1/2 left-0.5 z-10 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        :disabled="!canDecrement"
+        :aria-label="t('form.number.decrement')"
+        @click="stepBy(-1)"
+      >
+        <Minus class="size-3.5" aria-hidden="true" />
+      </Button>
+      <Input
+        :id="context.inputId"
+        type="text"
+        inputmode="decimal"
+        role="spinbutton"
+        :aria-valuemin="min"
+        :aria-valuemax="max"
+        :aria-valuenow="context.value ?? undefined"
+        :model-value="draftText"
+        :placeholder="placeholder"
+        :disabled="context.disabled"
+        :readonly="context.readonly"
+        :aria-invalid="Boolean(context.errors.length)"
+        :aria-describedby="describedBy"
+        :class="['min-w-0 flex-1 tabular-nums', controls ? 'px-9 text-center' : '']"
+        @update:model-value="(next) => handleInput(String(next))"
+        @keydown="handleKeydown"
+        @blur="handleBlur"
+      />
+      <Button
+        v-if="controls"
+        type="button"
+        variant="ghost"
+        size="icon"
+        data-slot="number-increment"
+        class="absolute top-1/2 right-0.5 z-10 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        :disabled="!canIncrement"
+        :aria-label="t('form.number.increment')"
+        @click="stepBy(1)"
+      >
+        <Plus class="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
     <span v-if="suffix" aria-hidden="true" class="shrink-0 text-xs text-muted-foreground">{{
       suffix
     }}</span>

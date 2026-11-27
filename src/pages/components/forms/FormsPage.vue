@@ -292,6 +292,9 @@ const fields = computed(
         group: 'basic',
         control: 'number',
         props: {
+          min: 0,
+          max: 120,
+          step: 1,
           placeholder: t('pages.forms.fields.agePlaceholder'),
           suffix: t('pages.forms.fields.ageSuffix'),
           clearable: true,

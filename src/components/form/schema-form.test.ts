@@ -495,6 +495,39 @@ test('number control keeps 0 valid, clears to null, blocks invalid drafts withou
   expect(save).toHaveBeenLastCalledWith({ count: null });
 });
 
+test('number stepper buttons and arrow keys respect step, min, and max bounds', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { qty: 1 as number | null },
+    fields: [
+      {
+        name: 'qty',
+        label: '件数',
+        control: 'number',
+        props: { min: 0, max: 2, step: 0.5 },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  const input = wrapper.get('input[id$="-qty"]');
+  const inc = wrapper.get('[data-slot="number-increment"]');
+  const dec = wrapper.get('[data-slot="number-decrement"]');
+
+  await inc.trigger('click');
+  expect((input.element as HTMLInputElement).value).toBe('1.5');
+  await input.trigger('keydown', { key: 'ArrowUp' });
+  expect((input.element as HTMLInputElement).value).toBe('2');
+  expect(inc.attributes('disabled')).toBeDefined();
+
+  await dec.trigger('click');
+  await input.trigger('keydown', { key: 'ArrowDown' });
+  expect((input.element as HTMLInputElement).value).toBe('1');
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ qty: 1 });
+});
+
 test('numeric select, multi-select, and nullable date preserve exact types and null clears', async () => {
   const save = vi.fn(async (values: unknown) => values);
   const wrapper = form({

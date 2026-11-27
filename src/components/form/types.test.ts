@@ -138,10 +138,10 @@ function rejectedContracts() {
   const wrongCheckbox: FormField<Profile> = { name: 'name', label: '', control: 'checkbox' };
   // @ts-expect-error string values cannot use number control
   const wrongNumber: FormField<Profile> = { name: 'name', label: '', control: 'number' };
-  // @ts-expect-error non-nullable number cannot use number control because clearing emits null
   const nonNullableNumber: FormField<{ count: number }> = {
     name: 'count',
     label: '',
+    // @ts-expect-error non-nullable number cannot use number control because clearing emits null
     control: 'number',
   };
   // @ts-expect-error number select cannot accept string options

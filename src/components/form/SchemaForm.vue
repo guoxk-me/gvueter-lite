@@ -15,13 +15,7 @@ import {
 } from 'vue';
 
 import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { X } from '@lucide/vue';
 
 import { useForm } from '@tanstack/vue-form';
 import { cn } from 'cn';
@@ -29,11 +23,7 @@ import { ApiError } from '@/http/api-error';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
-import FormSelectField from './FormSelectField.vue';
-import FormDateField from './FormDateField.vue';
-import FormNumberRangeField from './FormNumberRangeField.vue';
-import FormPasswordField from './FormPasswordField.vue';
-import FormNumberField from './FormNumberField.vue';
+import SchemaFieldControl, { type RuntimeFormField } from './SchemaFieldControl.vue';
 import { readField, omitField, writeField } from './field-path';
 import type {
   FormSlots,
@@ -45,6 +35,7 @@ import type {
   FieldState,
   FieldContext,
   NumberRangeValue,
+  UploadedFileItem,
   SubmitValues,
   SubmitOutcome,
   GuardOutcome,
@@ -80,6 +71,7 @@ const initial = copySnapshot(props.initialValues);
 // AI modified: retain field-level baselines so one restored filter does not accept other drafts.
 const baseline = shallowRef(copySnapshot(initial));
 const errors = shallowRef<Record<string, string[]>>({});
+const arrayErrors = shallowRef<Record<string, Record<string, string[]>>>({});
 const crossErrors = shallowRef<Record<string, string[]>>({});
 const serverErrors = shallowRef<Record<string, string>>({});
 const touched = shallowRef<ReadonlySet<string>>(new Set());
@@ -202,6 +194,11 @@ function crossTargetsForField(fieldName: string): Set<string> {
 async function checkField(field: FormField<T>) {
   if (!participates(field)) {
     errors.value = { ...errors.value, [field.name]: [] };
+    if (arrayErrors.value[field.name]) {
+      const nextArr = { ...arrayErrors.value };
+      delete nextArr[field.name];
+      arrayErrors.value = nextArr;
+    }
     return;
   }
   const before = revision;
@@ -209,6 +206,9 @@ async function checkField(field: FormField<T>) {
   const builtInErrors: string[] = [];
   if (field.control === 'number' && drafts.value.has(field.name)) {
     builtInErrors.push(t('form.number.invalid'));
+  }
+  if (field.control === 'upload' && drafts.value.has(field.name)) {
+    builtInErrors.push(t('form.upload.pendingError'));
   }
   if (
     field.control === 'number-range' &&
@@ -218,6 +218,37 @@ async function checkField(field: FormField<T>) {
     currentValue.min > currentValue.max
   ) {
     builtInErrors.push(t('form.numberRange.invalidOrder'));
+  }
+  if (field.control === 'field-array' && Array.isArray(currentValue)) {
+    const itemMap: Record<string, string[]> = {};
+    let hasItemError = false;
+    const itemFields = field.props.itemFields as readonly {
+      readonly name: string;
+      readonly rule?: {
+        readonly '~standard': {
+          validate: (
+            value: unknown,
+          ) =>
+            | Promise<{ issues?: readonly { message: string }[] }>
+            | { issues?: readonly { message: string }[] };
+        };
+      };
+    }[];
+    for (let index = 0; index < currentValue.length; index++) {
+      const row = currentValue[index] as Record<string, unknown>;
+      for (const subField of itemFields) {
+        if (!subField.rule) continue;
+        const subVal = readField(row, subField.name);
+        const result = await toRaw(subField.rule)['~standard'].validate(subVal);
+        if (!alive || before !== revision) return;
+        if (result.issues?.length) {
+          itemMap[`${index}.${subField.name}`] = result.issues.map((issue) => issue.message);
+          hasItemError = true;
+        }
+      }
+    }
+    arrayErrors.value = { ...arrayErrors.value, [field.name]: itemMap };
+    if (hasItemError) builtInErrors.push(t('form.array.invalidItems'));
   }
   // AI modified: schemas supplied inside reactive field configs retain non-proxy Zod internals.
   const issues =
@@ -345,6 +376,7 @@ async function reset(): Promise<GuardOutcome> {
   form.reset(copySnapshot(initial) as Record<string, unknown>);
   baseline.value = copySnapshot(initial);
   errors.value = {};
+  arrayErrors.value = {};
   crossErrors.value = {};
   serverErrors.value = {};
   drafts.value = new Set();
@@ -404,6 +436,8 @@ type RuntimeFieldValue =
   | null
   | readonly string[]
   | readonly number[]
+  | readonly UploadedFileItem[]
+  | readonly Record<string, unknown>[]
   | NumberRangeValue;
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -413,6 +447,12 @@ function isStringArray(value: unknown): value is readonly string[] {
 }
 function isNumberArray(value: unknown): value is readonly number[] {
   return Array.isArray(value) && value.every((item) => isFiniteNumber(item));
+}
+function isObjectArray(value: unknown): value is readonly Record<string, unknown>[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
+  );
 }
 function isNumberRange(value: unknown): value is NumberRangeValue {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -424,8 +464,11 @@ function isNumberRange(value: unknown): value is NumberRangeValue {
 }
 function isValidValueForControl(control: FormField<T>['control'], value: unknown): boolean {
   if (control === 'switch' || control === 'checkbox') return typeof value === 'boolean';
-  if (control === 'number') return value === null || isFiniteNumber(value);
-  if (control === 'select') {
+  if (control === 'number' || control === 'slider') return value === null || isFiniteNumber(value);
+  if (control === 'radio-group') {
+    return value === null || typeof value === 'string' || isFiniteNumber(value);
+  }
+  if (control === 'select' || control === 'tree-select') {
     return (
       value === null ||
       typeof value === 'string' ||
@@ -434,30 +477,57 @@ function isValidValueForControl(control: FormField<T>['control'], value: unknown
       isNumberArray(value)
     );
   }
-  if (control === 'multi-select') return isStringArray(value) || isNumberArray(value);
-  if (control === 'date') return value === null || typeof value === 'string';
+  if (control === 'multi-select' || control === 'checkbox-group') {
+    return isStringArray(value) || isNumberArray(value);
+  }
+  if (control === 'tags-input') return isStringArray(value);
+  if (control === 'upload' || control === 'field-array') return isObjectArray(value);
+  if (control === 'date' || control === 'time' || control === 'datetime') {
+    return value === null || typeof value === 'string';
+  }
   if (control === 'number-range') return isNumberRange(value);
   return typeof value === 'string';
 }
 function isCompatibleFieldValue(field: FormField<T>, next: unknown): boolean {
   if (!isValidValueForControl(field.control, next)) return false;
   const expected = readField(initial, field.name);
+  if (field.control === 'upload' || field.control === 'field-array') {
+    return isObjectArray(next);
+  }
+  if (field.control === 'tags-input') return isStringArray(next);
   if (Array.isArray(expected)) {
     if (!Array.isArray(next)) return false;
-    if (field.control === 'select' || field.control === 'multi-select') {
+    if (
+      field.control === 'select' ||
+      field.control === 'multi-select' ||
+      field.control === 'checkbox-group'
+    ) {
+      const opts = field.props.options ?? [];
       const hasNumberOption =
         expected.some((item) => typeof item === 'number') ||
-        (field.props.options?.some(
-          (opt) => typeof opt !== 'string' && typeof opt.value === 'number',
-        ) ??
-          false);
+        opts.some((opt) => typeof opt !== 'string' && typeof opt.value === 'number');
       return hasNumberOption ? isNumberArray(next) : isStringArray(next) || isNumberArray(next);
     }
     return isStringArray(next) || isNumberArray(next);
   }
   if (isNumberRange(expected)) return isNumberRange(next);
-  if (field.control === 'number') return next === null || isFiniteNumber(next);
-  if (field.control === 'date') return next === null || typeof next === 'string';
+  if (field.control === 'number' || field.control === 'slider') {
+    return next === null || isFiniteNumber(next);
+  }
+  if (field.control === 'date' || field.control === 'time' || field.control === 'datetime') {
+    return next === null || typeof next === 'string';
+  }
+  if (field.control === 'radio-group') {
+    const hasNumberOption =
+      typeof expected === 'number' ||
+      field.props.options.some((opt) => typeof opt !== 'string' && typeof opt.value === 'number');
+    return hasNumberOption
+      ? next === null || isFiniteNumber(next)
+      : next === null || typeof next === 'string';
+  }
+  if (field.control === 'tree-select') {
+    return next === null || typeof next === 'string' || isFiniteNumber(next);
+  }
   if (field.control === 'select') {
     const hasNumberOption =
       typeof expected === 'number' ||
@@ -479,8 +549,26 @@ function emptyValueForField(field: FormField<T>): RuntimeFieldValue {
   const initialVal = readField(initial, field.name);
   if (field.control === 'switch' || field.control === 'checkbox') return false;
   if (field.control === 'number') return null;
+  if (field.control === 'slider') return initialVal === null ? null : (field.props?.min ?? 0);
   if (field.control === 'number-range') return { min: null, max: null };
-  if (field.control === 'multi-select') return [];
+  if (
+    field.control === 'multi-select' ||
+    field.control === 'checkbox-group' ||
+    field.control === 'tags-input' ||
+    field.control === 'upload' ||
+    field.control === 'field-array'
+  ) {
+    return [];
+  }
+  if (field.control === 'tree-select') {
+    return Array.isArray(initialVal) || field.props.multiple ? [] : null;
+  }
+  if (field.control === 'radio-group') {
+    const hasNumberOption =
+      typeof initialVal === 'number' ||
+      field.props.options.some((opt) => typeof opt !== 'string' && typeof opt.value === 'number');
+    return field.props.nullable || initialVal === null || hasNumberOption ? null : '';
+  }
   if (field.control === 'select') {
     if (Array.isArray(initialVal)) return [];
     const hasNumberOption =
@@ -492,7 +580,7 @@ function emptyValueForField(field: FormField<T>): RuntimeFieldValue {
     if (field.props.nullable || initialVal === null || hasNumberOption) return null;
     return '';
   }
-  if (field.control === 'date') {
+  if (field.control === 'date' || field.control === 'time' || field.control === 'datetime') {
     return field.props?.nullable || initialVal === null ? null : '';
   }
   return '';
@@ -535,20 +623,7 @@ function cascadeClearFrom(originPath: string): Set<string> {
   }
   return affectedTargets;
 }
-function isInputClearable(field: FormField<T>): boolean {
-  return field.control === 'input' && (field.props?.clearable ?? props.defaultClearable);
-}
-function inputControlProps(field: FormField<T>) {
-  if (field.control !== 'input' || !field.props) return undefined;
-  const { clearable: _clearable, ...rest } = field.props;
-  return rest;
-}
-function checkboxControlProps(field: FormField<T>) {
-  if (field.control !== 'checkbox' || !field.props) return undefined;
-  const { text: _text, ...rest } = field.props;
-  return rest;
-}
-function clearInputField(name: string, context: FieldContext<RuntimeFieldValue>) {
+function clearInputField(name: string, context: FieldContext<unknown>) {
   context.update('');
   focusHandlers.get(name)?.();
 }
@@ -770,161 +845,16 @@ defineExpose({
                 v-bind="context"
               />
               <RenderField v-else-if="field.render" :content="() => renderField(field, context)" />
-              <div
-                v-else-if="field.control === 'input' && isInputClearable(field)"
-                data-slot="field-input-wrap"
-                class="flex min-w-0 flex-1 items-center gap-0.5"
-              >
-                <Input
-                  v-bind="inputControlProps(field)"
-                  :id="context.inputId"
-                  :ref="(el) => registerElement(field.name, el)"
-                  :model-value="String(context.value)"
-                  :disabled="context.disabled"
-                  :readonly="context.readonly"
-                  :aria-invalid="Boolean(context.errors.length)"
-                  :aria-describedby="
-                    [context.descriptionId, context.errors.length ? context.errorId : '']
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  "
-                  class="min-w-0 flex-1"
-                  @update:model-value="(next) => context.update(String(next))"
-                  @blur="context.blur"
-                />
-                <Button
-                  v-if="
-                    String(context.value).length > 0 &&
-                    !context.disabled &&
-                    !context.readonly &&
-                    !context.isSubmitting
-                  "
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-slot="field-clear"
-                  class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                  :aria-label="t('form.input.clearLabel')"
-                  @click="clearInputField(field.name, context)"
-                >
-                  <X class="size-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-              <Input
-                v-else-if="field.control === 'input'"
-                v-bind="inputControlProps(field)"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="String(context.value)"
-                :disabled="context.disabled"
-                :readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="(next) => context.update(String(next))"
-                @blur="context.blur"
-              />
-              <Textarea
-                v-else-if="field.control === 'textarea'"
-                v-bind="field.props"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="String(context.value)"
-                :disabled="context.disabled"
-                :readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="(next) => context.update(String(next))"
-                @blur="context.blur"
-              />
-              <FormPasswordField
-                v-else-if="field.control === 'password'"
-                v-bind="field.props"
-                :context="context as FieldContext<string>"
-              />
-              <FormNumberField
-                v-else-if="field.control === 'number'"
-                v-bind="field.props"
-                :context="context as FieldContext<number | null>"
-              />
-              <FormSelectField
-                v-else-if="field.control === 'select' || field.control === 'multi-select'"
-                v-bind="field.props"
-                :multiple="field.control === 'multi-select' ? true : field.props.multiple"
+              <SchemaFieldControl
+                v-else
+                :field="field as unknown as RuntimeFormField"
+                :context="context as FieldContext<unknown>"
                 :form-values="values"
-                :context="
-                  context as FieldContext<
-                    string | number | null | readonly string[] | readonly number[]
-                  >
-                "
+                :default-clearable="defaultClearable"
+                :array-errors="arrayErrors[field.name]"
+                :register-element="registerElement"
+                :clear-input-field="clearInputField"
               />
-              <FormDateField
-                v-else-if="field.control === 'date' || field.control === 'date-range'"
-                v-bind="field.props"
-                :label="field.label"
-                :range="field.control === 'date-range'"
-                :context="context as FieldContext<string | null>"
-              />
-              <FormNumberRangeField
-                v-else-if="field.control === 'number-range'"
-                v-bind="field.props"
-                :label="field.label"
-                :context="context as FieldContext<NumberRangeValue>"
-              />
-              <div
-                v-else-if="field.control === 'checkbox'"
-                data-slot="field-checkbox-control"
-                class="flex items-center gap-2"
-              >
-                <Checkbox
-                  v-bind="checkboxControlProps(field)"
-                  :id="context.inputId"
-                  :ref="(el) => registerElement(field.name, el)"
-                  :model-value="context.value === true"
-                  :disabled="context.disabled || context.readonly"
-                  :aria-readonly="context.readonly"
-                  :aria-invalid="Boolean(context.errors.length)"
-                  :aria-describedby="
-                    [context.descriptionId, context.errors.length ? context.errorId : '']
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  "
-                  @update:model-value="(next) => context.update(next === true)"
-                  @blur="context.blur"
-                />
-                <Label
-                  v-if="field.props?.text"
-                  :for="context.inputId"
-                  class="text-sm leading-none font-normal text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-                >
-                  {{ field.props.text }}
-                </Label>
-              </div>
-              <div v-else data-slot="field-switch-control" class="flex items-center">
-                <Switch
-                  v-bind="field.props"
-                  :id="context.inputId"
-                  :ref="(el) => registerElement(field.name, el)"
-                  :model-value="context.value === true"
-                  :disabled="context.disabled || context.readonly"
-                  :aria-readonly="context.readonly"
-                  :aria-invalid="Boolean(context.errors.length)"
-                  :aria-describedby="
-                    [context.descriptionId, context.errors.length ? context.errorId : '']
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  "
-                  @update:model-value="context.update"
-                  @blur="context.blur"
-                />
-              </div>
               <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
               <FieldDescription v-if="field.description" :id="context.descriptionId">{{
                 field.description
@@ -964,161 +894,16 @@ defineExpose({
               v-bind="context"
             />
             <RenderField v-else-if="field.render" :content="() => renderField(field, context)" />
-            <div
-              v-else-if="field.control === 'input' && isInputClearable(field)"
-              data-slot="field-input-wrap"
-              class="flex min-w-0 flex-1 items-center gap-0.5"
-            >
-              <Input
-                v-bind="inputControlProps(field)"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="String(context.value)"
-                :disabled="context.disabled"
-                :readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                class="min-w-0 flex-1"
-                @update:model-value="(next) => context.update(String(next))"
-                @blur="context.blur"
-              />
-              <Button
-                v-if="
-                  String(context.value).length > 0 &&
-                  !context.disabled &&
-                  !context.readonly &&
-                  !context.isSubmitting
-                "
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-slot="field-clear"
-                class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                :aria-label="t('form.input.clearLabel')"
-                @click="clearInputField(field.name, context)"
-              >
-                <X class="size-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-            <Input
-              v-else-if="field.control === 'input'"
-              v-bind="inputControlProps(field)"
-              :id="context.inputId"
-              :ref="(el) => registerElement(field.name, el)"
-              :model-value="String(context.value)"
-              :disabled="context.disabled"
-              :readonly="context.readonly"
-              :aria-invalid="Boolean(context.errors.length)"
-              :aria-describedby="
-                [context.descriptionId, context.errors.length ? context.errorId : '']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              "
-              @update:model-value="(next) => context.update(String(next))"
-              @blur="context.blur"
-            />
-            <Textarea
-              v-else-if="field.control === 'textarea'"
-              v-bind="field.props"
-              :id="context.inputId"
-              :ref="(el) => registerElement(field.name, el)"
-              :model-value="String(context.value)"
-              :disabled="context.disabled"
-              :readonly="context.readonly"
-              :aria-invalid="Boolean(context.errors.length)"
-              :aria-describedby="
-                [context.descriptionId, context.errors.length ? context.errorId : '']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              "
-              @update:model-value="(next) => context.update(String(next))"
-              @blur="context.blur"
-            />
-            <FormPasswordField
-              v-else-if="field.control === 'password'"
-              v-bind="field.props"
-              :context="context as FieldContext<string>"
-            />
-            <FormNumberField
-              v-else-if="field.control === 'number'"
-              v-bind="field.props"
-              :context="context as FieldContext<number | null>"
-            />
-            <FormSelectField
-              v-else-if="field.control === 'select' || field.control === 'multi-select'"
-              v-bind="field.props"
-              :multiple="field.control === 'multi-select' ? true : field.props.multiple"
+            <SchemaFieldControl
+              v-else
+              :field="field as unknown as RuntimeFormField"
+              :context="context as FieldContext<unknown>"
               :form-values="values"
-              :context="
-                context as FieldContext<
-                  string | number | null | readonly string[] | readonly number[]
-                >
-              "
+              :default-clearable="defaultClearable"
+              :array-errors="arrayErrors[field.name]"
+              :register-element="registerElement"
+              :clear-input-field="clearInputField"
             />
-            <FormDateField
-              v-else-if="field.control === 'date' || field.control === 'date-range'"
-              v-bind="field.props"
-              :label="field.label"
-              :range="field.control === 'date-range'"
-              :context="context as FieldContext<string | null>"
-            />
-            <FormNumberRangeField
-              v-else-if="field.control === 'number-range'"
-              v-bind="field.props"
-              :label="field.label"
-              :context="context as FieldContext<NumberRangeValue>"
-            />
-            <div
-              v-else-if="field.control === 'checkbox'"
-              data-slot="field-checkbox-control"
-              class="flex items-center gap-2"
-            >
-              <Checkbox
-                v-bind="checkboxControlProps(field)"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="context.value === true"
-                :disabled="context.disabled || context.readonly"
-                :aria-readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="(next) => context.update(next === true)"
-                @blur="context.blur"
-              />
-              <Label
-                v-if="field.props?.text"
-                :for="context.inputId"
-                class="text-sm leading-none font-normal text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-              >
-                {{ field.props.text }}
-              </Label>
-            </div>
-            <div v-else data-slot="field-switch-control" class="flex items-center">
-              <Switch
-                v-bind="field.props"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="context.value === true"
-                :disabled="context.disabled || context.readonly"
-                :aria-readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="context.update"
-                @blur="context.blur"
-              />
-            </div>
             <FieldDescription v-if="field.description" :id="context.descriptionId">{{
               field.description
             }}</FieldDescription>
@@ -1150,161 +935,16 @@ defineExpose({
               v-bind="context"
             />
             <RenderField v-else-if="field.render" :content="() => renderField(field, context)" />
-            <div
-              v-else-if="field.control === 'input' && isInputClearable(field)"
-              data-slot="field-input-wrap"
-              class="flex min-w-0 flex-1 items-center gap-0.5"
-            >
-              <Input
-                v-bind="inputControlProps(field)"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="String(context.value)"
-                :disabled="context.disabled"
-                :readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                class="min-w-0 flex-1"
-                @update:model-value="(next) => context.update(String(next))"
-                @blur="context.blur"
-              />
-              <Button
-                v-if="
-                  String(context.value).length > 0 &&
-                  !context.disabled &&
-                  !context.readonly &&
-                  !context.isSubmitting
-                "
-                type="button"
-                variant="ghost"
-                size="icon"
-                data-slot="field-clear"
-                class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
-                :aria-label="t('form.input.clearLabel')"
-                @click="clearInputField(field.name, context)"
-              >
-                <X class="size-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-            <Input
-              v-else-if="field.control === 'input'"
-              v-bind="inputControlProps(field)"
-              :id="context.inputId"
-              :ref="(el) => registerElement(field.name, el)"
-              :model-value="String(context.value)"
-              :disabled="context.disabled"
-              :readonly="context.readonly"
-              :aria-invalid="Boolean(context.errors.length)"
-              :aria-describedby="
-                [context.descriptionId, context.errors.length ? context.errorId : '']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              "
-              @update:model-value="(next) => context.update(String(next))"
-              @blur="context.blur"
-            />
-            <Textarea
-              v-else-if="field.control === 'textarea'"
-              v-bind="field.props"
-              :id="context.inputId"
-              :ref="(el) => registerElement(field.name, el)"
-              :model-value="String(context.value)"
-              :disabled="context.disabled"
-              :readonly="context.readonly"
-              :aria-invalid="Boolean(context.errors.length)"
-              :aria-describedby="
-                [context.descriptionId, context.errors.length ? context.errorId : '']
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              "
-              @update:model-value="(next) => context.update(String(next))"
-              @blur="context.blur"
-            />
-            <FormPasswordField
-              v-else-if="field.control === 'password'"
-              v-bind="field.props"
-              :context="context as FieldContext<string>"
-            />
-            <FormNumberField
-              v-else-if="field.control === 'number'"
-              v-bind="field.props"
-              :context="context as FieldContext<number | null>"
-            />
-            <FormSelectField
-              v-else-if="field.control === 'select' || field.control === 'multi-select'"
-              v-bind="field.props"
-              :multiple="field.control === 'multi-select' ? true : field.props.multiple"
+            <SchemaFieldControl
+              v-else
+              :field="field as unknown as RuntimeFormField"
+              :context="context as FieldContext<unknown>"
               :form-values="values"
-              :context="
-                context as FieldContext<
-                  string | number | null | readonly string[] | readonly number[]
-                >
-              "
+              :default-clearable="defaultClearable"
+              :array-errors="arrayErrors[field.name]"
+              :register-element="registerElement"
+              :clear-input-field="clearInputField"
             />
-            <FormDateField
-              v-else-if="field.control === 'date' || field.control === 'date-range'"
-              v-bind="field.props"
-              :label="field.label"
-              :range="field.control === 'date-range'"
-              :context="context as FieldContext<string | null>"
-            />
-            <FormNumberRangeField
-              v-else-if="field.control === 'number-range'"
-              v-bind="field.props"
-              :label="field.label"
-              :context="context as FieldContext<NumberRangeValue>"
-            />
-            <div
-              v-else-if="field.control === 'checkbox'"
-              data-slot="field-checkbox-control"
-              class="flex items-center gap-2"
-            >
-              <Checkbox
-                v-bind="checkboxControlProps(field)"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="context.value === true"
-                :disabled="context.disabled || context.readonly"
-                :aria-readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="(next) => context.update(next === true)"
-                @blur="context.blur"
-              />
-              <Label
-                v-if="field.props?.text"
-                :for="context.inputId"
-                class="text-sm leading-none font-normal text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-              >
-                {{ field.props.text }}
-              </Label>
-            </div>
-            <div v-else data-slot="field-switch-control" class="flex items-center">
-              <Switch
-                v-bind="field.props"
-                :id="context.inputId"
-                :ref="(el) => registerElement(field.name, el)"
-                :model-value="context.value === true"
-                :disabled="context.disabled || context.readonly"
-                :aria-readonly="context.readonly"
-                :aria-invalid="Boolean(context.errors.length)"
-                :aria-describedby="
-                  [context.descriptionId, context.errors.length ? context.errorId : '']
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                "
-                @update:model-value="context.update"
-                @blur="context.blur"
-              />
-            </div>
             <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
             <FieldDescription v-if="field.description" :id="context.descriptionId">{{
               field.description

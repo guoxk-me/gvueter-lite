@@ -432,7 +432,8 @@ type NullableStringFieldControl<T> =
     }
   | {
       control: 'tree-select';
-      props: TreeSelectFieldProps<string>;
+      // AI modified: scalar fields can only use single selection.
+      props: TreeSelectFieldProps<string> & { multiple?: false };
     }
   | {
       control: 'date';
@@ -471,7 +472,7 @@ type NullableNumberFieldControl<T> =
     }
   | {
       control: 'tree-select';
-      props: TreeSelectFieldProps<number>;
+      props: TreeSelectFieldProps<number> & { multiple?: false };
     };
 
 type StringArrayFieldControl<T> =

@@ -23,7 +23,10 @@ import { ApiError } from '@/http/api-error';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
-import SchemaFieldControl, { type RuntimeFormField } from './SchemaFieldControl.vue';
+import SchemaFieldControl, {
+  type FieldControlContext,
+  type RuntimeFormField,
+} from './SchemaFieldControl.vue';
 import { readField, omitField, writeField } from './field-path';
 import type {
   FormSlots,
@@ -76,6 +79,9 @@ const crossErrors = shallowRef<Record<string, string[]>>({});
 const serverErrors = shallowRef<Record<string, string>>({});
 const touched = shallowRef<ReadonlySet<string>>(new Set());
 const drafts = shallowRef<ReadonlySet<string>>(new Set());
+// AI modified: signal when a reset or programmatic replacement discards local control state.
+const resetRevision = shallowRef(0);
+const fieldResetRevisions = shallowRef<Record<string, number>>({});
 const message = shallowRef('');
 const isSubmitting = shallowRef(false);
 // AI modified: a verified unknown write must not allow the same editor to replay its submission.
@@ -191,6 +197,45 @@ function crossTargetsForField(fieldName: string): Set<string> {
   }
   return targets;
 }
+// AI modified: validate row controls rendered through the shared dispatcher, including child arrays.
+async function checkArrayRows(
+  rows: readonly Record<string, unknown>[],
+  fields: readonly RuntimeFormField[],
+  before: number,
+  path = '',
+  errors: Record<string, string[]> = {},
+): Promise<boolean> {
+  let hasErrors = false;
+  for (const [index, row] of rows.entries()) {
+    for (const field of fields) {
+      if (
+        [field.hidden, field.disabled, field.readonly].some((state) =>
+          typeof state === 'function' ? state(row) : state,
+        )
+      )
+        continue;
+      const fieldPath = `${path}${index}.${field.name}`;
+      const value = readField(row, field.name);
+      const fieldErrors: string[] = [];
+      if (field.control === 'field-array' && isObjectArray(value)) {
+        const nestedFields = field.props?.itemFields as readonly RuntimeFormField[];
+        if (await checkArrayRows(value, nestedFields, before, `${fieldPath}.`, errors)) {
+          fieldErrors.push(t('form.array.invalidItems'));
+        }
+      }
+      if (field.rule && !fieldErrors.length) {
+        const result = await toRaw(field.rule)['~standard'].validate(value);
+        fieldErrors.push(...(result.issues?.map((issue) => issue.message) ?? []));
+      }
+      if (!alive || before !== revision) return false;
+      if (fieldErrors.length) {
+        errors[fieldPath] = fieldErrors;
+        hasErrors = true;
+      }
+    }
+  }
+  return hasErrors;
+}
 async function checkField(field: FormField<T>) {
   if (!participates(field)) {
     errors.value = { ...errors.value, [field.name]: [] };
@@ -207,6 +252,9 @@ async function checkField(field: FormField<T>) {
   if (field.control === 'number' && drafts.value.has(field.name)) {
     builtInErrors.push(t('form.number.invalid'));
   }
+  if (field.control === 'pin-input' && drafts.value.has(field.name)) {
+    builtInErrors.push(t('form.pinInvalid'));
+  }
   if (field.control === 'upload' && drafts.value.has(field.name)) {
     builtInErrors.push(t('form.upload.pendingError'));
   }
@@ -219,35 +267,13 @@ async function checkField(field: FormField<T>) {
   ) {
     builtInErrors.push(t('form.numberRange.invalidOrder'));
   }
-  if (field.control === 'field-array' && Array.isArray(currentValue)) {
-    const itemMap: Record<string, string[]> = {};
-    let hasItemError = false;
-    const itemFields = field.props.itemFields as readonly {
-      readonly name: string;
-      readonly rule?: {
-        readonly '~standard': {
-          validate: (
-            value: unknown,
-          ) =>
-            | Promise<{ issues?: readonly { message: string }[] }>
-            | { issues?: readonly { message: string }[] };
-        };
-      };
-    }[];
-    for (let index = 0; index < currentValue.length; index++) {
-      const row = currentValue[index] as Record<string, unknown>;
-      for (const subField of itemFields) {
-        if (!subField.rule) continue;
-        const subVal = readField(row, subField.name);
-        const result = await toRaw(subField.rule)['~standard'].validate(subVal);
-        if (!alive || before !== revision) return;
-        if (result.issues?.length) {
-          itemMap[`${index}.${subField.name}`] = result.issues.map((issue) => issue.message);
-          hasItemError = true;
-        }
-      }
-    }
-    arrayErrors.value = { ...arrayErrors.value, [field.name]: itemMap };
+  if (field.control === 'field-array' && isObjectArray(currentValue)) {
+    const itemErrors: Record<string, string[]> = {};
+    const itemFields = field.props.itemFields as unknown as readonly RuntimeFormField[];
+    const hasItemError = await checkArrayRows(currentValue, itemFields, before, '', itemErrors);
+    if (!alive || before !== revision) return;
+    arrayErrors.value = { ...arrayErrors.value, [field.name]: itemErrors };
+    // AI modified: row drafts already show their own error and block Save through the draft guard.
     if (hasItemError) builtInErrors.push(t('form.array.invalidItems'));
   }
   // AI modified: schemas supplied inside reactive field configs retain non-proxy Zod internals.
@@ -374,6 +400,8 @@ async function reset(): Promise<GuardOutcome> {
   if (!alive || !props.active || isSubmitting.value) return { status: 'blocked' };
   revision++;
   form.reset(copySnapshot(initial) as Record<string, unknown>);
+  resetRevision.value = revision;
+  fieldResetRevisions.value = {};
   baseline.value = copySnapshot(initial);
   errors.value = {};
   arrayErrors.value = {};
@@ -404,6 +432,8 @@ function restoreField(name: string): boolean {
   if (!writeField(nextBaseline, name, original)) return false;
   revision++;
   form.setFieldValue(name, copySnapshot(original));
+  fieldResetRevisions.value = { ...fieldResetRevisions.value, [name]: revision };
+  arrayErrors.value = { ...arrayErrors.value, [name]: {} };
   baseline.value = nextBaseline;
   errors.value = { ...errors.value, [name]: [] };
   crossErrors.value = { ...crossErrors.value, [name]: [] };
@@ -421,6 +451,8 @@ function syncField(name: string, value: unknown): boolean {
   if (!writeField(nextBaseline, name, nextValue)) return false;
   revision++;
   form.setFieldValue(name, copySnapshot(nextValue));
+  fieldResetRevisions.value = { ...fieldResetRevisions.value, [name]: revision };
+  arrayErrors.value = { ...arrayErrors.value, [name]: {} };
   baseline.value = nextBaseline;
   errors.value = { ...errors.value, [name]: [] };
   crossErrors.value = { ...crossErrors.value, [name]: [] };
@@ -561,7 +593,7 @@ function emptyValueForField(field: FormField<T>): RuntimeFieldValue {
     return [];
   }
   if (field.control === 'tree-select') {
-    return Array.isArray(initialVal) || field.props.multiple ? [] : null;
+    return Array.isArray(initialVal) ? [] : null;
   }
   if (field.control === 'radio-group') {
     const hasNumberOption =
@@ -604,53 +636,65 @@ function cascadeClearFrom(originPath: string): Set<string> {
       visited.add(candidate.name);
       const emptyVal = emptyValueForField(candidate);
       const currentVal = readField(values.value, candidate.name);
-      if (snapshotKey(currentVal) !== snapshotKey(emptyVal)) {
+      const didChange = snapshotKey(currentVal) !== snapshotKey(emptyVal);
+      const hasDraft = drafts.value.has(candidate.name);
+      if (!didChange && !hasDraft) continue;
+      fieldResetRevisions.value = { ...fieldResetRevisions.value, [candidate.name]: revision };
+      if (hasDraft) {
+        drafts.value = new Set([...drafts.value].filter((path) => path !== candidate.name));
+      }
+      arrayErrors.value = { ...arrayErrors.value, [candidate.name]: {} };
+      errors.value = { ...errors.value, [candidate.name]: [] };
+      const remainingServer = { ...serverErrors.value };
+      delete remainingServer[candidate.name];
+      serverErrors.value = remainingServer;
+      for (const target of crossTargetsForField(candidate.name)) affectedTargets.add(target);
+      if (didChange) {
         form.setFieldValue(
           String(candidate.name),
           Array.isArray(emptyVal) || isNumberRange(emptyVal) ? copySnapshot(emptyVal) : emptyVal,
         );
-        errors.value = { ...errors.value, [candidate.name]: [] };
-        const remainingServer = { ...serverErrors.value };
-        delete remainingServer[candidate.name];
-        serverErrors.value = remainingServer;
-        if (drafts.value.has(candidate.name)) {
-          drafts.value = new Set([...drafts.value].filter((path) => path !== candidate.name));
-        }
-        for (const target of crossTargetsForField(candidate.name)) affectedTargets.add(target);
         queue.push(candidate.name);
       }
     }
   }
   return affectedTargets;
 }
-function clearInputField(name: string, context: FieldContext<unknown>) {
-  context.update('');
-  focusHandlers.get(name)?.();
-}
-function fieldContext(field: FormField<T>): FieldContext<RuntimeFieldValue> {
+function fieldContext(field: FormField<T>): FieldControlContext<RuntimeFieldValue> {
   const current = readField(values.value, field.name);
   if (!isValidValueForControl(field.control, current))
     throw new Error(t('form.missingField', { name: String(field.name) }));
   const inputId = `${formId}-${field.name}`;
+  const draftRevision = () => fieldResetRevisions.value[field.name] ?? resetRevision.value;
+  const displayedRevision = draftRevision();
+  function updateCurrent(edit: (latest: RuntimeFieldValue) => RuntimeFieldValue | undefined) {
+    if (!alive || !canEdit(field) || displayedRevision !== draftRevision()) return false;
+    const latest = readField(values.value, field.name) as RuntimeFieldValue;
+    const next = edit(latest);
+    if (!isCompatibleFieldValue(field, next)) return false;
+    const didChange = snapshotKey(next) !== snapshotKey(latest);
+    revision++;
+    form.setFieldValue(
+      String(field.name),
+      Array.isArray(next) || isNumberRange(next) ? copySnapshot(next) : next,
+    );
+    const remaining = { ...serverErrors.value };
+    delete remaining[field.name];
+    serverErrors.value = remaining;
+    const affected = crossTargetsForField(field.name);
+    if (didChange) {
+      for (const target of cascadeClearFrom(field.name)) affected.add(target);
+    }
+    if (errors.value[field.name]?.length || touched.value.has(field.name)) void checkField(field);
+    if (affected.size) void checkCrossRules(affected);
+    return true;
+  }
   return {
     value: current as RuntimeFieldValue,
+    draftRevision,
+    updateCurrent,
     update(next) {
-      if (!canEdit(field) || !isCompatibleFieldValue(field, next)) return;
-      const didChange = snapshotKey(next) !== snapshotKey(current);
-      revision++;
-      form.setFieldValue(
-        String(field.name),
-        Array.isArray(next) || isNumberRange(next) ? copySnapshot(next) : next,
-      );
-      const remaining = { ...serverErrors.value };
-      delete remaining[field.name];
-      serverErrors.value = remaining;
-      const affected = crossTargetsForField(field.name);
-      if (didChange) {
-        for (const target of cascadeClearFrom(field.name)) affected.add(target);
-      }
-      if (errors.value[field.name]?.length || touched.value.has(field.name)) void checkField(field);
-      if (affected.size) void checkCrossRules(affected);
+      updateCurrent(() => next);
     },
     blur() {
       touched.value = new Set([...touched.value, field.name]);
@@ -671,11 +715,18 @@ function fieldContext(field: FormField<T>): FieldContext<RuntimeFieldValue> {
       else focusHandlers.delete(field.name);
     },
     setDraftPending(pending) {
-      if (!canEdit(field) || drafts.value.has(field.name) === pending) return;
+      if (
+        !alive ||
+        displayedRevision !== draftRevision() ||
+        (pending && !canEdit(field)) ||
+        drafts.value.has(field.name) === pending
+      )
+        return;
       const next = new Set(drafts.value);
       if (pending) next.add(field.name);
       else next.delete(field.name);
       drafts.value = next;
+      if (errors.value[field.name]?.length || touched.value.has(field.name)) void checkField(field);
     },
   };
 }
@@ -689,7 +740,11 @@ interface RenderedSection {
   title?: string;
   description?: string;
   columns: FormColumns;
-  items: { field: FormField<T>; context: FieldContext<RuntimeFieldValue>; visibleIndex: number }[];
+  items: {
+    field: FormField<T>;
+    context: FieldControlContext<RuntimeFieldValue>;
+    visibleIndex: number;
+  }[];
 }
 const sections = computed<RenderedSection[]>(() => {
   const allRows = rows.value;
@@ -747,15 +802,6 @@ function renderField(field: FormField<T>, context: FieldContext<RuntimeFieldValu
   return (field.render as ((context: FieldContext<RuntimeFieldValue>) => VNodeChild) | undefined)?.(
     context,
   );
-}
-function registerElement(name: string, element: unknown) {
-  const node = element && typeof element === 'object' && '$el' in element ? element.$el : element;
-  if (node instanceof HTMLElement)
-    focusHandlers.set(name, () => {
-      node.scrollIntoView?.({ block: 'nearest' });
-      node.focus();
-    });
-  else focusHandlers.delete(name);
 }
 watch(
   () =>
@@ -848,12 +894,10 @@ defineExpose({
               <SchemaFieldControl
                 v-else
                 :field="field as unknown as RuntimeFormField"
-                :context="context as FieldContext<unknown>"
+                :context="context as FieldControlContext<unknown>"
                 :form-values="values"
                 :default-clearable="defaultClearable"
                 :array-errors="arrayErrors[field.name]"
-                :register-element="registerElement"
-                :clear-input-field="clearInputField"
               />
               <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
               <FieldDescription v-if="field.description" :id="context.descriptionId">{{
@@ -897,12 +941,10 @@ defineExpose({
             <SchemaFieldControl
               v-else
               :field="field as unknown as RuntimeFormField"
-              :context="context as FieldContext<unknown>"
+              :context="context as FieldControlContext<unknown>"
               :form-values="values"
               :default-clearable="defaultClearable"
               :array-errors="arrayErrors[field.name]"
-              :register-element="registerElement"
-              :clear-input-field="clearInputField"
             />
             <FieldDescription v-if="field.description" :id="context.descriptionId">{{
               field.description
@@ -938,12 +980,10 @@ defineExpose({
             <SchemaFieldControl
               v-else
               :field="field as unknown as RuntimeFormField"
-              :context="context as FieldContext<unknown>"
+              :context="context as FieldControlContext<unknown>"
               :form-values="values"
               :default-clearable="defaultClearable"
               :array-errors="arrayErrors[field.name]"
-              :register-element="registerElement"
-              :clear-input-field="clearInputField"
             />
             <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
             <FieldDescription v-if="field.description" :id="context.descriptionId">{{

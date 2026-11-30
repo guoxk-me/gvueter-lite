@@ -2,6 +2,7 @@
 import { shallowRef, useTemplateRef, type HTMLAttributes } from 'vue';
 import { UploadCloud } from '@lucide/vue';
 import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
 
 const props = withDefaults(
   defineProps<{
@@ -26,7 +27,7 @@ const emit = defineEmits<{
 }>();
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
-const dropZone = useTemplateRef<HTMLButtonElement>('dropZone');
+const dropZone = useTemplateRef<InstanceType<typeof Button>>('dropZone');
 const isDragging = shallowRef(false);
 
 function openPicker() {
@@ -60,8 +61,10 @@ function handleDrop(event: DragEvent) {
 }
 
 function focus() {
-  dropZone.value?.scrollIntoView?.({ block: 'nearest' });
-  dropZone.value?.focus();
+  const button = dropZone.value?.$el;
+  if (!(button instanceof HTMLElement)) return;
+  button.scrollIntoView?.({ block: 'nearest' });
+  button.focus();
 }
 
 defineExpose({ focus, openPicker });
@@ -79,17 +82,19 @@ defineExpose({ focus, openPicker });
       :disabled="disabled"
       @change="handleChange"
     />
-    <button
+    <!-- AI modified: use the shared button for the visible file picker and drop zone. -->
+    <Button
       :id="id"
       ref="dropZone"
       type="button"
+      variant="outline"
       data-slot="file-upload-dropzone"
       :disabled="disabled"
       :aria-invalid="ariaInvalid"
       :aria-describedby="ariaDescribedby"
       :class="
         cn(
-          'flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-secondary/40 px-4 py-5 text-center transition-colors outline-none hover:bg-secondary/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50',
+          'h-auto w-full flex-col gap-1.5 rounded-lg border-dashed px-4 py-5 text-center whitespace-normal',
           isDragging && 'border-primary bg-primary/5',
           props.class,
         )
@@ -99,9 +104,9 @@ defineExpose({ focus, openPicker });
       @dragleave="handleDragLeave"
       @drop="handleDrop"
     >
-      <UploadCloud class="size-5 text-muted-foreground" aria-hidden="true" />
+      <UploadCloud data-icon="inline-start" class="text-muted-foreground" aria-hidden="true" />
       <span class="text-sm font-medium text-foreground">{{ label }}</span>
       <span v-if="hint" class="text-xs text-muted-foreground">{{ hint }}</span>
-    </button>
+    </Button>
   </div>
 </template>

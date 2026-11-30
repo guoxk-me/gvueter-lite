@@ -294,6 +294,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
       clear: 'Clear',
       timeLabel: 'Time',
     },
+    pinInvalid: 'Fill the empty slots in the code',
     tagsInput: {
       placeholder: 'Type and press Enter…',
       removeLabel: 'Remove {tag}',

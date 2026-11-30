@@ -6,7 +6,8 @@ import { FileText, Image as ImageIcon, RotateCw, Trash2, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { useAppI18n } from '@/locales';
-import type { FieldContext, UploadedFileItem } from './types';
+import type { FieldControlContext } from './SchemaFieldControl.vue';
+import type { UploadedFileItem } from './types';
 
 interface PendingUploadEntry {
   readonly localId: string;
@@ -24,7 +25,7 @@ const { t } = useAppI18n();
 
 const props = withDefaults(
   defineProps<{
-    context: FieldContext<readonly UploadedFileItem[]>;
+    context: FieldControlContext<readonly UploadedFileItem[]>;
     upload: (
       file: File,
       context: { signal: AbortSignal; onProgress: (percent: number) => void },
@@ -45,6 +46,7 @@ const props = withDefaults(
 
 const triggerRef = useTemplateRef<{ focus: () => void }>('triggerRef');
 const pendingItems = shallowRef<readonly PendingUploadEntry[]>([]);
+const completedUploads = new Map<string, UploadedFileItem>();
 const localValidationError = shallowRef('');
 let localSeq = 0;
 
@@ -68,8 +70,12 @@ const reachedMaxCount = computed(
     props.context.value.length + pendingItems.value.length >= props.maxCount,
 );
 
-watch(isUploading, (uploading) => {
-  props.context.setDraftPending(uploading);
+watch(isUploading, (uploading) => props.context.setDraftPending(uploading), { flush: 'sync' });
+
+// AI modified: invalidate local uploads even when reset leaves the saved file list unchanged.
+watch(() => props.context.draftRevision(), clearPendingUploads);
+watch(isDisabled, (disabled) => {
+  if (!disabled) commitCompletedUploads();
 });
 
 function formatBytes(bytes?: number): string {
@@ -107,10 +113,34 @@ function removePending(localId: string) {
     target.controller.abort();
     if (target.previewUrl) URL.revokeObjectURL(target.previewUrl);
   }
+  completedUploads.delete(localId);
   pendingItems.value = pendingItems.value.filter((item) => item.localId !== localId);
 }
 
+function clearPendingUploads() {
+  for (const entry of pendingItems.value) {
+    entry.controller.abort();
+    if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+  }
+  completedUploads.clear();
+  pendingItems.value = [];
+  localValidationError.value = '';
+}
+
+function commitCompletedUploads() {
+  if (isDisabled.value || !completedUploads.size) return;
+  // AI modified: use the live file list and keep completed uploads queued while submission is locked.
+  if (!props.context.updateCurrent((files) => [...files, ...completedUploads.values()])) return;
+  pendingItems.value = pendingItems.value.filter((entry) => {
+    if (!completedUploads.has(entry.localId)) return true;
+    if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+    return false;
+  });
+  completedUploads.clear();
+}
+
 async function runUpload(entry: PendingUploadEntry) {
+  const draftRevision = props.context.draftRevision();
   try {
     const uploaded = await props.upload(entry.file, {
       signal: entry.controller.signal,
@@ -119,14 +149,13 @@ async function runUpload(entry: PendingUploadEntry) {
         updatePending(entry.localId, (item) => ({ ...item, percent: clamped }));
       },
     });
-    if (entry.controller.signal.aborted) return;
+    if (entry.controller.signal.aborted || draftRevision !== props.context.draftRevision()) return;
     const stillPresent = pendingItems.value.some((item) => item.localId === entry.localId);
     if (!stillPresent) return;
-    if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
-    pendingItems.value = pendingItems.value.filter((item) => item.localId !== entry.localId);
-    props.context.update([...props.context.value, uploaded]);
+    completedUploads.set(entry.localId, uploaded);
+    commitCompletedUploads();
   } catch (error) {
-    if (entry.controller.signal.aborted) return;
+    if (entry.controller.signal.aborted || draftRevision !== props.context.draftRevision()) return;
     const errorMessage = error instanceof Error ? error.message : t('form.upload.failed');
     updatePending(entry.localId, (item) => ({
       ...item,
@@ -184,8 +213,9 @@ function handleFilesSelected(files: File[]) {
 }
 
 function retryUpload(localId: string) {
+  if (isDisabled.value) return;
   const target = pendingItems.value.find((item) => item.localId === localId);
-  if (!target) return;
+  if (target?.status !== 'error') return;
   const retried: PendingUploadEntry = {
     ...target,
     status: 'uploading',
@@ -199,7 +229,7 @@ function retryUpload(localId: string) {
 
 function removeUploaded(id: string) {
   if (isDisabled.value) return;
-  props.context.update(props.context.value.filter((item) => item.id !== id));
+  props.context.updateCurrent((files) => files.filter((file) => file.id !== id));
 }
 
 onMounted(() =>
@@ -209,10 +239,7 @@ onMounted(() =>
 );
 onBeforeUnmount(() => {
   props.context.registerFocus(undefined);
-  for (const item of pendingItems.value) {
-    item.controller.abort();
-    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-  }
+  clearPendingUploads();
 });
 </script>
 
@@ -310,6 +337,7 @@ onBeforeUnmount(() => {
         </div>
         <Button
           v-if="entry.status === 'error'"
+          :disabled="isDisabled"
           type="button"
           variant="ghost"
           size="icon"
@@ -320,6 +348,7 @@ onBeforeUnmount(() => {
           <RotateCw class="size-3.5" aria-hidden="true" />
         </Button>
         <Button
+          :disabled="isDisabled"
           type="button"
           variant="ghost"
           size="icon"

@@ -125,6 +125,17 @@ test('conditional submission preserves required siblings and nested path types',
   expectTypeOf<Submitted['budget']>().toEqualTypeOf<NumberRangeValue>();
   expectTypeOf<Submitted['details']['email']>().toEqualTypeOf<string | undefined>();
   expectTypeOf<Submitted['details']['label']>().toEqualTypeOf<string>();
+  // AI modified: tree selectors cannot opt into a mode that contradicts the model shape.
+  type TreeField = Extract<FormField<Profile>, { control: 'tree-select' }>;
+  expectTypeOf<Extract<TreeField, { name: 'roleId' }>['props']['multiple']>().toEqualTypeOf<
+    false | undefined
+  >();
+  expectTypeOf<Extract<TreeField, { name: 'departmentCode' }>['props']['multiple']>().toEqualTypeOf<
+    false | undefined
+  >();
+  expectTypeOf<
+    Extract<TreeField, { name: 'teamIds' }>['props']['multiple']
+  >().toEqualTypeOf<true>();
 });
 // AI modified: these negative samples are compiled by vue-tsc, not just transpiled by the test runner.
 function rejectedContracts() {

@@ -13,6 +13,8 @@ export default defineConfig({
       name: 'development',
       testMatch: [
         'foundation.spec.ts',
+        // AI modified: run the schema form examples alongside the other development scenarios.
+        'forms.spec.ts',
         'i18n-theme.spec.ts',
         'table-basic.spec.ts',
         'table-structures.spec.ts',

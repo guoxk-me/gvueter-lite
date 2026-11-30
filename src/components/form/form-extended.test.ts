@@ -153,7 +153,7 @@ test('time, datetime, and tree-select preserve string/number types and support o
   });
 });
 
-test('upload blocks submission while uploading, supports failure retry, and appends uploaded files', async () => {
+test('upload blocks submission while uploading and appends uploaded files', async () => {
   let resolveUpload!: (item: UploadedFileItem) => void;
   const upload = vi.fn(
     () =>
@@ -199,6 +199,48 @@ test('upload blocks submission while uploading, supports failure retry, and appe
   });
 });
 
+// AI modified: cover concurrent completion and late callbacks after a discarded upload draft.
+test('upload keeps same-tick completions and discards an in-flight upload on reset', async () => {
+  const uploads: { signal: AbortSignal; resolve: (file: UploadedFileItem) => void }[] = [];
+  const upload = (_file: File, { signal }: { signal: AbortSignal }) =>
+    new Promise<UploadedFileItem>((resolve) => uploads.push({ signal, resolve }));
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { files: [] },
+    fields: [{ name: 'files', label: '附件', control: 'upload', props: { upload } }],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  const input = wrapper.get('input[type="file"]').element as HTMLInputElement;
+  function selectFiles(...names: string[]) {
+    Object.defineProperty(input, 'files', {
+      value: names.map((name) => new File(['file'], name)),
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+  }
+
+  selectFiles('first.txt', 'second.txt');
+  const firstFile = { id: '1', name: 'first.txt' };
+  const secondFile = { id: '2', name: 'second.txt' };
+  uploads[0]!.resolve(firstFile);
+  uploads[1]!.resolve(secondFile);
+  await flushPromises();
+  expect(await handle.submit()).toEqual({
+    status: 'success',
+    saved: { files: [firstFile, secondFile] },
+  });
+
+  selectFiles('late.txt');
+  const reset = handle.reset();
+  uploads[2]!.resolve({ id: '3', name: 'late.txt' });
+  expect(await reset).toEqual({ status: 'completed' });
+  await flushPromises();
+  expect(uploads[2]!.signal.aborted).toBe(true);
+  expect(await handle.submit()).toEqual({ status: 'success', saved: { files: [] } });
+});
+
 test('field-array adds, reorders, removes rows and validates per-row Zod rules', async () => {
   const save = vi.fn(async (values: unknown) => values);
   const wrapper = form({
@@ -238,6 +280,7 @@ test('field-array adds, reorders, removes rows and validates per-row Zod rules',
   expect(wrapper.findAll('[data-slot="field-array-item"]')).toHaveLength(2);
   expect(await handle.submit()).toEqual({ status: 'validation-failed' });
   expect(wrapper.text()).toContain('名称必填');
+  expect(document.activeElement).toBe(wrapper.findAll('input[id$="-title"]')[1]!.element);
   expect(save).not.toHaveBeenCalled();
 
   // Fill second item title and move it up to first position.
@@ -254,6 +297,57 @@ test('field-array adds, reorders, removes rows and validates per-row Zod rules',
       { title: '第一项', count: 2 },
     ],
   });
+});
+
+// AI modified: exercise the row draft and focus through the real nested number control.
+test('field-array keeps an invalid number with its row and blocks stale submission', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: {
+      rows: [
+        { count: 12, score: 40 },
+        { count: 7, score: 60 },
+      ],
+    },
+    fields: [
+      {
+        name: 'rows',
+        label: '明细',
+        control: 'field-array',
+        props: {
+          createItem: () => ({ count: null, score: 0 }),
+          itemFields: [
+            { name: 'count', label: '数量', control: 'number' },
+            { name: 'score', label: '评分', control: 'slider' },
+          ],
+        },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect(wrapper.findAll('[role="slider"]')).toHaveLength(2);
+  await wrapper.findAll<HTMLInputElement>('input[role="spinbutton"]')[0]!.setValue('12.');
+  expect(handle.isDirty).toBe(true);
+  await wrapper.findAll('[data-slot="array-move-down"]')[0]!.trigger('click');
+  const numbers = wrapper.findAll<HTMLInputElement>('input[role="spinbutton"]');
+  expect(numbers.map((input) => input.element.value)).toEqual(['7', '12.']);
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(document.activeElement).toBe(numbers[1]!.element);
+  expect(save).not.toHaveBeenCalled();
+
+  await wrapper.findAll('[data-slot="array-remove"]')[1]!.trigger('click');
+  expect(await handle.submit()).toEqual({
+    status: 'success',
+    saved: { rows: [{ count: 7, score: 60 }] },
+  });
+  await handle.reset();
+  expect(
+    wrapper
+      .findAll<HTMLInputElement>('input[role="spinbutton"]')
+      .map((input) => input.element.value),
+  ).toEqual(['12', '7']);
 });
 
 test('richtext control mounts Tiptap editor and submits HTML content', async () => {

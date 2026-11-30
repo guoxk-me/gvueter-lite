@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal PinInput / OTP control for SchemaForm backed by shadcn-vue PinInput.
-import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { PinInput, PinInputGroup, PinInputSlot } from '@/components/ui/pin-input';
 import type { FieldContext } from './types';
 
@@ -34,17 +34,37 @@ const describedBy = computed(
       .join(' ') || undefined,
 );
 
-const modelArray = computed<string[]>(() => {
-  const chars = props.context.value.slice(0, props.length).split('');
-  return chars;
-});
+// AI modified: keep each slot in place and keep the model reference stable during validation.
+const slots = shallowRef(props.context.value.slice(0, props.length).split(''));
+watch(
+  [() => props.context.value, () => props.context.draftPending, () => props.length],
+  ([code, isPending], [previousCode]) => {
+    if (isPending && code === previousCode) return;
+    const next = code.slice(0, props.length);
+    if (
+      slots.value.length !== next.length ||
+      slots.value.some((digit, index) => digit !== next[index])
+    ) {
+      slots.value = next.split('');
+    }
+  },
+);
 
 function handleUpdate(next: (string | number)[]) {
-  const joined = next
-    .map((item) => (item === undefined || item === null ? '' : String(item)))
-    .join('')
-    .slice(0, props.length);
-  props.context.update(joined);
+  if (isDisabled.value) return;
+  const digits = Array.from(next.slice(0, props.length), (digit) => String(digit ?? ''));
+  while (digits.at(-1) === '') digits.pop();
+  if (
+    digits.length === slots.value.length &&
+    digits.every((digit, index) => digit === slots.value[index])
+  )
+    return;
+  slots.value = digits;
+  const hasGap = digits.includes('');
+  props.context.setDraftPending(hasGap);
+  if (hasGap) return;
+  props.context.update(digits.join(''));
+  if (digits.length === props.length) props.context.blur();
 }
 
 onMounted(() =>
@@ -61,14 +81,13 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
   <div ref="root" data-slot="field-pin-input-wrap" class="min-w-0">
     <PinInput
       :id="context.inputId"
-      :model-value="modelArray"
+      :model-value="slots"
       :type="type"
       :mask="mask"
       :otp="otp"
       :placeholder="placeholder"
       :disabled="isDisabled"
       @update:model-value="handleUpdate"
-      @complete="context.blur"
     >
       <PinInputGroup>
         <PinInputSlot

@@ -134,12 +134,36 @@ test('extended forms page exercises radio-group, checkbox-group, slider, tags-in
   await page.getByLabel('蓝绿部署', { exact: true }).click();
   // Select all notification channels.
   await page.getByRole('button', { name: '全选', exact: true }).click();
-  // Open single-select tree-select (onlyLeaf) and pick "后端核心组".
+  // AI modified: exercise the tree's keyboard path from the trigger through selection.
   const deptTrigger = page.getByLabel('归属部门（TreeSelect 仅叶子）', { exact: true });
-  await deptTrigger.click();
+  await deptTrigger.press('ArrowDown');
   const treePopup = page.locator('[data-tree-select-popup]');
-  await treePopup.getByRole('button', { name: '后端核心组', exact: true }).click();
+  const nodeSearch = treePopup.getByRole('combobox');
+  await expect(nodeSearch).toBeFocused();
+  await nodeSearch.fill('后端核心组');
+  await expect(treePopup.getByRole('option', { name: '后端核心组', exact: true })).toBeVisible();
+  await nodeSearch.press('ArrowDown');
+  await nodeSearch.press('Enter');
   await expect(deptTrigger).toContainText('后端核心组');
+  await expect(deptTrigger).toBeFocused();
+
+  // AI modified: edit adjacent PIN slots and the same time segment with consecutive keystrokes.
+  const pin = page.locator('[data-slot="pin-input-slot"]');
+  await pin.first().focus();
+  await page.keyboard.type('1234');
+  await pin.nth(1).press('Backspace');
+  await expect(pin.nth(2)).toHaveValue('3');
+  await expect(pin.nth(3)).toHaveValue('4');
+  await pin.nth(1).press('7');
+  await pin.nth(4).press('5');
+  await pin.nth(5).press('6');
+  await expect(pin.nth(5)).toHaveValue('6');
+
+  const hour = page.locator('[data-slot="field-time-wrap"]').getByRole('spinbutton').first();
+  await hour.press('ArrowUp');
+  await expect(hour).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(hour).toHaveText('11');
 
   await page.getByRole('button', { name: '保存', exact: true }).click();
   const payload = page.locator('[data-slot="form-submit-payload"]');
@@ -148,6 +172,16 @@ test('extended forms page exercises radio-group, checkbox-group, slider, tags-in
   expect(parsed.deployStrategy).toBe('blue-green');
   expect(parsed.notifyChannels).toEqual(['inbox', 'email', 'webhook']);
   expect(parsed.departmentId).toBe(112);
+  expect(parsed.verifyCode).toBe('173456');
+  expect(parsed.dailySyncTime).toBe('11:30');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await deptTrigger.click();
+  const mobileOption = treePopup.getByRole('option', { name: '后端核心组', exact: true });
+  await expect(mobileOption).toBeVisible();
+  expect((await mobileOption.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await mobileOption.click();
+  await expect(treePopup).toBeHidden();
 });
 
 test('complex forms page exercises upload, field-array add/validate/reorder, and Tiptap richtext', async ({
@@ -156,6 +190,22 @@ test('complex forms page exercises upload, field-array add/validate/reorder, and
   await page.goto('/components/complex-forms');
   await expect(page.getByRole('heading', { name: '复杂表单', exact: true }).first()).toBeVisible();
 
+  // AI modified: exercise the shared upload button and the numeric draft guard in the browser.
+  const fileChooser = page.waitForEvent('filechooser');
+  await page.locator('[data-slot="file-upload-dropzone"]').click();
+  await (
+    await fileChooser
+  ).setFiles({ name: 'scope.txt', mimeType: 'text/plain', buffer: Buffer.from('scope') });
+  await expect(page.locator('[data-slot="upload-file-item"]').getByText('scope.txt')).toBeVisible();
+
+  const quota = page.getByLabel('人天预算', { exact: true }).first();
+  await quota.fill('30.');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('请输入有效数字', { exact: true })).toBeVisible();
+  await expect(quota).toBeFocused();
+  await expect(page.locator('[data-slot="form-submit-payload"]')).toBeHidden();
+  await quota.fill('31');
+
   // Add a second member row and confirm per-row validation blocks empty submit.
   await page.getByRole('button', { name: '新增成员', exact: true }).click();
   await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -163,15 +213,19 @@ test('complex forms page exercises upload, field-array add/validate/reorder, and
 
   // Fill second member name and submit.
   const nameInputs = page.locator('input[id$="-name"]');
+  await expect(nameInputs.nth(1)).toBeFocused();
   await nameInputs.nth(1).fill('陈晨');
   await page.getByRole('button', { name: '保存', exact: true }).click();
 
   const payload = page.locator('[data-slot="form-submit-payload"]');
   await expect(payload).toBeVisible();
   const parsed = JSON.parse(await payload.innerText()) as {
-    contacts: { name: string }[];
+    attachments: { name: string }[];
+    contacts: { name: string; quota: number }[];
     content: string;
   };
   expect(parsed.contacts.map((c) => c.name)).toEqual(['林安', '陈晨']);
+  expect(parsed.contacts[0]?.quota).toBe(31);
+  expect(parsed.attachments.map((file) => file.name)).toEqual(['architecture-v2.pdf', 'scope.txt']);
   expect(parsed.content).toContain('SchemaForm');
 });

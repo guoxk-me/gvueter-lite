@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // AI modified: single centralized control dispatcher for SchemaForm across grouped, grid, and stacked layouts.
-import { defineAsyncComponent } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount } from 'vue';
 import { X } from '@lucide/vue';
+import type { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -54,6 +55,17 @@ export interface RuntimeFormField {
   readonly label: string;
   readonly control: string;
   readonly props?: Record<string, unknown>;
+  readonly description?: string;
+  readonly hidden?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
+  readonly disabled?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
+  readonly readonly?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
+  readonly rule?: z.ZodType;
+}
+
+// AI modified: composite controls can update the current model and detect externally discarded drafts.
+export interface FieldControlContext<V> extends FieldContext<V> {
+  updateCurrent: (edit: (current: V) => V | undefined) => boolean;
+  draftRevision: () => number;
 }
 
 const FormRichTextField = defineAsyncComponent(() => import('./FormRichTextField.vue'));
@@ -62,13 +74,33 @@ const { t } = useAppI18n();
 
 const props = defineProps<{
   field: RuntimeFormField;
-  context: FieldContext<unknown>;
+  context: FieldControlContext<unknown>;
   formValues: object;
   defaultClearable: boolean;
   arrayErrors?: Readonly<Record<string, readonly string[]>>;
-  registerElement: (name: string, element: unknown) => void;
-  clearInputField: (name: string, context: FieldContext<unknown>) => void;
 }>();
+
+// AI modified: a removed control has no remaining local draft to validate.
+onBeforeUnmount(() => props.context.setDraftPending(false));
+
+let controlElement: HTMLElement | undefined;
+function registerElement(element: unknown) {
+  const node = element && typeof element === 'object' && '$el' in element ? element.$el : element;
+  controlElement = node instanceof HTMLElement ? node : undefined;
+  const focusElement = controlElement;
+  props.context.registerFocus(
+    focusElement &&
+      (() => {
+        focusElement.scrollIntoView?.({ block: 'nearest' });
+        focusElement.focus();
+      }),
+  );
+}
+
+function clearInputField() {
+  props.context.update('');
+  controlElement?.focus();
+}
 
 function isInputClearable(): boolean {
   return (
@@ -107,7 +139,7 @@ function describedBy(): string | undefined {
     <Input
       v-bind="inputControlProps()"
       :id="context.inputId"
-      :ref="(el) => registerElement(field.name, el)"
+      :ref="registerElement"
       :model-value="String(context.value)"
       :disabled="context.disabled"
       :readonly="context.readonly"
@@ -130,7 +162,7 @@ function describedBy(): string | undefined {
       data-slot="field-clear"
       class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
       :aria-label="t('form.input.clearLabel')"
-      @click="clearInputField(field.name, context)"
+      @click="clearInputField"
     >
       <X class="size-3.5" aria-hidden="true" />
     </Button>
@@ -139,7 +171,7 @@ function describedBy(): string | undefined {
     v-else-if="field.control === 'input'"
     v-bind="inputControlProps()"
     :id="context.inputId"
-    :ref="(el) => registerElement(field.name, el)"
+    :ref="registerElement"
     :model-value="String(context.value)"
     :disabled="context.disabled"
     :readonly="context.readonly"
@@ -152,7 +184,7 @@ function describedBy(): string | undefined {
     v-else-if="field.control === 'textarea'"
     v-bind="field.props as TextareaFieldProps | undefined"
     :id="context.inputId"
-    :ref="(el) => registerElement(field.name, el)"
+    :ref="registerElement"
     :model-value="String(context.value)"
     :disabled="context.disabled"
     :readonly="context.readonly"
@@ -243,7 +275,7 @@ function describedBy(): string | undefined {
   <FormUploadField
     v-else-if="field.control === 'upload'"
     v-bind="field.props as unknown as UploadFieldProps"
-    :context="context as FieldContext<readonly UploadedFileItem[]>"
+    :context="context as FieldControlContext<readonly UploadedFileItem[]>"
   />
   <FormRichTextField
     v-else-if="field.control === 'richtext'"
@@ -258,8 +290,18 @@ function describedBy(): string | undefined {
       }
     "
     :item-errors="arrayErrors"
-    :context="context as FieldContext<readonly Record<string, unknown>[]>"
-  />
+    :context="context as FieldControlContext<readonly Record<string, unknown>[]>"
+  >
+    <template #control="{ field: rowField, context: rowContext, row, childErrors }">
+      <SchemaFieldControl
+        :field="rowField"
+        :context="rowContext"
+        :form-values="row"
+        :default-clearable="defaultClearable"
+        :array-errors="childErrors"
+      />
+    </template>
+  </FormArrayField>
   <div
     v-else-if="field.control === 'checkbox'"
     data-slot="field-checkbox-control"
@@ -268,7 +310,7 @@ function describedBy(): string | undefined {
     <Checkbox
       v-bind="checkboxControlProps()"
       :id="context.inputId"
-      :ref="(el) => registerElement(field.name, el)"
+      :ref="registerElement"
       :model-value="context.value === true"
       :disabled="context.disabled || context.readonly"
       :aria-readonly="context.readonly"
@@ -289,7 +331,7 @@ function describedBy(): string | undefined {
     <Switch
       v-bind="field.props"
       :id="context.inputId"
-      :ref="(el) => registerElement(field.name, el)"
+      :ref="registerElement"
       :model-value="context.value === true"
       :disabled="context.disabled || context.readonly"
       :aria-readonly="context.readonly"

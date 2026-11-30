@@ -282,6 +282,7 @@ export const zhCN = {
       clear: '清空',
       timeLabel: '时间',
     },
+    pinInvalid: '请填写验证码中空缺的位置',
     tagsInput: {
       placeholder: '输入后按回车添加…',
       removeLabel: '移除 {tag}',

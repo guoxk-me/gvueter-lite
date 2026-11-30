@@ -24,7 +24,8 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       )
     "
   >
-    <template v-for="item in segments" :key="`${item.part}-${item.value}`">
+    <!-- AI modified: preserve the focused segment when its displayed value changes. -->
+    <template v-for="(item, index) in segments" :key="`${item.part}-${index}`">
       <TimeFieldInput
         v-if="item.part === 'literal'"
         :part="item.part"

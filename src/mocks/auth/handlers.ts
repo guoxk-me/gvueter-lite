@@ -75,20 +75,85 @@ export const authHandlers = [
         ),
       );
     const { username, remember } = credentials.data;
+    const isSuperAdmin = username === 'admin';
     const session = await accessSessionServer((state) => {
       state.session = {
         authContext: crypto.randomUUID(),
         expiresAt: Date.now() + (remember ? 7 * 24 : 8) * 60 * 60 * 1000,
+        mustChangePassword: false,
         user: {
           id: username,
           username,
-          displayName: username === 'admin' ? '示例用户' : '另一位用户',
-          roleName: '预览账号',
+          displayName: isSuperAdmin ? '示例用户' : '另一位用户',
+          email: isSuperAdmin ? 'admin@example.com' : 'other@example.com',
+          roleId: isSuperAdmin ? 'role-super-admin' : 'role-member',
+          roleCode: isSuperAdmin ? 'super_admin' : 'member',
+          roleName: isSuperAdmin ? '预览账号' : '普通成员',
+          isSuperAdmin,
+          permissions: isSuperAdmin ? [] : [{ action: 'read', subject: 'Components' }],
         },
       };
       return state.session;
     });
     return HttpResponse.json({ data: session });
+  }),
+  http.post('/_mock/auth/change-password', async ({ request }) => {
+    const lang = resolveRequestLocale(request);
+    const context = request.headers.get('X-Auth-Context');
+    const body = (await request.json()) as { currentPassword?: string; newPassword?: string };
+    await delay(200);
+    const updated = await accessSessionServer((state) => {
+      if (!state.session) return 'unauthorized' as const;
+      if (state.session.authContext !== context) return 'mismatch' as const;
+      if (!body.currentPassword || !body.newPassword || body.newPassword.length < 8) {
+        return 'invalid' as const;
+      }
+      state.session = { ...state.session, mustChangePassword: false };
+      return state.session;
+    });
+    if (updated === 'unauthorized')
+      return fail(401, 'UNAUTHORIZED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
+    if (updated === 'mismatch')
+      return fail(
+        409,
+        'AUTH_CONTEXT_MISMATCH',
+        pickMockCopy(lang, '登录状态已变化。', 'Sign-in state has changed.'),
+      );
+    if (updated === 'invalid')
+      return fail(
+        400,
+        'INVALID_PASSWORD',
+        pickMockCopy(lang, '密码至少 8 位。', 'Password must be at least 8 characters.'),
+      );
+    return HttpResponse.json({ data: updated });
+  }),
+  http.patch('/_mock/auth/profile', async ({ request }) => {
+    const lang = resolveRequestLocale(request);
+    const context = request.headers.get('X-Auth-Context');
+    const body = (await request.json()) as { displayName?: string; email?: string | null };
+    await delay(150);
+    const updated = await accessSessionServer((state) => {
+      if (!state.session) return 'unauthorized' as const;
+      if (state.session.authContext !== context) return 'mismatch' as const;
+      state.session = {
+        ...state.session,
+        user: {
+          ...state.session.user,
+          displayName: body.displayName?.trim() || state.session.user.displayName,
+          email: body.email ?? null,
+        },
+      };
+      return state.session;
+    });
+    if (updated === 'unauthorized')
+      return fail(401, 'UNAUTHORIZED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
+    if (updated === 'mismatch')
+      return fail(
+        409,
+        'AUTH_CONTEXT_MISMATCH',
+        pickMockCopy(lang, '登录状态已变化。', 'Sign-in state has changed.'),
+      );
+    return HttpResponse.json({ data: updated });
   }),
   http.post('/_mock/auth/logout', async ({ request }) => {
     const lang = resolveRequestLocale(request);

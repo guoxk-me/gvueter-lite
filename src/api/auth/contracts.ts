@@ -1,24 +1,79 @@
 import { z } from 'zod';
 
-// AI modified: the UI consumes a replaceable session contract, not Mock storage or credentials.
+export const permissionGrantSchema = z.object({
+  action: z.string().min(1),
+  subject: z.string().min(1),
+});
+export type PermissionGrant = z.infer<typeof permissionGrantSchema>;
+
+// AI modified: the UI consumes a replaceable session contract aligned with gnester-lite, not Mock internals.
 export const sessionSchema = z.object({
   authContext: z.string().min(1),
   expiresAt: z.number().finite(),
+  mustChangePassword: z.boolean().default(false),
   user: z.object({
     id: z.string().min(1),
     username: z.string().min(1),
     displayName: z.string().min(1),
+    email: z.string().nullable().default(null),
+    roleId: z.string().min(1).default('role-preview'),
+    roleCode: z.string().min(1).default('super_admin'),
     roleName: z.string().min(1),
+    isSuperAdmin: z.boolean().default(true),
+    permissions: z.array(permissionGrantSchema).default([]),
   }),
 });
 export type AccountSession = z.infer<typeof sessionSchema>;
+
 export interface LoginCredentials {
   username: string;
   password: string;
   remember: boolean;
 }
+
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface UpdateProfileInput {
+  displayName: string;
+  email: string | null;
+}
+
+export const authSessionSummarySchema = z.object({
+  id: z.string().min(1),
+  remember: z.boolean(),
+  current: z.boolean(),
+  userAgent: z.string(),
+  ipAddress: z.string(),
+  lastActiveAt: z.string(),
+  idleExpiresAt: z.string(),
+  absoluteExpiresAt: z.string(),
+  createdAt: z.string(),
+});
+
+export type AuthSessionSummary = z.infer<typeof authSessionSummarySchema>;
+
+export const authSessionListSchema = z.object({
+  records: z.array(authSessionSummarySchema),
+  total: z.number().int().nonnegative(),
+});
+
+export type AuthSessionList = z.infer<typeof authSessionListSchema>;
+
 export interface SessionGateway {
   restore(signal: AbortSignal): Promise<AccountSession | null>;
   login(credentials: LoginCredentials, signal: AbortSignal): Promise<AccountSession>;
   logout(authContext: string, signal: AbortSignal): Promise<void>;
+  changePassword?(
+    authContext: string,
+    input: ChangePasswordInput,
+    signal?: AbortSignal,
+  ): Promise<AccountSession>;
+  updateProfile?(
+    authContext: string,
+    input: UpdateProfileInput,
+    signal?: AbortSignal,
+  ): Promise<AccountSession>;
 }

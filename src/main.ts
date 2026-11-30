@@ -9,6 +9,7 @@ import {
   sessionEventKey,
   unavailableSessionGateway,
 } from './auth/session';
+import { configureApiAuthBridge, createRealSessionGateway } from './api/auth';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -24,8 +25,11 @@ const preferences = createDisplayPreferences();
 
 // AI modified: one application entry serves development and production; only mocks are dev-only.
 async function start() {
+  const apiMode = import.meta.env.VITE_API_MODE;
   let gateway = unavailableSessionGateway;
-  if (import.meta.env.DEV) {
+  if (apiMode === 'real') {
+    gateway = createRealSessionGateway();
+  } else if (import.meta.env.DEV) {
     const { startMocks } = await import('./mocks/browser');
     gateway = await startMocks();
   }
@@ -42,6 +46,15 @@ async function start() {
     removeItem: (key: string) => localStorage.removeItem(key),
   };
   const session = createSession(gateway, sessionStorageArea);
+  configureApiAuthBridge({
+    getAuthContext: () => session.account.value?.authContext ?? null,
+    onAuthContextMismatch: () => session.changedElsewhere(),
+    onUnauthorized: () => {
+      if (session.status.value === 'authenticated') {
+        void session.restore(true);
+      }
+    },
+  });
   const runtime = createQueryRuntime({
     identity: session.identity,
     storage,

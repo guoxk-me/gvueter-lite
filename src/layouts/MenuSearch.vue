@@ -24,10 +24,12 @@ import { X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
 import { menuGroups, pageRoutes } from '../router/routes';
 import { useAppI18n } from '../locales';
+import { useSession } from '../auth/session';
 import ShellIcon from './ShellIcon.vue';
 const open = defineModel<boolean>('open', { required: true });
 const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="menu-search"]');
 const { t } = useAppI18n();
+const session = useSession();
 function focusQuery() {
   document.getElementById('menu-query')?.focus();
 }
@@ -44,6 +46,7 @@ const router = useRouter();
 const matches = computed(() => {
   const keyword = query.value.trim().toLowerCase();
   return pageRoutes
+    .filter((page) => session.can(page.meta.permission))
     .map((page) => {
       const group = menuGroups.find((item) => item.id === page.meta.group);
       return {

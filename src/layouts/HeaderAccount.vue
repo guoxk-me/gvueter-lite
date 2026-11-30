@@ -1,16 +1,33 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed, shallowRef, watch } from 'vue';
+import { z } from 'zod';
+import { toast } from 'vue-sonner';
 
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
+import { FormDialog, type FormCrossRule, type FormField } from '@/components/form';
 
-import { ChevronsUpDown, UserRound, LogOut } from '@lucide/vue';
+import { ChevronsUpDown, KeyRound, LogOut, UserPen, UserRound } from '@lucide/vue';
 import { useSession } from '../auth/session';
 import { useAppI18n } from '../locales';
+
+interface ProfileFormValues {
+  displayName: string;
+  email: string;
+}
+
+interface PasswordFormValues {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
 const props = defineProps<{ isModalOpen: boolean; collapsed?: boolean }>();
 const { t } = useAppI18n();
 const isOpen = shallowRef(false);
+const profileOpen = shallowRef(false);
+const passwordOpen = shallowRef(false);
 let isHandingOffFocus = false;
 // AI modified: dismiss the account popover when a shell modal takes over, without stealing its focus on exit.
 watch(
@@ -30,6 +47,164 @@ function restoreAccountFocus(event: Event) {
 // AI modified: account presentation and logout consume the same verified session as the route gate.
 const session = useSession();
 const user = computed(() => session.account.value?.user);
+
+const profileContext = computed(() => ({
+  mode: 'edit' as const,
+  id: user.value?.id ?? 'profile',
+}));
+const passwordContext = computed(() => ({
+  mode: 'edit' as const,
+  id: user.value?.id ?? 'password',
+}));
+
+const profileFields = computed(
+  () =>
+    [
+      {
+        name: 'displayName',
+        label: t('auth.profile.displayName'),
+        control: 'input',
+        rule: z
+          .string()
+          .trim()
+          .min(1, t('auth.profile.displayNameRequired'))
+          .max(64, t('auth.profile.displayNameMax')),
+        props: {
+          placeholder: t('auth.profile.displayNamePlaceholder'),
+        },
+      },
+      {
+        name: 'email',
+        label: t('auth.profile.email'),
+        control: 'input',
+        rule: z
+          .string()
+          .trim()
+          .refine(
+            (value) => value === '' || z.email().safeParse(value).success,
+            t('auth.profile.emailInvalid'),
+          ),
+        props: {
+          placeholder: t('auth.profile.emailPlaceholder'),
+          type: 'email',
+        },
+      },
+    ] as const satisfies readonly FormField<ProfileFormValues>[],
+);
+
+const passwordSchema = computed(() =>
+  z
+    .string()
+    .min(8, t('auth.changePassword.passwordRule'))
+    .max(64, t('auth.changePassword.passwordRule'))
+    .refine(
+      (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
+      t('auth.changePassword.passwordRule'),
+    ),
+);
+
+const passwordFields = computed(
+  () =>
+    [
+      {
+        name: 'currentPassword',
+        label: t('auth.changePassword.currentPassword'),
+        control: 'password',
+        rule: z.string().min(1, t('auth.changePassword.currentPasswordRequired')),
+        props: {
+          placeholder: t('auth.changePassword.currentPasswordPlaceholder'),
+          autocomplete: 'current-password',
+        },
+      },
+      {
+        name: 'newPassword',
+        label: t('auth.changePassword.newPassword'),
+        control: 'password',
+        description: t('auth.changePassword.passwordRule'),
+        rule: passwordSchema.value,
+        props: {
+          placeholder: t('auth.changePassword.newPasswordPlaceholder'),
+          autocomplete: 'new-password',
+        },
+      },
+      {
+        name: 'confirmPassword',
+        label: t('auth.changePassword.confirmPassword'),
+        control: 'password',
+        rule: z.string().min(1, t('auth.changePassword.confirmPasswordRequired')),
+        props: {
+          placeholder: t('auth.changePassword.confirmPasswordPlaceholder'),
+          autocomplete: 'new-password',
+        },
+      },
+    ] as const satisfies readonly FormField<PasswordFormValues>[],
+);
+
+const passwordRules = computed<readonly FormCrossRule<PasswordFormValues>[]>(() => [
+  {
+    id: 'confirmPasswordMatch',
+    dependencies: ['newPassword', 'confirmPassword'],
+    target: 'confirmPassword',
+    whenDependencyHiddenOrDisabled: 'skip',
+    validate: (values) =>
+      values.confirmPassword && values.newPassword !== values.confirmPassword
+        ? t('auth.changePassword.confirmPasswordMismatch')
+        : undefined,
+  },
+  {
+    id: 'newPasswordDifferent',
+    dependencies: ['currentPassword', 'newPassword'],
+    target: 'newPassword',
+    whenDependencyHiddenOrDisabled: 'skip',
+    validate: (values) =>
+      values.currentPassword && values.newPassword && values.currentPassword === values.newPassword
+        ? t('auth.changePassword.sameAsCurrent')
+        : undefined,
+  },
+]);
+
+function openProfileDialog() {
+  isHandingOffFocus = true;
+  isOpen.value = false;
+  profileOpen.value = true;
+}
+
+function openPasswordDialog() {
+  isHandingOffFocus = true;
+  isOpen.value = false;
+  passwordOpen.value = true;
+}
+
+function loadProfile(): ProfileFormValues {
+  return {
+    displayName: user.value?.displayName ?? '',
+    email: user.value?.email ?? '',
+  };
+}
+
+async function submitProfile(values: ProfileFormValues) {
+  await session.updateProfile({
+    displayName: values.displayName.trim(),
+    email: values.email.trim() || null,
+  });
+  toast.success(t('auth.profile.success'));
+}
+
+function loadPassword(): PasswordFormValues {
+  return {
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  };
+}
+
+async function submitPassword(values: PasswordFormValues) {
+  await session.changePassword({
+    currentPassword: values.currentPassword,
+    newPassword: values.newPassword,
+  });
+  toast.success(t('auth.changePassword.success'));
+}
 </script>
 
 <template>
@@ -92,7 +267,23 @@ const user = computed(() => session.account.value?.user);
         </div>
       </div>
       <!-- AI modified: make the account action match mobile touch targets and provide press feedback. -->
-      <div class="mt-4 border-t border-border/70 pt-2">
+      <div class="mt-4 flex flex-col gap-0.5 border-t border-border/70 pt-2">
+        <Button
+          variant="ghost"
+          type="button"
+          class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
+          @click="openProfileDialog"
+        >
+          <UserPen :size="16" aria-hidden="true" />{{ t('nav.profile') }}
+        </Button>
+        <Button
+          variant="ghost"
+          type="button"
+          class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
+          @click="openPasswordDialog"
+        >
+          <KeyRound :size="16" aria-hidden="true" />{{ t('nav.changePassword') }}
+        </Button>
         <Button
           variant="ghost"
           type="button"
@@ -104,4 +295,25 @@ const user = computed(() => session.account.value?.user);
       </div>
     </PopoverContent>
   </Popover>
+
+  <FormDialog
+    v-model:open="profileOpen"
+    :context="profileContext"
+    :title="t('auth.profile.title')"
+    :description="t('auth.profile.description')"
+    :fields="profileFields"
+    :load="loadProfile"
+    :submit="submitProfile"
+  />
+
+  <FormDialog
+    v-model:open="passwordOpen"
+    :context="passwordContext"
+    :title="t('auth.changePassword.title')"
+    :description="t('auth.changePassword.description')"
+    :fields="passwordFields"
+    :rules="passwordRules"
+    :load="loadPassword"
+    :submit="submitPassword"
+  />
 </template>

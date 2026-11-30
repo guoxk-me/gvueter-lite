@@ -10,11 +10,26 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const credentials = { username: 'demo-user', password: 'demo-only', remember: false };
-function account(authContext = 'account-a'): AccountSession {
+function account(
+  authContext = 'account-a',
+  overrides: Partial<AccountSession> = {},
+): AccountSession {
   return {
     authContext,
     expiresAt: Date.now() + 60_000,
-    user: { id: authContext, username: authContext, displayName: '测试用户', roleName: '预览账号' },
+    mustChangePassword: false,
+    user: {
+      id: authContext,
+      username: authContext,
+      displayName: '测试用户',
+      email: null,
+      roleId: 'role-super-admin',
+      roleCode: 'super_admin',
+      roleName: '预览账号',
+      isSuperAdmin: true,
+      permissions: [],
+    },
+    ...overrides,
   };
 }
 function memoryStorage() {

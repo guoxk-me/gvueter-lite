@@ -53,5 +53,25 @@ export function createMockSessionGateway(restartMocks: () => Promise<void>): Ses
           }),
         signal,
       ),
+    changePassword: (authContext, input, signal) =>
+      requestWithMockRecovery(
+        () =>
+          client.post('/change-password', input, {
+            schema: sessionSchema,
+            headers: { 'X-Auth-Context': authContext },
+            signal,
+          }),
+        signal,
+      ),
+    updateProfile: (authContext, input, signal) =>
+      requestWithMockRecovery(
+        () =>
+          client.patch('/profile', input, {
+            schema: sessionSchema,
+            headers: { 'X-Auth-Context': authContext },
+            signal,
+          }),
+        signal,
+      ),
   };
 }

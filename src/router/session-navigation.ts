@@ -1,6 +1,7 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { watch } from 'vue';
 import type { Router } from 'vue-router';
+import type { RoutePermission } from '../auth/permissions';
 import type { Session } from '../auth/session';
 import { pageRoutes } from './routes';
 
@@ -33,14 +34,28 @@ export function installSessionNavigation(router: Router, session: Session) {
     try {
       await session.restore(session.status.value === 'authenticated');
       if (to.name === 'session-status') return true;
-      const target = safeReturnPath(to.name === 'login' ? to.query.redirect : to.fullPath);
+      const target = safeReturnPath(
+        to.name === 'login' || to.name === 'change-password' ? to.query.redirect : to.fullPath,
+      );
       if (
         ['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(
           session.status.value,
         )
       )
         return { name: 'session-status', query: { redirect: target }, replace: true };
-      if (session.status.value === 'authenticated') return to.name === 'login' ? target : true;
+      if (session.status.value === 'authenticated') {
+        if (session.account.value?.mustChangePassword) {
+          return to.name === 'change-password'
+            ? true
+            : { name: 'change-password', query: { redirect: target }, replace: true };
+        }
+        if (to.name === 'login' || to.name === 'change-password') return target;
+        const requiredPermission = to.meta.permission as RoutePermission | undefined;
+        if (requiredPermission && !session.can(requiredPermission)) {
+          return { name: 'forbidden', replace: true };
+        }
+        return true;
+      }
       return to.meta.public ? true : { name: 'login', query: { redirect: target }, replace: true };
     } finally {
       pendingNavigations--;

@@ -1,18 +1,10 @@
 import type { RouteRecordRaw } from 'vue-router';
+import type { RoutePermission } from '../auth/permissions';
 
-export type ShellIcon =
-  | 'home'
-  | 'contacts'
-  | 'components'
-  | 'form'
-  | 'table'
-  | 'settings'
-  | 'users'
-  | 'roles';
+export type ShellIcon = 'home' | 'components' | 'form' | 'table' | 'settings' | 'users' | 'roles';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
   | 'nav.pages.home'
-  | 'nav.pages.contacts'
   | 'nav.pages.forms'
   | 'nav.pages.extended-forms'
   | 'nav.pages.complex-forms'
@@ -28,7 +20,12 @@ export type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
 export interface ShellPage {
   name: string;
   path: string;
-  meta: { titleKey: PageTitleKey; icon: ShellIcon; group?: MenuGroup };
+  meta: {
+    titleKey: PageTitleKey;
+    icon: ShellIcon;
+    group?: MenuGroup;
+    permission?: RoutePermission;
+  };
 }
 export const menuGroups = [
   { id: 'components', titleKey: 'nav.groups.components' as GroupTitleKey, icon: 'components' },
@@ -38,63 +35,109 @@ export const menuGroups = [
 export const pageRoutes: ShellPage[] = [
   { path: '/', name: 'home', meta: { titleKey: 'nav.pages.home', icon: 'home' } },
   {
-    path: '/contacts',
-    name: 'contacts',
-    meta: { titleKey: 'nav.pages.contacts', icon: 'contacts' },
-  },
-  {
     path: '/components/forms',
     name: 'forms',
-    meta: { titleKey: 'nav.pages.forms', icon: 'form', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.forms',
+      icon: 'form',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/extended-forms',
     name: 'extended-forms',
-    meta: { titleKey: 'nav.pages.extended-forms', icon: 'form', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.extended-forms',
+      icon: 'form',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/complex-forms',
     name: 'complex-forms',
-    meta: { titleKey: 'nav.pages.complex-forms', icon: 'form', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.complex-forms',
+      icon: 'form',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/tables',
     name: 'tables',
-    meta: { titleKey: 'nav.pages.tables', icon: 'table', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.tables',
+      icon: 'table',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/tree-table',
     name: 'tree-table',
-    meta: { titleKey: 'nav.pages.tree-table', icon: 'table', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.tree-table',
+      icon: 'table',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/grouped-table',
     name: 'grouped-table',
-    meta: { titleKey: 'nav.pages.grouped-table', icon: 'table', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.grouped-table',
+      icon: 'table',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/fixed-table',
     name: 'fixed-table',
-    meta: { titleKey: 'nav.pages.fixed-table', icon: 'table', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.fixed-table',
+      icon: 'table',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/components/expandable-table',
     name: 'expandable-table',
-    meta: { titleKey: 'nav.pages.expandable-table', icon: 'table', group: 'components' },
+    meta: {
+      titleKey: 'nav.pages.expandable-table',
+      icon: 'table',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
   },
   {
     path: '/system/users',
     name: 'users',
-    meta: { titleKey: 'nav.pages.users', icon: 'users', group: 'system' },
+    meta: {
+      titleKey: 'nav.pages.users',
+      icon: 'users',
+      group: 'system',
+      permission: { superAdminOnly: true },
+    },
   },
   {
     path: '/system/roles',
     name: 'roles',
-    meta: { titleKey: 'nav.pages.roles', icon: 'roles', group: 'system' },
+    meta: {
+      titleKey: 'nav.pages.roles',
+      icon: 'roles',
+      group: 'system',
+      permission: { superAdminOnly: true },
+    },
   },
 ];
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
+  home: () => import('../pages/home/HomePage.vue'),
   forms: () => import('../pages/components/forms/FormsPage.vue'),
   'extended-forms': () => import('../pages/components/forms/ExtendedFormsPage.vue'),
   'complex-forms': () => import('../pages/components/forms/ComplexFormsPage.vue'),
@@ -103,6 +146,8 @@ const componentPages: Record<string, RouteRecordRaw['component']> = {
   'grouped-table': () => import('../pages/components/tables/GroupedHeadersPage.vue'),
   'fixed-table': () => import('../pages/components/tables/FixedTablePage.vue'),
   'expandable-table': () => import('../pages/components/tables/ExpandableTablePage.vue'),
+  users: () => import('../pages/system/users/UsersPage.vue'),
+  roles: () => import('../pages/system/roles/RolesPage.vue'),
 };
 
 // AI modified: routing and navigation consume the same records so titles and destinations cannot drift.
@@ -120,11 +165,22 @@ export const routes: RouteRecordRaw[] = [
     meta: { layout: 'standalone', public: true },
     component: () => import('../pages/auth/login/SessionStatus.vue'),
   },
+  {
+    path: '/change-password',
+    name: 'change-password',
+    meta: { layout: 'standalone' },
+    component: () => import('../pages/auth/login/ChangePasswordPage.vue'),
+  },
   ...pageRoutes.map((page) => ({
     ...page,
     // AI modified: component showcase pages exercise shared form and table primitives; other unfinished pages keep their placeholder.
     component: componentPages[page.name] ?? (() => import('../layouts/PlaceholderPage.vue')),
   })),
+  {
+    path: '/forbidden',
+    name: 'forbidden',
+    component: () => import('../layouts/ForbiddenPage.vue'),
+  },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

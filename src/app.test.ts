@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { createAppRouter } from './router';
 import App from './App.vue';
 import { createSession, sessionKey } from './auth/session';
+import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -23,7 +25,18 @@ async function openApp(path = '/') {
   const account = {
     authContext: 'test-session',
     expiresAt: Date.now() + 60_000,
-    user: { id: 'demo-user', username: 'demo-user', displayName: '示例用户', roleName: '预览账号' },
+    mustChangePassword: false,
+    user: {
+      id: 'demo-user',
+      username: 'demo-user',
+      displayName: '示例用户',
+      email: null,
+      roleId: 'role-super-admin',
+      roleCode: 'super_admin',
+      roleName: '预览账号',
+      isSuperAdmin: true,
+      permissions: [],
+    },
   };
   let isLoggedIn = path !== '/login';
   const session = createSession({
@@ -35,14 +48,20 @@ async function openApp(path = '/') {
     logout: async () => undefined,
   });
   installSessionNavigation(router, session);
+  const runtime = createQueryRuntime({
+    identity: session.identity,
+    notify: () => undefined,
+  });
+  cleanups.push(() => runtime.dispose());
   cleanups.push(() => session.dispose());
   await router.push(path);
   await router.isReady();
   const wrapper = mount(App, {
     global: {
-      plugins: [router, i18n],
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: runtime.client }]],
       provide: {
         [sessionKey as symbol]: session,
+        [queryRuntimeKey as symbol]: runtime,
         [displayPreferencesKeySymbol as symbol]: preferences,
       },
       stubs: { Toaster: true },
@@ -89,7 +108,7 @@ test('direct links render placeholders and query changes reuse the existing tab'
 test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
   const { wrapper, router } = await openApp();
   await router.push('/components/forms');
-  await router.push('/contacts');
+  await router.push('/components/tables');
   await router.push('/system/users');
   await flushPromises();
   await wrapper.get('button[aria-label="关闭基础表单标签"]').trigger('click');
@@ -97,8 +116,8 @@ test('closing current selects its left neighbor; closing another tab preserves t
   expect(router.currentRoute.value.path).toBe('/system/users');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
   await flushPromises();
-  expect(router.currentRoute.value.path).toBe('/contacts');
-  expect(wrapper.get('h1').text()).toBe('联系人管理');
+  expect(router.currentRoute.value.path).toBe('/components/tables');
+  expect(wrapper.get('h1').text()).toBe('基础表格');
   expect(wrapper.find('button[aria-label="关闭首页标签"]').exists()).toBe(false);
 });
 test('unknown routes keep the shell, create no error tab and can return home', async () => {

@@ -1,9 +1,16 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed, inject, readonly, shallowRef, type InjectionKey } from 'vue';
 
-import type { AccountSession, LoginCredentials, SessionGateway } from '../api/auth/contracts';
+import type {
+  AccountSession,
+  ChangePasswordInput,
+  LoginCredentials,
+  SessionGateway,
+  UpdateProfileInput,
+} from '../api/auth/contracts';
 import { ApiError } from '../http';
 import { t } from '../locales';
+import { hasRoutePermission, type RoutePermission } from './permissions';
 
 export type SessionStatus =
   | 'unknown'
@@ -199,7 +206,8 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       if (turn !== generation) return;
       status.value = 'logout-pending';
       message.value =
-        error instanceof ApiError && error.code === 'AUTH_CONTEXT_CHANGED'
+        error instanceof ApiError &&
+        (error.code === 'AUTH_CONTEXT_CHANGED' || error.code === 'AUTH_CONTEXT_MISMATCH')
           ? t('auth.session.contextChanged')
           : t('auth.session.logoutUnconfirmed');
     }
@@ -232,16 +240,47 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     status.value = 'unknown';
     await restore();
   }
+  async function changePassword(input: ChangePasswordInput): Promise<AccountSession> {
+    const current = account.value;
+    if (!current || status.value !== 'authenticated') {
+      throw new Error(t('auth.session.expired'));
+    }
+    if (!gateway.changePassword) {
+      throw new Error(t('auth.session.loginUnavailable'));
+    }
+    const updated = await gateway.changePassword(current.authContext, input);
+    accept(updated);
+    announce();
+    return updated;
+  }
+  async function updateProfile(input: UpdateProfileInput): Promise<AccountSession> {
+    const current = account.value;
+    if (!current || status.value !== 'authenticated') {
+      throw new Error(t('auth.session.expired'));
+    }
+    if (!gateway.updateProfile) {
+      throw new Error(t('auth.session.loginUnavailable'));
+    }
+    const updated = await gateway.updateProfile(current.authContext, input);
+    accept(updated);
+    return updated;
+  }
+  function can(requirement?: RoutePermission): boolean {
+    return hasRoutePermission(account.value, requirement);
+  }
   return {
     status: readonly(status),
     account: readonly(account),
     message: readonly(message),
     isSigningIn: readonly(isSigningIn),
     identity,
+    can,
     restore,
     login,
     cancelLogin,
     logout,
+    changePassword,
+    updateProfile,
     goToLogin,
     changedElsewhere,
     reenter,

@@ -20,11 +20,17 @@ async function openForm() {
             resolve({
               authContext: 'test-session',
               expiresAt: Date.now() + 60_000,
+              mustChangePassword: false,
               user: {
                 id: 'demo-user',
                 username: 'demo-user',
                 displayName: '示例用户',
+                email: null,
+                roleId: 'role-super-admin',
+                roleCode: 'super_admin',
                 roleName: '预览账号',
+                isSuperAdmin: true,
+                permissions: [],
               },
             }),
           700,

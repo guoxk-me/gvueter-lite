@@ -9,6 +9,7 @@ import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
 import { menuGroups, pageRoutes, type MenuGroup } from '../router/routes';
 import { useAppI18n } from '../locales';
+import { useSession } from '../auth/session';
 import SidebarLink from './SidebarLink.vue';
 import SidebarGroup from './SidebarGroup.vue';
 import HeaderAccount from './HeaderAccount.vue';
@@ -18,14 +19,21 @@ const expandedGroups = defineModel<Record<MenuGroup, boolean>>('expandedGroups',
   required: true,
 });
 const { t } = useAppI18n();
+const session = useSession();
 const flyout = shallowRef<MenuGroup | null>(null);
-const rootPages = pageRoutes.filter((page) => !page.meta.group);
+const rootPages = computed(() =>
+  pageRoutes.filter((page) => !page.meta.group && session.can(page.meta.permission)),
+);
 const groups = computed(() =>
-  menuGroups.map((group) => ({
-    ...group,
-    title: t(group.titleKey),
-    pages: pageRoutes.filter((page) => page.meta.group === group.id),
-  })),
+  menuGroups
+    .map((group) => ({
+      ...group,
+      title: t(group.titleKey),
+      pages: pageRoutes.filter(
+        (page) => page.meta.group === group.id && session.can(page.meta.permission),
+      ),
+    }))
+    .filter((group) => group.pages.length > 0),
 );
 </script>
 <template>

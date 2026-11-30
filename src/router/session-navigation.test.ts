@@ -29,7 +29,18 @@ test('anonymous deep links keep their destination and authenticated login visits
   const account = {
     authContext: 'test',
     expiresAt: Date.now() + 60_000,
-    user: { id: 'test', username: 'test', displayName: '测试用户', roleName: '预览账号' },
+    mustChangePassword: false,
+    user: {
+      id: 'test',
+      username: 'test',
+      displayName: '测试用户',
+      email: null,
+      roleId: 'role-super-admin',
+      roleCode: 'super_admin',
+      roleName: '预览账号',
+      isSuperAdmin: true,
+      permissions: [],
+    },
   };
   let isLoggedIn = false;
   const session = createSession({
@@ -50,4 +61,75 @@ test('anonymous deep links keep their destination and authenticated login visits
   await router.replace('/');
   await router.push('/login?redirect=%2Fcomponents%2Fforms%3Fmode%3Dfirst%23details');
   expect(router.currentRoute.value.fullPath).toBe('/components/forms?mode=first#details');
+});
+
+test('mustChangePassword redirects authenticated users to /change-password until cleared', async () => {
+  let mustChangePassword = true;
+  const currentAccount = () => ({
+    authContext: 'test-must-change',
+    expiresAt: Date.now() + 60_000,
+    mustChangePassword,
+    user: {
+      id: 'test',
+      username: 'test',
+      displayName: '测试用户',
+      email: null,
+      roleId: 'role-super-admin',
+      roleCode: 'super_admin',
+      roleName: '超级管理员',
+      isSuperAdmin: true,
+      permissions: [],
+    },
+  });
+  const session = createSession({
+    restore: async () => currentAccount(),
+    login: async () => currentAccount(),
+    logout: async () => undefined,
+    changePassword: async () => {
+      mustChangePassword = false;
+      return currentAccount();
+    },
+  });
+  sessions.push(session);
+  const router = createAppRouter(createMemoryHistory());
+  installSessionNavigation(router, session);
+  await router.push('/system/users');
+  expect(router.currentRoute.value.name).toBe('change-password');
+  expect(router.currentRoute.value.query.redirect).toBe('/system/users');
+  await session.changePassword({ currentPassword: 'old', newPassword: 'NewPassword123' });
+  await router.replace('/system/users');
+  expect(router.currentRoute.value.name).toBe('users');
+});
+
+test('non-super-admin users are redirected to /forbidden when visiting super-admin routes', async () => {
+  const memberAccount = {
+    authContext: 'member-session',
+    expiresAt: Date.now() + 60_000,
+    mustChangePassword: false,
+    user: {
+      id: 'member-1',
+      username: 'member',
+      displayName: '普通成员',
+      email: null,
+      roleId: 'role-member',
+      roleCode: 'member',
+      roleName: '普通成员',
+      isSuperAdmin: false,
+      permissions: [{ action: 'read', subject: 'Components' }],
+    },
+  };
+  const session = createSession({
+    restore: async () => memberAccount,
+    login: async () => memberAccount,
+    logout: async () => undefined,
+  });
+  sessions.push(session);
+  const router = createAppRouter(createMemoryHistory());
+  installSessionNavigation(router, session);
+  await router.push('/components/forms');
+  expect(router.currentRoute.value.name).toBe('forms');
+  await router.push('/system/users');
+  expect(router.currentRoute.value.name).toBe('forbidden');
+  await router.push('/system/roles');
+  expect(router.currentRoute.value.name).toBe('forbidden');
 });

@@ -22,7 +22,9 @@ const { t } = useAppI18n();
 const session = useSession();
 const flyout = shallowRef<MenuGroup | null>(null);
 const rootPages = computed(() =>
-  pageRoutes.filter((page) => !page.meta.group && session.can(page.meta.permission)),
+  pageRoutes.filter(
+    (page) => !page.meta.group && !page.meta.hiddenInSidebar && session.can(page.meta.permission),
+  ),
 );
 const groups = computed(() =>
   menuGroups
@@ -30,7 +32,10 @@ const groups = computed(() =>
       ...group,
       title: t(group.titleKey),
       pages: pageRoutes.filter(
-        (page) => page.meta.group === group.id && session.can(page.meta.permission),
+        (page) =>
+          page.meta.group === group.id &&
+          !page.meta.hiddenInSidebar &&
+          session.can(page.meta.permission),
       ),
     }))
     .filter((group) => group.pages.length > 0),

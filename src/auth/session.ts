@@ -10,6 +10,7 @@ import type {
 } from '../api/auth/contracts';
 import { ApiError } from '../http';
 import { t } from '../locales';
+import { createAppAbility } from './ability';
 import { hasRoutePermission, type RoutePermission } from './permissions';
 
 export type SessionStatus =
@@ -265,12 +266,14 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     accept(updated);
     return updated;
   }
+  const ability = computed(() => createAppAbility(account.value));
   function can(requirement?: RoutePermission): boolean {
     return hasRoutePermission(account.value, requirement);
   }
   return {
     status: readonly(status),
     account: readonly(account),
+    ability,
     message: readonly(message),
     isSigningIn: readonly(isSigningIn),
     identity,

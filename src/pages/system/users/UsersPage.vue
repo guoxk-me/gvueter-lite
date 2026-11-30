@@ -27,6 +27,7 @@ import { FormDrawer, type EditorContext, type FormField } from '@/components/for
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
+import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
 import { listRoles } from '@/api/roles';
 import {
   createUser,
@@ -41,6 +42,7 @@ import {
 interface UserSearch {
   keyword: string;
   roleId: string | null;
+  departmentId: string | null;
   enabledOnly: boolean;
 }
 
@@ -49,6 +51,7 @@ interface UserFormValues {
   displayName: string;
   email: string;
   roleId: string;
+  departmentId: string | null;
   enabled: boolean;
 }
 
@@ -73,11 +76,20 @@ const rolesQuery = useQuery({
   queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 100 }, signal),
 });
 
+const departmentsQuery = useQuery({
+  queryKey: computed(() => [runtime.identity.value?.context ?? '', 'departments-tree', 'enabled']),
+  queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
+});
+
 const roleOptions = computed(() =>
   (rolesQuery.data.value?.records ?? []).map((role) => ({
     label: role.name,
     value: role.id,
   })),
+);
+
+const departmentTreeOptions = computed(() =>
+  toDepartmentTreeOptions(departmentsQuery.data.value ?? []),
 );
 
 const searchFields = computed(
@@ -100,6 +112,16 @@ const searchFields = computed(
         },
       },
       {
+        name: 'departmentId',
+        label: t('pages.system.users.search.department'),
+        control: 'tree-select',
+        props: {
+          nodes: departmentTreeOptions.value,
+          placeholder: t('pages.system.users.search.departmentPlaceholder'),
+          nullable: true,
+        },
+      },
+      {
         name: 'enabledOnly',
         label: t('pages.system.users.search.enabledOnly'),
         control: 'switch',
@@ -110,6 +132,7 @@ const searchFields = computed(
 const searchDefaults: UserSearch = {
   keyword: '',
   roleId: null,
+  departmentId: null,
   enabledOnly: false,
 };
 
@@ -133,6 +156,13 @@ const columns = computed<readonly DataTableColumn<AdminUser>[]>(() => [
     title: t('pages.system.users.columns.role'),
     field: 'roleName',
     width: 140,
+  },
+  {
+    id: 'department',
+    title: t('pages.system.users.columns.department'),
+    field: 'departmentName',
+    width: 140,
+    emptyText: '—',
   },
   {
     id: 'status',
@@ -164,6 +194,7 @@ const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUs
     'system-users',
     request.search.keyword.trim(),
     request.search.roleId ?? '',
+    request.search.departmentId ?? '',
     request.search.enabledOnly,
     request.page,
     request.pageSize,
@@ -173,6 +204,7 @@ const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUs
       {
         keyword: request.search.keyword,
         roleId: request.search.roleId ?? undefined,
+        departmentId: request.search.departmentId ?? undefined,
         enabledOnly: request.search.enabledOnly,
         page: request.page,
         pageSize: request.pageSize,
@@ -246,6 +278,16 @@ const formFields = computed(
         },
       },
       {
+        name: 'departmentId',
+        label: t('pages.system.users.form.department'),
+        control: 'tree-select',
+        props: {
+          nodes: departmentTreeOptions.value,
+          placeholder: t('pages.system.users.form.departmentPlaceholder'),
+          nullable: true,
+        },
+      },
+      {
         name: 'enabled',
         label: t('pages.system.users.form.enabled'),
         control: 'switch',
@@ -286,6 +328,7 @@ async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
       displayName: '',
       email: '',
       roleId: defaultRoleId,
+      departmentId: null,
       enabled: true,
     };
   }
@@ -295,6 +338,7 @@ async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
     displayName: user.displayName,
     email: user.email ?? '',
     roleId: user.roleId,
+    departmentId: user.departmentId,
     enabled: user.enabled,
   };
 }
@@ -306,6 +350,7 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
       displayName: values.displayName.trim(),
       email: values.email.trim() || null,
       roleId: values.roleId,
+      departmentId: values.departmentId,
       enabled: values.enabled,
     });
     await invalidateUsers();
@@ -323,6 +368,7 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
     displayName: values.displayName.trim(),
     email: values.email.trim() || null,
     roleId: values.roleId,
+    departmentId: values.departmentId,
     enabled: values.enabled,
   });
   await invalidateUsers();

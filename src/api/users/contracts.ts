@@ -8,6 +8,8 @@ export const adminUserSchema = z.object({
   roleId: z.string().min(1),
   roleCode: z.string().min(1),
   roleName: z.string().min(1),
+  departmentId: z.string().nullable().default(null),
+  departmentName: z.string().nullable().default(null),
   isSuperAdmin: z.boolean(),
   enabled: z.boolean(),
   mustChangePassword: z.boolean(),
@@ -44,6 +46,7 @@ export interface UserListQuery {
   keyword?: string;
   enabledOnly?: boolean;
   roleId?: string;
+  departmentId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -53,6 +56,7 @@ export interface CreateUserInput {
   displayName: string;
   email: string | null;
   roleId: string;
+  departmentId?: string | null;
   enabled: boolean;
 }
 
@@ -60,5 +64,6 @@ export interface UpdateUserInput {
   displayName: string;
   email: string | null;
   roleId: string;
+  departmentId?: string | null;
   enabled: boolean;
 }

@@ -657,9 +657,9 @@ async function confirmRevokeOthers() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
-          <AlertDialogAction @click="confirmRevokeSingle">
+          <Button variant="destructive" @click="confirmRevokeSingle">
             {{ t('pages.home.sessions.revokeOne') }}
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

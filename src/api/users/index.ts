@@ -28,6 +28,7 @@ export async function listUsers(
       keyword: query.keyword?.trim() || undefined,
       enabledOnly: query.enabledOnly ? 'true' : undefined,
       roleId: query.roleId?.trim() || undefined,
+      departmentId: query.departmentId?.trim() || undefined,
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
     },

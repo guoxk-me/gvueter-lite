@@ -10,10 +10,16 @@ export type ShellIcon =
   | 'users'
   | 'roles'
   | 'sessions'
-  | 'audit-logs';
+  | 'audit-logs'
+  | 'dicts'
+  | 'notifications'
+  | 'announcements'
+  | 'files'
+  | 'departments';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
   | 'nav.pages.home'
+  | 'nav.pages.notifications'
   | 'nav.pages.forms'
   | 'nav.pages.extended-forms'
   | 'nav.pages.complex-forms'
@@ -24,8 +30,12 @@ export type PageTitleKey =
   | 'nav.pages.expandable-table'
   | 'nav.pages.users'
   | 'nav.pages.roles'
+  | 'nav.pages.departments'
   | 'nav.pages.sessions'
-  | 'nav.pages.audit-logs';
+  | 'nav.pages.audit-logs'
+  | 'nav.pages.dicts'
+  | 'nav.pages.announcements'
+  | 'nav.pages.files';
 export type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
 
 export interface ShellPage {
@@ -35,6 +45,7 @@ export interface ShellPage {
     titleKey: PageTitleKey;
     icon: ShellIcon;
     group?: MenuGroup;
+    hiddenInSidebar?: boolean;
     permission?: RoutePermission;
   };
 }
@@ -45,6 +56,11 @@ export const menuGroups = [
 
 export const pageRoutes: ShellPage[] = [
   { path: '/', name: 'home', meta: { titleKey: 'nav.pages.home', icon: 'home' } },
+  {
+    path: '/notifications',
+    name: 'notifications',
+    meta: { titleKey: 'nav.pages.notifications', icon: 'notifications', hiddenInSidebar: true },
+  },
   {
     path: '/components/forms',
     name: 'forms',
@@ -146,6 +162,16 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/system/departments',
+    name: 'departments',
+    meta: {
+      titleKey: 'nav.pages.departments',
+      icon: 'departments',
+      group: 'system',
+      permission: { action: 'read', subject: 'Department' },
+    },
+  },
+  {
     path: '/system/sessions',
     name: 'sessions',
     meta: {
@@ -162,13 +188,44 @@ export const pageRoutes: ShellPage[] = [
       titleKey: 'nav.pages.audit-logs',
       icon: 'audit-logs',
       group: 'system',
-      permission: { superAdminOnly: true },
+      permission: { action: 'read', subject: 'AuditLog' },
+    },
+  },
+  {
+    path: '/system/dicts',
+    name: 'dicts',
+    meta: {
+      titleKey: 'nav.pages.dicts',
+      icon: 'dicts',
+      group: 'system',
+      permission: { action: 'manage', subject: 'Dict' },
+    },
+  },
+  {
+    path: '/system/announcements',
+    name: 'announcements',
+    meta: {
+      titleKey: 'nav.pages.announcements',
+      icon: 'announcements',
+      group: 'system',
+      permission: { action: 'manage', subject: 'Announcement' },
+    },
+  },
+  {
+    path: '/system/files',
+    name: 'files',
+    meta: {
+      titleKey: 'nav.pages.files',
+      icon: 'files',
+      group: 'system',
+      permission: { action: 'manage', subject: 'File' },
     },
   },
 ];
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
   home: () => import('../pages/home/HomePage.vue'),
+  notifications: () => import('../pages/notifications/NotificationsPage.vue'),
   forms: () => import('../pages/components/forms/FormsPage.vue'),
   'extended-forms': () => import('../pages/components/forms/ExtendedFormsPage.vue'),
   'complex-forms': () => import('../pages/components/forms/ComplexFormsPage.vue'),
@@ -179,8 +236,12 @@ const componentPages: Record<string, RouteRecordRaw['component']> = {
   'expandable-table': () => import('../pages/components/tables/ExpandableTablePage.vue'),
   users: () => import('../pages/system/users/UsersPage.vue'),
   roles: () => import('../pages/system/roles/RolesPage.vue'),
+  departments: () => import('../pages/system/departments/DepartmentsPage.vue'),
   sessions: () => import('../pages/system/sessions/SessionsPage.vue'),
   'audit-logs': () => import('../pages/system/audit-logs/AuditLogsPage.vue'),
+  dicts: () => import('../pages/system/dicts/DictsPage.vue'),
+  announcements: () => import('../pages/system/announcements/AnnouncementsPage.vue'),
+  files: () => import('../pages/system/files/FilesPage.vue'),
 };
 
 // AI modified: routing and navigation consume the same records so titles and destinations cannot drift.

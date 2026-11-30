@@ -94,6 +94,23 @@ test('non-super-admin does not see system menu and is redirected to /forbidden',
 
   await page.goto('/system/audit-logs');
   await expect(page).toHaveURL(/\/forbidden$/);
+
+  await page.goto('/system/dicts');
+  await expect(page).toHaveURL(/\/forbidden$/);
+
+  await page.goto('/system/announcements');
+  await expect(page).toHaveURL(/\/forbidden$/);
+
+  await page.goto('/system/files');
+  await expect(page).toHaveURL(/\/forbidden$/);
+
+  await page.goto('/system/departments');
+  await expect(page).toHaveURL(/\/forbidden$/);
+
+  // Non-super-admin CAN access personal notifications inbox
+  await page.goto('/notifications');
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.getByRole('heading', { name: '站内通知', level: 1 })).toBeVisible();
 });
 
 test('super admin can inspect and revoke global online sessions and open personal devices dialog', async ({
@@ -135,4 +152,154 @@ test('super admin can inspect and filter audit logs and expand detail payload', 
 
   await failedRow.getByRole('button').first().click();
   await expect(page.getByText('INVALID_CREDENTIALS')).toBeVisible();
+});
+
+test('super admin can manage dictionary types and items in master-detail layout', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/dicts');
+
+  await expect(page.getByRole('heading', { name: '数据字典', level: 1 })).toBeVisible();
+  await expect(page.getByText('priority_level').first()).toBeVisible();
+  await expect(page.locator('tbody tr', { hasText: 'high' })).toBeVisible();
+
+  await page.getByRole('button', { name: '新增类型' }).click();
+  const typeDrawer = page.getByRole('dialog');
+  await typeDrawer.getByLabel('字典编码').fill('ticket_source');
+  await typeDrawer.getByLabel('字典名称').fill('工单来源');
+  await typeDrawer.getByRole('button', { name: '保存' }).click();
+  await expect(typeDrawer).toBeHidden();
+  await expect(page.getByText('ticket_source').first()).toBeVisible();
+
+  await page.getByRole('button', { name: '新增字典项' }).click();
+  const itemDrawer = page.getByRole('dialog');
+  await itemDrawer.getByLabel('显示标签').fill('网页提交');
+  await itemDrawer.getByLabel('键值').fill('web_portal');
+  await itemDrawer.getByRole('button', { name: '保存' }).click();
+  await expect(itemDrawer).toBeHidden();
+
+  const createdItemRow = page.locator('tbody tr', { hasText: 'web_portal' });
+  await expect(createdItemRow).toBeVisible();
+
+  await createdItemRow.getByRole('button', { name: /删除/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
+  await expect(page.locator('tbody tr', { hasText: 'web_portal' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: '删除 工单来源' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
+  await expect(page.getByText('ticket_source')).toHaveCount(0);
+});
+
+test('header notification bell, personal inbox, and admin announcements work end to end', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+
+  // 1. Header bell shows initial unread badge, opens popover, and marks notification as read
+  const bellTrigger = page.locator('[data-shell-trigger="notifications"]');
+  await expect(bellTrigger).toBeVisible();
+  await expect(page.getByTestId('notifications-badge')).toHaveText('1');
+
+  await bellTrigger.click();
+  await expect(page.getByText('欢迎使用站内通知中心')).toBeVisible();
+  await page.getByRole('button', { name: /欢迎使用站内通知中心/ }).click();
+
+  const detailDialog = page.getByRole('dialog');
+  await expect(detailDialog).toBeVisible();
+  await detailDialog.getByRole('button', { name: '关闭' }).click();
+  await expect(page.getByTestId('notifications-badge')).toHaveCount(0);
+
+  // 2. Super admin publishes a new announcement consuming notice_type dictionary
+  await page.locator('#app-sidebar').getByRole('link', { name: '公告管理' }).click();
+  await expect(page.getByRole('heading', { name: '公告管理', level: 1 })).toBeVisible();
+
+  await page.getByRole('button', { name: '发布公告' }).click();
+  const drawer = page.getByRole('dialog');
+  await drawer.getByLabel('公告标题').fill('v1.3 系统维护通知');
+  await drawer
+    .getByLabel('公告内容')
+    .fill('本周六凌晨 02:00 进行例行数据库维护，预计耗时 15 分钟。');
+  await drawer.getByRole('button', { name: '保存' }).click();
+  await expect(drawer).toBeHidden();
+
+  const publishedRow = page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' });
+  await expect(publishedRow).toBeVisible();
+  await expect(page.getByTestId('notifications-badge')).toHaveText('1');
+
+  // 3. Navigate to /notifications via header bell popover and verify the new announcement appears
+  await bellTrigger.click();
+  await page.getByRole('button', { name: '查看全部通知' }).click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' })).toBeVisible();
+
+  // 4. Return to /system/announcements and withdraw the announcement
+  await page.locator('#app-sidebar').getByRole('link', { name: '公告管理' }).click();
+  const rowToWithdraw = page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' });
+  await expect(rowToWithdraw).toBeVisible();
+  await rowToWithdraw.getByRole('button', { name: /撤回删除/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '撤回删除' }).click();
+  await expect(page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' })).toHaveCount(0);
+  await expect(page.getByTestId('notifications-badge')).toHaveCount(0);
+});
+
+test('super admin can upload, inspect, and delete files in file storage page', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.locator('#app-sidebar').getByRole('link', { name: '文件存储' }).click();
+
+  await expect(page.getByRole('heading', { name: '文件存储', level: 1 })).toBeVisible();
+  await expect(page.locator('tbody tr', { hasText: '系统架构说明.pdf' })).toBeVisible();
+
+  await page.getByRole('button', { name: '上传文件' }).click();
+  const uploadDialog = page.getByRole('dialog');
+  await expect(uploadDialog).toBeVisible();
+
+  await uploadDialog.locator('input[type="file"]').setInputFiles({
+    name: 'release-notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Gvueter Lite release notes', 'utf8'),
+  });
+  await expect(uploadDialog).toBeHidden();
+
+  const uploadedRow = page.locator('tbody tr', { hasText: 'release-notes.txt' });
+  await expect(uploadedRow).toBeVisible();
+
+  await uploadedRow
+    .getByRole('button', { name: /更多|删除/ })
+    .first()
+    .click();
+  const menuDelete = page.getByRole('menuitem', { name: '删除' });
+  if ((await menuDelete.count()) > 0) {
+    await menuDelete.click();
+  }
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
+  await expect(page.locator('tbody tr', { hasText: 'release-notes.txt' })).toHaveCount(0);
+});
+
+test('super admin can manage department tree and inspect subtree members', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.locator('#app-sidebar').getByRole('link', { name: '组织架构' }).click();
+
+  await expect(page.getByRole('heading', { name: '组织架构', level: 1 })).toBeVisible();
+  await expect(page.getByText('研发中心').first()).toBeVisible();
+  await expect(page.locator('tbody tr', { hasText: 'lin.wei' })).toBeVisible();
+
+  // Select "产品设计部" -> filters members to lin.wei
+  await page.getByRole('button', { name: /^产品设计部/ }).click();
+  await expect(page.locator('tbody tr', { hasText: 'lin.wei' })).toBeVisible();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toHaveCount(0);
+
+  // Create a new sub-department under 产品设计部
+  await page.getByRole('button', { name: '新增子部门', exact: true }).click();
+  const drawer = page.getByRole('dialog');
+  await drawer.getByLabel('部门编码').fill('ux_lab');
+  await drawer.getByLabel('部门名称').fill('体验实验室');
+  await drawer.getByRole('button', { name: '保存' }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText('体验实验室').first()).toBeVisible();
+
+  // Delete the newly created leaf department
+  await page.getByRole('button', { name: '删除 体验实验室' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
+  await expect(page.getByText('体验实验室')).toHaveCount(0);
 });

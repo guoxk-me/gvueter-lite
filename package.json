@@ -21,6 +21,7 @@
     "check:production": "node scripts/check-production.mjs"
   },
   "dependencies": {
+    "@casl/ability": "catalog:",
     "@internationalized/date": "catalog:",
     "@lucide/vue": "catalog:",
     "@tanstack/vue-form": "catalog:",

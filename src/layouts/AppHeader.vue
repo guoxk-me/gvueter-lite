@@ -10,6 +10,7 @@ import { ChevronRight, Search, SlidersHorizontal, Maximize, Minimize, Menu } fro
 import { useFullscreen } from '@vueuse/core';
 import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
+import HeaderNotifications from './HeaderNotifications.vue';
 defineProps<{ title: string; parent: string; isNavigationOpen: boolean }>();
 const emit = defineEmits<{ search: []; settings: []; menu: [] }>();
 const { t } = useAppI18n();
@@ -86,6 +87,7 @@ async function toggleFullscreen() {
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
+        <HeaderNotifications />
         <LocaleSwitcher with-tooltip />
         <ColorModeSwitcher with-tooltip />
         <Tooltip>

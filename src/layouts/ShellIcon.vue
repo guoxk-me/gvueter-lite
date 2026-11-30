@@ -10,6 +10,11 @@ import {
   ShieldCheck,
   MonitorSmartphone,
   ScrollText,
+  BookOpenText,
+  Bell,
+  Megaphone,
+  FolderOpen,
+  Network,
 } from '@lucide/vue';
 import type { ShellIcon } from '../router/routes';
 defineProps<{ name: ShellIcon }>();
@@ -21,8 +26,13 @@ const icons = {
   settings: Settings,
   users: UsersRound,
   roles: ShieldCheck,
+  departments: Network,
   sessions: MonitorSmartphone,
   'audit-logs': ScrollText,
+  dicts: BookOpenText,
+  notifications: Bell,
+  announcements: Megaphone,
+  files: FolderOpen,
 };
 </script>
 <template>

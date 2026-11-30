@@ -269,9 +269,9 @@ async function handleRevokeAll() {
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
-        <AlertDialogAction @click="handleRevokeSingle">
+        <Button variant="destructive" @click="handleRevokeSingle">
           {{ t('pages.home.sessions.revokeOne') }}
-        </AlertDialogAction>
+        </Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

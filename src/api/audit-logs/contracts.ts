@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+export const AUDIT_ACTIONS = [
+  'auth.login',
+  'auth.logout',
+  'auth.password_changed',
+  'auth.profile_updated',
+  'admin.user_created',
+  'admin.user_updated',
+  'admin.user_deleted',
+  'admin.password_reset',
+  'admin.role_created',
+  'admin.role_updated',
+  'admin.role_deleted',
+  'admin.session_revoked',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+export type AuditStatus = 'success' | 'failure';
+
+export const auditLogRecordSchema = z.object({
+  id: z.string().min(1),
+  actorUserId: z.string().nullable(),
+  actorUsername: z.string(),
+  actorDisplayName: z.string(),
+  action: z.string(),
+  targetType: z.string(),
+  targetId: z.string().nullable(),
+  targetLabel: z.string(),
+  status: z.enum(['success', 'failure']),
+  ipAddress: z.string(),
+  userAgent: z.string(),
+  detail: z.record(z.string(), z.unknown()),
+  createdAt: z.string(),
+});
+
+export type AuditLogRecord = z.infer<typeof auditLogRecordSchema>;
+
+export const auditLogListSchema = z.object({
+  records: z.array(auditLogRecordSchema),
+  total: z.number().int().nonnegative(),
+});
+
+export type AuditLogList = z.infer<typeof auditLogListSchema>;
+
+export interface AuditLogListQuery {
+  keyword?: string;
+  action?: string;
+  status?: AuditStatus;
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}

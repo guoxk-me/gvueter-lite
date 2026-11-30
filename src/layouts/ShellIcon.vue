@@ -9,6 +9,7 @@ import {
   UsersRound,
   ShieldCheck,
   MonitorSmartphone,
+  ScrollText,
 } from '@lucide/vue';
 import type { ShellIcon } from '../router/routes';
 defineProps<{ name: ShellIcon }>();
@@ -21,6 +22,7 @@ const icons = {
   users: UsersRound,
   roles: ShieldCheck,
   sessions: MonitorSmartphone,
+  'audit-logs': ScrollText,
 };
 </script>
 <template>

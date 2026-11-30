@@ -9,7 +9,8 @@ export type ShellIcon =
   | 'settings'
   | 'users'
   | 'roles'
-  | 'sessions';
+  | 'sessions'
+  | 'audit-logs';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
   | 'nav.pages.home'
@@ -23,7 +24,8 @@ export type PageTitleKey =
   | 'nav.pages.expandable-table'
   | 'nav.pages.users'
   | 'nav.pages.roles'
-  | 'nav.pages.sessions';
+  | 'nav.pages.sessions'
+  | 'nav.pages.audit-logs';
 export type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
 
 export interface ShellPage {
@@ -153,6 +155,16 @@ export const pageRoutes: ShellPage[] = [
       permission: { superAdminOnly: true },
     },
   },
+  {
+    path: '/system/audit-logs',
+    name: 'audit-logs',
+    meta: {
+      titleKey: 'nav.pages.audit-logs',
+      icon: 'audit-logs',
+      group: 'system',
+      permission: { superAdminOnly: true },
+    },
+  },
 ];
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
@@ -168,6 +180,7 @@ const componentPages: Record<string, RouteRecordRaw['component']> = {
   users: () => import('../pages/system/users/UsersPage.vue'),
   roles: () => import('../pages/system/roles/RolesPage.vue'),
   sessions: () => import('../pages/system/sessions/SessionsPage.vue'),
+  'audit-logs': () => import('../pages/system/audit-logs/AuditLogsPage.vue'),
 };
 
 // AI modified: routing and navigation consume the same records so titles and destinations cannot drift.

@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw/http';
+import type { AuditLogRecord } from '@/api/audit-logs/contracts';
 import type { PermissionCatalogItem, RoleRecord } from '@/api/roles/contracts';
 import type { AdminSession } from '@/api/sessions/contracts';
 import type { AdminUser } from '@/api/users/contracts';
@@ -180,7 +181,88 @@ function generateTempPassword(): string {
   return `Tmp${Math.random().toString(36).slice(2, 8)}9A`;
 }
 
+const auditLogsStore: AuditLogRecord[] = [
+  {
+    id: 'audit-1',
+    actorUserId: 'admin',
+    actorUsername: 'admin',
+    actorDisplayName: '系统管理员',
+    action: 'auth.login',
+    targetType: 'session',
+    targetId: 'session-current',
+    targetLabel: 'admin',
+    status: 'success',
+    ipAddress: '127.0.0.1',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0',
+    detail: { remember: false },
+    createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+  },
+  {
+    id: 'audit-2',
+    actorUserId: 'admin',
+    actorUsername: 'admin',
+    actorDisplayName: '系统管理员',
+    action: 'admin.user_created',
+    targetType: 'user',
+    targetId: 'demo-operator',
+    targetLabel: '林微 (lin.wei)',
+    status: 'success',
+    ipAddress: '127.0.0.1',
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0',
+    detail: { roleCode: 'operator', enabled: true },
+    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+  },
+  {
+    id: 'audit-3',
+    actorUserId: null,
+    actorUsername: 'unknown.guest',
+    actorDisplayName: '',
+    action: 'auth.login',
+    targetType: 'session',
+    targetId: null,
+    targetLabel: 'unknown.guest',
+    status: 'failure',
+    ipAddress: '203.0.113.18',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/132.0',
+    detail: { reason: 'INVALID_CREDENTIALS' },
+    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+  },
+];
+
 export const identityHandlers = [
+  http.get('/api/audit-logs', ({ request }) => {
+    const url = new URL(request.url);
+    const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
+    const action = url.searchParams.get('action')?.trim() ?? '';
+    const status = url.searchParams.get('status')?.trim() ?? '';
+    const dateFrom = url.searchParams.get('dateFrom');
+    const dateTo = url.searchParams.get('dateTo');
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20),
+    );
+    const filtered = auditLogsStore.filter((item) => {
+      if (action && item.action !== action) return false;
+      if (status && item.status !== status) return false;
+      if (dateFrom && new Date(item.createdAt).getTime() < new Date(dateFrom).getTime())
+        return false;
+      if (dateTo && new Date(item.createdAt).getTime() > new Date(dateTo).getTime()) return false;
+      if (keyword) {
+        const hay =
+          `${item.actorUsername} ${item.actorDisplayName} ${item.targetLabel} ${item.ipAddress}`.toLowerCase();
+        if (!hay.includes(keyword)) return false;
+      }
+      return true;
+    });
+    const start = (page - 1) * pageSize;
+    return HttpResponse.json({
+      data: {
+        records: filtered.slice(start, start + pageSize),
+        total: filtered.length,
+      },
+    });
+  }),
   http.get('/api/auth/sessions', () => {
     const own = sessionsStore.filter((item) => item.userId === 'admin');
     return HttpResponse.json({ data: { records: own, total: own.length } });

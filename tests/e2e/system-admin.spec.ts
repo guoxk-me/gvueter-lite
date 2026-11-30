@@ -91,6 +91,9 @@ test('non-super-admin does not see system menu and is redirected to /forbidden',
 
   await page.goto('/system/sessions');
   await expect(page).toHaveURL(/\/forbidden$/);
+
+  await page.goto('/system/audit-logs');
+  await expect(page).toHaveURL(/\/forbidden$/);
 });
 
 test('super admin can inspect and revoke global online sessions and open personal devices dialog', async ({
@@ -117,4 +120,19 @@ test('super admin can inspect and revoke global online sessions and open persona
   await expect(devicesDialog).toContainText('当前设备');
   await devicesDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(devicesDialog).toBeHidden();
+});
+
+test('super admin can inspect and filter audit logs and expand detail payload', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/audit-logs');
+
+  await expect(page.getByRole('heading', { name: '审计日志', level: 1 })).toBeVisible();
+  const failedRow = page.locator('tbody tr', { hasText: 'unknown.guest' });
+  await expect(failedRow).toBeVisible();
+  await expect(failedRow).toContainText('失败');
+
+  await failedRow.getByRole('button').first().click();
+  await expect(page.getByText('INVALID_CREDENTIALS')).toBeVisible();
 });

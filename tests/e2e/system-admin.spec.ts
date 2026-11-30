@@ -88,4 +88,33 @@ test('non-super-admin does not see system menu and is redirected to /forbidden',
   await page.goto('/system/users');
   await expect(page).toHaveURL(/\/forbidden$/);
   await expect(page.getByText('没有权限访问此页面')).toBeVisible();
+
+  await page.goto('/system/sessions');
+  await expect(page).toHaveURL(/\/forbidden$/);
+});
+
+test('super admin can inspect and revoke global online sessions and open personal devices dialog', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/sessions');
+
+  await expect(page.getByRole('heading', { name: '在线会话', level: 1 })).toBeVisible();
+  const operatorSessionRow = page.locator('tbody tr', { hasText: 'lin.wei' });
+  await expect(operatorSessionRow).toBeVisible();
+  await expect(operatorSessionRow).toContainText('10.12.8.42');
+
+  await operatorSessionRow.getByRole('button', { name: /强制下线/ }).click();
+  const confirmDialog = page.getByRole('alertdialog');
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole('button', { name: '强制下线' }).click();
+  await expect(page.locator('tbody tr', { hasText: 'lin.wei' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '在线设备', exact: true }).click();
+  const devicesDialog = page.getByRole('dialog', { name: '在线设备管理' });
+  await expect(devicesDialog).toBeVisible();
+  await expect(devicesDialog).toContainText('当前设备');
+  await devicesDialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(devicesDialog).toBeHidden();
 });

@@ -83,6 +83,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
     accountTriggerLabel: 'Account: {name}',
     profile: 'Profile',
     changePassword: 'Change password',
+    sessions: 'Active devices',
     logout: 'Sign out',
     forbiddenRegion: 'Access denied',
     forbiddenTitle: 'You do not have access to this page',
@@ -110,6 +111,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
       'expandable-table': 'Expandable Table',
       users: 'Users',
       roles: 'Roles',
+      sessions: 'Sessions',
     },
     tabs: {
       navLabel: 'Open pages',
@@ -188,6 +190,16 @@ export const enUS: LocaleMessages<MessageSchema> = {
       submit: 'Update password',
       submitting: 'Saving…',
       success: 'Password updated.',
+    },
+    sessions: {
+      title: 'Active devices',
+      description: 'Review active sessions for your account and revoke devices remotely.',
+      metaDetail: 'IP: {ip} · Signed in: {createdAt} · Last active: {lastActive}',
+      revokeAll: 'Sign out all devices',
+      confirmAllTitle: 'Sign out all devices?',
+      confirmAllDescription:
+        'All sessions including your current device will be revoked and you will be redirected to sign in.',
+      revokedAll: 'Signed out from all devices.',
     },
     status: {
       recoveryError: 'Unable to restore session',
@@ -910,6 +922,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
       sessions: {
         title: 'Active devices & sessions',
         subtitle: 'Review and revoke active sign-ins across browsers and devices.',
+        manageAll: 'All sessions',
         revokeOthers: 'Sign out other devices',
         revokeOne: 'Revoke',
         currentBadge: 'Current device',
@@ -1059,6 +1072,36 @@ export const enUS: LocaleMessages<MessageSchema> = {
           created: 'Role created.',
           updated: 'Role updated.',
           deleted: 'Role deleted.',
+        },
+      },
+      sessions: {
+        title: 'Online sessions',
+        search: {
+          keyword: 'Keyword',
+          keywordPlaceholder: 'Search username, name, role, IP, or device',
+        },
+        columns: {
+          user: 'User',
+          role: 'Role',
+          device: 'Device & browser',
+          ipAddress: 'IP address',
+          lastActiveAt: 'Last active',
+          expiresAt: 'Expires',
+          actions: 'Actions',
+        },
+        actions: {
+          revoke: 'Revoke',
+        },
+        confirm: {
+          revokeTitle: 'Revoke this session?',
+          revokeDescription:
+            '"{name}" will be signed out immediately from {device} and must sign in again.',
+          revokeSelfTitle: 'Revoke your current session?',
+          revokeSelfDescription:
+            'Revoking your current session will immediately sign you out and redirect to login.',
+        },
+        messages: {
+          revoked: 'Session revoked.',
         },
       },
     },

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw/http';
-import type { AuthSessionSummary } from '@/api/auth/contracts';
 import type { PermissionCatalogItem, RoleRecord } from '@/api/roles/contracts';
+import type { AdminSession } from '@/api/sessions/contracts';
 import type { AdminUser } from '@/api/users/contracts';
 
 const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
@@ -15,9 +15,14 @@ const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
 
 const nowIso = () => new Date().toISOString();
 
-const sessionsStore: AuthSessionSummary[] = [
+const sessionsStore: AdminSession[] = [
   {
     id: 'session-current',
+    userId: 'admin',
+    username: 'admin',
+    displayName: '系统管理员',
+    roleName: '超级管理员',
+    isSuperAdmin: true,
     remember: false,
     current: true,
     userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0',
@@ -29,6 +34,11 @@ const sessionsStore: AuthSessionSummary[] = [
   },
   {
     id: 'session-mobile',
+    userId: 'admin',
+    username: 'admin',
+    displayName: '系统管理员',
+    roleName: '超级管理员',
+    isSuperAdmin: true,
     remember: true,
     current: false,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1',
@@ -37,6 +47,22 @@ const sessionsStore: AuthSessionSummary[] = [
     idleExpiresAt: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
     absoluteExpiresAt: new Date(Date.now() + 29 * 24 * 60 * 60 * 1000).toISOString(),
     createdAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: 'session-operator-desktop',
+    userId: 'demo-operator',
+    username: 'lin.wei',
+    displayName: '林微',
+    roleName: '业务专员',
+    isSuperAdmin: false,
+    remember: false,
+    current: false,
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/131.0.0.0',
+    ipAddress: '10.12.8.42',
+    lastActiveAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
+    idleExpiresAt: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString(),
+    absoluteExpiresAt: new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
   },
 ];
 
@@ -155,21 +181,69 @@ function generateTempPassword(): string {
 }
 
 export const identityHandlers = [
-  http.get('/api/auth/sessions', () =>
-    HttpResponse.json({ data: { records: sessionsStore, total: sessionsStore.length } }),
-  ),
+  http.get('/api/auth/sessions', () => {
+    const own = sessionsStore.filter((item) => item.userId === 'admin');
+    return HttpResponse.json({ data: { records: own, total: own.length } });
+  }),
 
   http.delete('/api/auth/sessions/others', () => {
-    const before = sessionsStore.length;
+    let revokedCount = 0;
     for (let i = sessionsStore.length - 1; i >= 0; i--) {
-      if (!sessionsStore[i]!.current) sessionsStore.splice(i, 1);
+      if (sessionsStore[i]!.userId === 'admin' && !sessionsStore[i]!.current) {
+        sessionsStore.splice(i, 1);
+        revokedCount++;
+      }
     }
-    return HttpResponse.json({ data: { revokedCount: before - sessionsStore.length } });
+    return HttpResponse.json({ data: { revokedCount } });
+  }),
+
+  http.delete('/api/auth/sessions', () => {
+    let revokedCount = 0;
+    for (let i = sessionsStore.length - 1; i >= 0; i--) {
+      if (sessionsStore[i]!.userId === 'admin') {
+        sessionsStore.splice(i, 1);
+        revokedCount++;
+      }
+    }
+    return HttpResponse.json({ data: { revokedCount } });
   }),
 
   http.delete('/api/auth/sessions/:id', ({ params }) => {
-    const index = sessionsStore.findIndex((item) => item.id === params.id);
+    const index = sessionsStore.findIndex(
+      (item) => item.id === params.id && item.userId === 'admin',
+    );
     if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在');
+    sessionsStore.splice(index, 1);
+    return HttpResponse.json({ data: { revoked: true } });
+  }),
+
+  http.get('/api/sessions', ({ request }) => {
+    const url = new URL(request.url);
+    const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+    const pageSize = Math.min(
+      100,
+      Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20),
+    );
+    const filtered = keyword
+      ? sessionsStore.filter((item) =>
+          `${item.username} ${item.displayName} ${item.roleName} ${item.ipAddress} ${item.userAgent}`
+            .toLowerCase()
+            .includes(keyword),
+        )
+      : sessionsStore;
+    const start = (page - 1) * pageSize;
+    return HttpResponse.json({
+      data: {
+        records: filtered.slice(start, start + pageSize),
+        total: filtered.length,
+      },
+    });
+  }),
+
+  http.delete('/api/sessions/:id', ({ params }) => {
+    const index = sessionsStore.findIndex((item) => item.id === params.id);
+    if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在或已失效');
     sessionsStore.splice(index, 1);
     return HttpResponse.json({ data: { revoked: true } });
   }),

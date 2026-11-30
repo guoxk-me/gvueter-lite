@@ -491,16 +491,24 @@ async function confirmRevokeOthers() {
                 {{ t('pages.home.sessions.subtitle') }}
               </p>
             </div>
-            <Button
-              v-if="otherSessionsCount > 0"
-              variant="outline"
-              size="sm"
-              :disabled="revokingOthers"
-              @click="confirmRevokeOthersOpen = true"
-            >
-              <LogOut :size="14" aria-hidden="true" />
-              {{ t('pages.home.sessions.revokeOthers') }}
-            </Button>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button v-if="isSuperAdmin" as-child variant="ghost" size="sm">
+                <RouterLink to="/system/sessions">
+                  {{ t('pages.home.sessions.manageAll') }}
+                  <ArrowUpRight :size="14" aria-hidden="true" />
+                </RouterLink>
+              </Button>
+              <Button
+                v-if="otherSessionsCount > 0"
+                variant="outline"
+                size="sm"
+                :disabled="revokingOthers"
+                @click="confirmRevokeOthersOpen = true"
+              >
+                <LogOut :size="14" aria-hidden="true" />
+                {{ t('pages.home.sessions.revokeOthers') }}
+              </Button>
+            </div>
           </div>
 
           <div v-if="sessionsQuery.isPending.value" class="space-y-2.5">

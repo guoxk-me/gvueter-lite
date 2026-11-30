@@ -86,6 +86,12 @@ export async function revokeOtherAuthSessions(): Promise<{ revokedCount: number 
   });
 }
 
+export async function revokeAllAuthSessions(): Promise<{ revokedCount: number }> {
+  return apiClient.delete('/auth/sessions', {
+    schema: revokeOthersResultSchema,
+  });
+}
+
 export function createRealSessionGateway(): SessionGateway {
   return {
     async restore(signal) {

@@ -8,9 +8,17 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { FormDialog, type FormCrossRule, type FormField } from '@/components/form';
 
-import { ChevronsUpDown, KeyRound, LogOut, UserPen, UserRound } from '@lucide/vue';
+import {
+  ChevronsUpDown,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  UserPen,
+  UserRound,
+} from '@lucide/vue';
 import { useSession } from '../auth/session';
 import { useAppI18n } from '../locales';
+import MySessionsDialog from './MySessionsDialog.vue';
 
 interface ProfileFormValues {
   displayName: string;
@@ -28,6 +36,7 @@ const { t } = useAppI18n();
 const isOpen = shallowRef(false);
 const profileOpen = shallowRef(false);
 const passwordOpen = shallowRef(false);
+const sessionsOpen = shallowRef(false);
 let isHandingOffFocus = false;
 // AI modified: dismiss the account popover when a shell modal takes over, without stealing its focus on exit.
 watch(
@@ -175,6 +184,12 @@ function openPasswordDialog() {
   passwordOpen.value = true;
 }
 
+function openSessionsDialog() {
+  isHandingOffFocus = true;
+  isOpen.value = false;
+  sessionsOpen.value = true;
+}
+
 function loadProfile(): ProfileFormValues {
   return {
     displayName: user.value?.displayName ?? '',
@@ -288,6 +303,14 @@ async function submitPassword(values: PasswordFormValues) {
           variant="ghost"
           type="button"
           class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
+          @click="openSessionsDialog"
+        >
+          <MonitorSmartphone :size="16" aria-hidden="true" />{{ t('nav.sessions') }}
+        </Button>
+        <Button
+          variant="ghost"
+          type="button"
+          class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
           @click="session.logout()"
         >
           <LogOut :size="16" aria-hidden="true" />{{ t('nav.logout') }}
@@ -316,4 +339,6 @@ async function submitPassword(values: PasswordFormValues) {
     :load="loadPassword"
     :submit="submitPassword"
   />
+
+  <MySessionsDialog v-model:open="sessionsOpen" />
 </template>

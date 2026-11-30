@@ -81,6 +81,7 @@ export const zhCN = {
     accountTriggerLabel: '个人信息：{name}',
     profile: '个人资料',
     changePassword: '修改密码',
+    sessions: '在线设备',
     logout: '退出登录',
     forbiddenRegion: '无权访问',
     forbiddenTitle: '没有权限访问此页面',
@@ -107,6 +108,7 @@ export const zhCN = {
       'expandable-table': '展开行表格',
       users: '用户管理',
       roles: '角色管理',
+      sessions: '在线会话',
     },
     tabs: {
       navLabel: '已打开的页面',
@@ -184,6 +186,15 @@ export const zhCN = {
       submit: '确认修改',
       submitting: '保存中…',
       success: '密码已修改。',
+    },
+    sessions: {
+      title: '在线设备管理',
+      description: '查看当前账号在各设备上的活跃会话，可随时远程下线异常或闲置设备。',
+      metaDetail: 'IP：{ip} · 登录：{createdAt} · 最近活跃：{lastActive}',
+      revokeAll: '退出全部设备',
+      confirmAllTitle: '退出全部设备？',
+      confirmAllDescription: '将立即注销包含当前设备在内的全部登录会话，并跳转至登录页。',
+      revokedAll: '已退出全部登录设备。',
     },
     status: {
       recoveryError: '暂时无法恢复登录',
@@ -890,6 +901,7 @@ export const zhCN = {
       sessions: {
         title: '在线设备与会话',
         subtitle: '管理当前账号在不同浏览器或设备上的登录态。',
+        manageAll: '全局会话',
         revokeOthers: '退出其他设备',
         revokeOne: '下线',
         currentBadge: '当前设备',
@@ -1032,6 +1044,34 @@ export const zhCN = {
           created: '角色已创建。',
           updated: '角色已更新。',
           deleted: '角色已删除。',
+        },
+      },
+      sessions: {
+        title: '在线会话',
+        search: {
+          keyword: '关键词',
+          keywordPlaceholder: '搜索用户名、姓名、角色、IP 或设备',
+        },
+        columns: {
+          user: '用户',
+          role: '角色',
+          device: '设备与浏览器',
+          ipAddress: 'IP 地址',
+          lastActiveAt: '最近活跃',
+          expiresAt: '过期时间',
+          actions: '操作',
+        },
+        actions: {
+          revoke: '强制下线',
+        },
+        confirm: {
+          revokeTitle: '强制下线该会话？',
+          revokeDescription: '将立即注销「{name}」在 {device} 上的登录状态，该设备需重新登录。',
+          revokeSelfTitle: '下线当前登录会话？',
+          revokeSelfDescription: '强制下线当前会话后，你将立即退出并返回登录页。',
+        },
+        messages: {
+          revoked: '已强制下线该会话。',
         },
       },
     },

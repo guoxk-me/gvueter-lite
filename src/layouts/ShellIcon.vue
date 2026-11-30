@@ -15,6 +15,7 @@ import {
   Megaphone,
   FolderOpen,
   Network,
+  UserRound,
 } from '@lucide/vue';
 import type { ShellIcon } from '../router/routes';
 defineProps<{ name: ShellIcon }>();
@@ -33,6 +34,7 @@ const icons = {
   notifications: Bell,
   announcements: Megaphone,
   files: FolderOpen,
+  profile: UserRound,
 };
 </script>
 <template>

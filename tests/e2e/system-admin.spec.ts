@@ -107,10 +107,14 @@ test('non-super-admin does not see system menu and is redirected to /forbidden',
   await page.goto('/system/departments');
   await expect(page).toHaveURL(/\/forbidden$/);
 
-  // Non-super-admin CAN access personal notifications inbox
+  // Non-super-admin CAN access personal notifications inbox and profile center
   await page.goto('/notifications');
   await expect(page).toHaveURL(/\/notifications$/);
   await expect(page.getByRole('heading', { name: '站内通知', level: 1 })).toBeVisible();
+
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole('heading', { name: '个人中心', level: 1 })).toBeVisible();
 });
 
 test('super admin can inspect and revoke global online sessions and open personal devices dialog', async ({
@@ -302,4 +306,39 @@ test('super admin can manage department tree and inspect subtree members', async
   await page.getByRole('button', { name: '删除 体验实验室' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
   await expect(page.getByText('体验实验室')).toHaveCount(0);
+});
+
+test('user can open profile center, upload avatar, update display name, and view personal activity', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+
+  // Open profile center from bottom-left account popover
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '个人资料' }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole('heading', { name: '个人中心', level: 1 })).toBeVisible();
+  await expect(page.getByText('总部').first()).toBeVisible();
+  await expect(page.getByText('全部权限 (manage:all)')).toBeVisible();
+
+  // Upload a 1x1 PNG avatar via FileUploadTrigger -> /api/files/upload
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await page.locator('aside input[type="file"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: pngBytes,
+  });
+  await expect(page.getByTestId('profile-avatar-image')).toBeVisible();
+
+  // Update display name in Basic Info tab
+  await page.getByLabel('显示名称').fill('超级管理员Pro');
+  await page.getByRole('button', { name: '保存' }).click();
+  await expect(page.getByRole('heading', { name: '超级管理员Pro', level: 2 })).toBeVisible();
+
+  // Switch to Personal Activity tab and verify own audit entries render
+  await page.getByRole('button', { name: '近期活动' }).click();
+  await expect(page.getByText('账号登录')).toBeVisible();
 });

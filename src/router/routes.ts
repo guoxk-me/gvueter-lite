@@ -15,11 +15,13 @@ export type ShellIcon =
   | 'notifications'
   | 'announcements'
   | 'files'
-  | 'departments';
+  | 'departments'
+  | 'profile';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
   | 'nav.pages.home'
   | 'nav.pages.notifications'
+  | 'nav.pages.profile'
   | 'nav.pages.forms'
   | 'nav.pages.extended-forms'
   | 'nav.pages.complex-forms'
@@ -60,6 +62,11 @@ export const pageRoutes: ShellPage[] = [
     path: '/notifications',
     name: 'notifications',
     meta: { titleKey: 'nav.pages.notifications', icon: 'notifications', hiddenInSidebar: true },
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    meta: { titleKey: 'nav.pages.profile', icon: 'profile', hiddenInSidebar: true },
   },
   {
     path: '/components/forms',
@@ -226,6 +233,7 @@ export const pageRoutes: ShellPage[] = [
 const componentPages: Record<string, RouteRecordRaw['component']> = {
   home: () => import('../pages/home/HomePage.vue'),
   notifications: () => import('../pages/notifications/NotificationsPage.vue'),
+  profile: () => import('../pages/profile/ProfilePage.vue'),
   forms: () => import('../pages/components/forms/FormsPage.vue'),
   'extended-forms': () => import('../pages/components/forms/ExtendedFormsPage.vue'),
   'complex-forms': () => import('../pages/components/forms/ComplexFormsPage.vue'),

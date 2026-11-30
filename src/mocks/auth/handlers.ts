@@ -86,6 +86,9 @@ export const authHandlers = [
           username,
           displayName: isSuperAdmin ? '示例用户' : '另一位用户',
           email: isSuperAdmin ? 'admin@example.com' : 'other@example.com',
+          avatarUrl: null,
+          departmentId: isSuperAdmin ? 'dept-hq' : 'dept-product',
+          departmentName: isSuperAdmin ? '总部' : '产品设计部',
           roleId: isSuperAdmin ? 'role-super-admin' : 'role-member',
           roleCode: isSuperAdmin ? 'super_admin' : 'member',
           roleName: isSuperAdmin ? '预览账号' : '普通成员',
@@ -130,7 +133,11 @@ export const authHandlers = [
   http.patch('/_mock/auth/profile', async ({ request }) => {
     const lang = resolveRequestLocale(request);
     const context = request.headers.get('X-Auth-Context');
-    const body = (await request.json()) as { displayName?: string; email?: string | null };
+    const body = (await request.json()) as {
+      displayName?: string;
+      email?: string | null;
+      avatarUrl?: string | null;
+    };
     await delay(150);
     const updated = await accessSessionServer((state) => {
       if (!state.session) return 'unauthorized' as const;
@@ -141,6 +148,7 @@ export const authHandlers = [
           ...state.session.user,
           displayName: body.displayName?.trim() || state.session.user.displayName,
           email: body.email ?? null,
+          avatarUrl: body.avatarUrl === undefined ? state.session.user.avatarUrl : body.avatarUrl,
         },
       };
       return state.session;

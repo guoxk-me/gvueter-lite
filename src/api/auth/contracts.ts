@@ -16,6 +16,9 @@ export const sessionSchema = z.object({
     username: z.string().min(1),
     displayName: z.string().min(1),
     email: z.string().nullable().default(null),
+    avatarUrl: z.string().nullish(),
+    departmentId: z.string().nullish(),
+    departmentName: z.string().nullish(),
     roleId: z.string().min(1).default('role-preview'),
     roleCode: z.string().min(1).default('super_admin'),
     roleName: z.string().min(1),
@@ -39,6 +42,7 @@ export interface ChangePasswordInput {
 export interface UpdateProfileInput {
   displayName: string;
   email: string | null;
+  avatarUrl?: string | null;
 }
 
 export const authSessionSummarySchema = z.object({

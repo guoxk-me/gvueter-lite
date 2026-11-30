@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ApiError, createHttpClient } from '../../http';
+import { auditLogListSchema, type AuditLogList } from '../audit-logs/contracts';
 import {
   authSessionListSchema,
   sessionSchema,
@@ -89,6 +90,20 @@ export async function revokeOtherAuthSessions(): Promise<{ revokedCount: number 
 export async function revokeAllAuthSessions(): Promise<{ revokedCount: number }> {
   return apiClient.delete('/auth/sessions', {
     schema: revokeOthersResultSchema,
+  });
+}
+
+export async function listOwnActivity(
+  query: { page?: number; pageSize?: number } = {},
+  signal?: AbortSignal,
+): Promise<AuditLogList> {
+  return apiClient.get('/auth/activity', {
+    schema: auditLogListSchema,
+    params: {
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 10,
+    },
+    signal,
   });
 }
 

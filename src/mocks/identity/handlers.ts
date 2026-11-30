@@ -1513,4 +1513,23 @@ export const identityHandlers = [
     departmentsStore.splice(index, 1);
     return HttpResponse.json({ data: { deleted: true } });
   }),
+
+  // --- Personal Activity ---
+
+  http.get('/api/auth/activity', ({ request }) => {
+    const url = new URL(request.url);
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+    const pageSize = Math.min(
+      50,
+      Math.max(1, Number(url.searchParams.get('pageSize') ?? 10) || 10),
+    );
+    const records = auditLogsStore.filter((item) => item.actorUserId === 'admin');
+    const start = (page - 1) * pageSize;
+    return HttpResponse.json({
+      data: {
+        records: records.slice(start, start + pageSize),
+        total: records.length,
+      },
+    });
+  }),
 ];

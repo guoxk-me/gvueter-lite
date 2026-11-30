@@ -1,16 +1,39 @@
 # gvueter-lite
 
-基于 Vite Plus 官方 Vue 3＋TypeScript 模板的 Admin 基础工程。已交付 Phase 1 工程基础，以及 Phase 2 的 SchemaForm、FormDialog、DataTable、Axios／Vue Query 和联系人完整流程。当前入口已接入 A 版精修外壳（侧栏、顶栏、多标签、菜单搜索、显示偏好），六个导航入口统一显示占位页；登录与外壳衔接已完成开发 Mock 验证。已有联系人能力保留在源码和独立测试夹具；开发环境启用 MSW，生产排除 Mock 且暂不开放登录。真实认证权限、页面缓存、账号工作区恢复、持久化偏好、FormDrawer、其余控件和真实接口留待后续。
+基于 Vite Plus（Vue 3 + TypeScript + shadcn-vue + TanStack Form/Query/Table + Zod + vue-i18n）的现代 Admin 全栈模板前端，可独立在 MSW 开发 Mock 模式下运行，也可通过 `VITE_API_MODE=real` 直接联调同级目录的 [gnester-lite](../gnester-lite) 后端。
 
-## 开发
+## 已交付能力
+
+- **应用外壳**：响应式侧栏/折叠浮层、顶栏面包屑、多标签（右键菜单 + 键盘操作）、菜单搜索（`Cmd/Ctrl + K`）、中英文切换、亮/暗/跟随系统主题与显示偏好持久化。
+- **首页仪表盘 (`/`)**：实时核心指标卡、按角色权限过滤的快捷入口、个人在线设备/会话管理、账号与生效权限概览。
+- **组件中心**：
+  - 表单体系（`/components/forms`、`/components/extended-forms`、`/components/complex-forms`）：`SchemaForm`、`FormDialog`、`FormDrawer`，内置 `NumberField`、Tiptap 富文本、树形选择、上传、数组字段、范围输入、异步选项源、级联联动与跨字段校验规则。
+  - 表格体系（`/components/tables`、`/components/tree-table`、`/components/grouped-table`、`/components/fixed-table`、`/components/expandable-table`）：`DataTable`、`TableRowActions`、URL 同步、列设置、批量操作、行拖拽与 CSV 导出。
+- **真实鉴权与系统管理**：
+  - Cookie 会话恢复、同源 CSRF、`X-Auth-Context` 一致性校验、首次登录强制改密 (`/change-password`)、403 无权页 (`/forbidden`)、个人资料/修改密码/在线设备管理弹窗。
+  - 超级管理员系统管理：用户管理 (`/system/users`)、角色管理 (`/system/roles`)、全局在线会话 (`/system/sessions`)、操作审计日志 (`/system/audit-logs`)。
+
+## 开发与联调
 
 Node 24.22.0，pnpm 12.11.2。项目版本由 `.node-version`、`package.json` 和 `pnpm-lock.yaml` 共同记录。
 
 ```sh
 vp install --frozen-lockfile
-# 启动后访问 /，进入经典侧栏外壳与首页占位
+
+# 1. 默认开发模式（内置 MSW Mock，无需启动后端；预览账号 admin / 123456）
 vp run dev
+
+# 2. 真实后端联调模式（连接本地 gnester-lite，默认反代 /api -> http://127.0.0.1:3000）
+VITE_API_MODE=real vp run dev
+# 如后端监听自定义端口（例如 3100）：
+VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 vp run dev
 ```
+
+## Docker 生产部署与 CI
+
+- 镜像构建：[Dockerfile](Dockerfile) 默认以 `VITE_API_MODE=real` 构建静态产物并打包到 `nginx:1.27-alpine`，由 [deploy/nginx.conf](deploy/nginx.conf) 提供 SPA 回退与 `/api/` 同源反代（保留 `$http_host` 满足后端 CSRF 校验）。
+- 全栈一键启动见 `../gnester-lite/compose.prod.yaml`。
+- 持续集成见 [.github/workflows/ci.yml](.github/workflows/ci.yml)（自动执行 `verify`、单测、生产构建、`check:production` 与 Playwright E2E）。
 
 全局 Vite Plus 不是项目依赖的替代品；项目脚本使用本地 `vite-plus`。初始化前已执行 `vp upgrade`，再通过 `vp create vite:application -- --template vue-ts` 生成模板。因为仓库已有 PRD，在临时空目录生成后合入，未覆盖既有文档与 Git。
 

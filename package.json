@@ -35,6 +35,7 @@
     "axios": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
+    "js-sha256": "catalog:",
     "reka-ui": "catalog:",
     "vue": "catalog:",
     "vue-i18n": "catalog:",

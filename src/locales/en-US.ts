@@ -1339,6 +1339,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
           'Multiple files supported; MIME type and SHA-256 digest are verified automatically',
         uploading: 'Uploading…',
         uploadSuccess: 'Uploaded {count} file(s).',
+        fileTooLarge: '“{name}” exceeds the 10 MiB limit. Please select the files again.',
         uploadIncomplete:
           'Confirmed {count} of {total} uploads. Check the list for “{name}” before retrying the remaining files. {reason}',
         uploadFailed: 'Upload failed. Please check file type or size.',
@@ -1419,6 +1420,8 @@ export const enUS: LocaleMessages<MessageSchema> = {
             'Select users to assign to this department. Users currently in another department will be moved here.',
           addMembersSearchPlaceholder: 'Search by name, username, or email',
           addMembersEmpty: 'No available users to add',
+          memberLimit:
+            'You can add up to {count} members at once. Deselect a member to choose another.',
           addMembersSubmit: 'Add ({count})',
           transferTitle: 'Transfer department',
           transferDescription: 'Select a target department for {count} selected user(s).',

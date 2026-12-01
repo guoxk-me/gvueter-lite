@@ -109,6 +109,9 @@ void crossRules;
 
 test('conditional array children become optional in the submitted row type', () => {
   type Roster = { members: { email: string; name: string }[] };
+  const childFields = [
+    { name: 'email', label: 'Email', control: 'input', disabled: true } as const,
+  ] satisfies readonly FormField<Roster['members'][number]>[];
   const memberFields = [
     {
       name: 'members',
@@ -116,7 +119,7 @@ test('conditional array children become optional in the submitted row type', () 
       control: 'field-array',
       props: {
         createItem: () => ({ email: '', name: '' }),
-        itemFields: [{ name: 'email', label: 'Email', control: 'input', disabled: true }],
+        itemFields: childFields,
       },
     },
   ] as const satisfies readonly FormField<Roster>[];

@@ -614,9 +614,10 @@ type OmittedPath<F> = F extends { name: infer P extends string }
       | (true extends HiddenOmission<F> | DisabledOmission<F> ? P : never)
       | (F extends {
           control: 'field-array';
-          props: { itemFields: readonly [infer First, ...infer Rest] };
+          // AI modified: named child field arrays carry the same omission rules as literal tuples.
+          props: { itemFields: readonly (infer Child)[] };
         }
-          ? `${P}.${OmittedPath<First | Rest[number]>}`
+          ? `${P}.${OmittedPath<Child>}`
           : never)
   : never;
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;

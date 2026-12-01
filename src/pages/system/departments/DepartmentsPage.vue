@@ -382,7 +382,10 @@ async function invalidateDepartmentData(clearSelection = true) {
   await queryClient.invalidateQueries({
     predicate: (entry) =>
       Array.isArray(entry.queryKey) &&
-      (entry.queryKey.includes('departments-tree') ||
+      entry.queryKey[0] === authContextKey.value &&
+      // AI modified: user lists also display and filter on department membership.
+      (entry.queryKey[1] === 'system-users' ||
+        entry.queryKey.includes('departments-tree') ||
         entry.queryKey.includes('department-members') ||
         entry.queryKey.includes('departments-unassigned-count') ||
         entry.queryKey.includes('department-member-candidates') ||

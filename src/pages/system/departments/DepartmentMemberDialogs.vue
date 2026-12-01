@@ -59,6 +59,9 @@ const addOpen = computed(() => Boolean(props.addTargetDepartment));
 const addSearch = shallowRef('');
 const selectedAddIds = shallowRef<ReadonlySet<string>>(new Set());
 const isAddingMembers = shallowRef(false);
+// AI modified: selection spans pages, but one transfer accepts at most 100 distinct members.
+const memberLimit = 100;
+const hasReachedMemberLimit = computed(() => selectedAddIds.value.size >= memberLimit);
 
 watch(addOpen, (open) => {
   if (open) {
@@ -101,7 +104,8 @@ const candidateUsers = computed(() => {
 function toggleCandidate(userId: string) {
   const next = new Set(selectedAddIds.value);
   if (next.has(userId)) next.delete(userId);
-  else next.add(userId);
+  else if (!hasReachedMemberLimit.value) next.add(userId);
+  else return;
   selectedAddIds.value = next;
 }
 
@@ -224,16 +228,8 @@ function loadMoveForm(): MoveDepartmentFormValues {
 async function submitMoveForm(values: MoveDepartmentFormValues) {
   const dept = props.movingDepartment;
   if (!dept) return;
-  await updateDepartment(dept.id, {
-    parentId: values.parentId,
-    name: dept.name,
-    // AI modified: moving a department preserves unlinked leader names.
-    leaderUserId: dept.leaderUserId ?? undefined,
-    leaderName: dept.leaderName,
-    sortOrder: dept.sortOrder,
-    enabled: dept.enabled,
-    description: dept.description,
-  });
+  // AI modified: moving a node must preserve details edited after the dialog opened.
+  await updateDepartment(dept.id, { parentId: values.parentId });
   toast.success(t('pages.system.departments.messages.moved'));
   emit('close-move');
   emit('changed');
@@ -302,6 +298,8 @@ function getInitial(name: string): string {
               @click="toggleCandidate(candidate.id)"
             >
               <Checkbox
+                :aria-label="`${candidate.displayName} (${candidate.username})`"
+                :disabled="hasReachedMemberLimit && !selectedAddIds.has(candidate.id)"
                 :model-value="selectedAddIds.has(candidate.id)"
                 @click.stop
                 @update:model-value="toggleCandidate(candidate.id)"
@@ -352,6 +350,9 @@ function getInitial(name: string): string {
       </div>
 
       <DialogFooter>
+        <p v-if="hasReachedMemberLimit" role="status" class="text-sm text-muted-foreground">
+          {{ t('pages.system.departments.dialogs.memberLimit', { count: memberLimit }) }}
+        </p>
         <Button variant="outline" :disabled="isAddingMembers" @click="emit('close-add')">
           {{ t('common.cancel') }}
         </Button>

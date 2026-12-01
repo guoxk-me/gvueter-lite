@@ -194,6 +194,13 @@ function formatDateTime(iso: string): string {
 async function handleFilesSelected(files: File[]) {
   const authContext = authContextKey.value;
   if (!authContext || !files.length || isUploading.value) return;
+  // AI modified: reject the batch before hashing or uploading any files so it can be reselected safely.
+  const oversizedFile = files.find((file) => file.size > 10 * 1024 * 1024);
+  if (oversizedFile) {
+    remainingFiles.value = [];
+    uploadFailure.value = t('pages.system.files.fileTooLarge', { name: oversizedFile.name });
+    return;
+  }
   const batch = new AbortController();
   activeUpload.value = batch;
   remainingFiles.value = [];
@@ -413,6 +420,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
               variant="outline"
               size="sm"
               :disabled="isUploading"
+              v-if="remainingFiles.length"
               @click="handleFilesSelected(remainingFiles)"
               >{{ t('common.retry') }}</Button
             >

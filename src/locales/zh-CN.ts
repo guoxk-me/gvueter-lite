@@ -1303,6 +1303,7 @@ export const zhCN = {
         dropzoneHint: '支持多选上传，文件将自动校验类型并计算 SHA-256 摘要',
         uploading: '正在上传…',
         uploadSuccess: '成功上传 {count} 个文件。',
+        fileTooLarge: '「{name}」超过单文件 10 MiB 上限，请重新选择文件。',
         uploadIncomplete:
           '已确认上传 {count}/{total} 个文件。“{name}”未确认成功，请核对列表后重试剩余文件。{reason}',
         uploadFailed: '上传失败，请检查文件类型或大小。',
@@ -1382,6 +1383,7 @@ export const zhCN = {
             '选择要加入该部门的系统成员；若成员已在其他部门，将被调入当前部门。',
           addMembersSearchPlaceholder: '搜索成员姓名、用户名或邮箱',
           addMembersEmpty: '暂无可添加的成员',
+          memberLimit: '每次最多添加 {count} 名成员，可取消已选成员后更换。',
           addMembersSubmit: '确认添加（{count}）',
           transferTitle: '调整所属部门',
           transferDescription: '为已选的 {count} 名成员指定新的所属部门。',

@@ -6,8 +6,29 @@ import type { QueryRuntime } from './runtime';
 export async function writeFingerprint(content: string | Blob): Promise<string> {
   const bytes =
     typeof content === 'string' ? new TextEncoder().encode(content) : await content.arrayBuffer();
+  // AI modified: HTTP deployments need the same SHA-256 receipt keys as secure contexts.
+  if (!crypto.subtle) {
+    const { sha256 } = await import('js-sha256');
+    return sha256(bytes);
+  }
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function newWriteOperationId(): string {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // AI modified: getRandomValues also supplies secure random bytes on plain HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join('-');
 }
 
 // AI modified: repeated explicit submissions recover the same receipt across a lost response or page reload.
@@ -28,7 +49,7 @@ export async function confirmWrite(
   );
   if (prior?.status === 'pending')
     throw new ApiError({ kind: 'not-executed', message: t('query.pendingConflict') });
-  const operationId = prior?.operationId ?? crypto.randomUUID();
+  const operationId = prior?.operationId ?? newWriteOperationId();
   if (prior) runtime.operations.update(operationId, { status: 'pending' });
   else if (
     !runtime.operations.add({

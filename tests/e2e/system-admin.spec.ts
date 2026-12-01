@@ -344,6 +344,19 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   // AI modified: a rejected file leaves earlier uploads visible and out of the retry queue.
   const fileInput = uploadDialog.locator('input[type="file"]');
   await fileInput.setInputFiles([
+    { name: 'queued.txt', mimeType: 'text/plain', buffer: Buffer.from('queued') },
+    {
+      name: 'oversized.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
+    },
+  ]);
+  await expect(uploadDialog.getByRole('alert')).toContainText('oversized.zip');
+  await expect(uploadDialog.getByRole('alert')).toContainText('10 MiB');
+  await expect(uploadDialog.getByRole('button', { name: '重试' })).toHaveCount(0);
+  await expect(page.locator('tbody tr', { hasText: 'queued.txt' })).toHaveCount(0);
+
+  await fileInput.setInputFiles([
     { name: 'completed.txt', mimeType: 'text/plain', buffer: Buffer.from('completed') },
     { name: 'rejected.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
   ]);
@@ -383,6 +396,97 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await expect(uploadedRow).toHaveCount(0);
 });
 
+test('moving departments and members preserves concurrent edits and refreshes the user directory', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  const sidebar = page.locator('#app-sidebar');
+  await sidebar.getByRole('link', { name: '组织架构' }).click();
+  await page.getByRole('button', { name: '移动 运营支持部 的上级部门' }).click();
+  const moveDialog = page.getByRole('dialog');
+  await expect(moveDialog).toBeVisible();
+  // AI modified: simulate another editor saving while the move form holds the previous tree snapshot.
+  const status = await page.evaluate(
+    async () =>
+      (
+        await fetch('/api/departments/dept-ops', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            parentId: 'dept-hq',
+            name: '运营二部',
+            enabled: false,
+            description: '并发更新',
+            sortOrder: 42,
+            leaderName: '周明',
+          }),
+        })
+      ).status,
+  );
+  expect(status).toBe(200);
+  await moveDialog.getByLabel('新上级部门').click();
+  const picker = page.locator('[data-tree-select-popup]');
+  await picker.getByRole('combobox').fill('研发中心');
+  await picker.getByRole('option', { name: '研发中心' }).click();
+  await moveDialog.getByRole('button', { name: '保存' }).click();
+  await expect(moveDialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /^运营二部.*停用/ })).toBeVisible();
+
+  await sidebar.getByRole('link', { name: '用户管理' }).click();
+  const userRow = page.locator('tbody tr', { hasText: 'chen.mo' });
+  await expect(userRow).toContainText('研发中心');
+  await sidebar.getByRole('link', { name: '组织架构' }).click();
+  await page.getByRole('button', { name: /^产品设计部/ }).click();
+  await page.getByRole('button', { name: '添加成员' }).click();
+  const members = page.getByRole('dialog');
+  await members.getByRole('checkbox', { name: '陈默 (chen.mo)' }).click();
+  await members.getByRole('button', { name: /确认添加/ }).click();
+  await expect(members).toBeHidden();
+  await sidebar.getByRole('link', { name: '用户管理' }).click();
+  await expect(userRow).toContainText('产品设计部');
+});
+
+test('member selection across pages stops at 100 and allows replacements', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  // AI modified: exercise the real paginated picker against an isolated mock directory with 101 candidates.
+  const seeded = await page.evaluate(async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 101 }, (_, number) =>
+        fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: `limit-${number}`,
+            displayName: `Limit ${number}`,
+            roleId: 'role-viewer',
+          }),
+        }),
+      ),
+    );
+    return responses.every((response) => response.ok);
+  });
+  expect(seeded).toBe(true);
+  await page.locator('#app-sidebar').getByRole('link', { name: '组织架构' }).click();
+  await page.getByRole('button', { name: /^产品设计部/ }).click();
+  await page.getByRole('button', { name: '添加成员' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('limit-');
+  const candidates = dialog.getByRole('checkbox', { name: /Limit/ });
+  await expect(candidates).toHaveCount(100);
+  await candidates.evaluateAll((boxes) => boxes.forEach((box) => (box as HTMLElement).click()));
+  await expect(dialog.getByRole('status')).toContainText('100');
+  await dialog.getByRole('button', { name: /更多/ }).click();
+  await expect(candidates).toHaveCount(101);
+  await expect(candidates.last()).toBeDisabled();
+  await candidates.first().click();
+  await expect(candidates.last()).toBeEnabled();
+  await candidates.last().press('Space');
+  await expect(candidates.last()).toBeChecked();
+  await expect(candidates.first()).toBeDisabled();
+  await dialog.getByRole('button', { name: '确认添加（100）' }).click();
+  await expect(dialog).toBeHidden();
+});
+
 test('super admin can manage department tree, leaders, members, and reorder', async ({ page }) => {
   await signIn(page, 'admin', '123456');
   await page.locator('#app-sidebar').getByRole('link', { name: '组织架构' }).click();
@@ -416,7 +520,7 @@ test('super admin can manage department tree, leaders, members, and reorder', as
   await page.getByRole('button', { name: '添加成员' }).click();
   const addDialog = page.getByRole('dialog');
   await expect(addDialog).toBeVisible();
-  await addDialog.getByText('chen.mo').click();
+  await addDialog.getByRole('checkbox', { name: '陈默 (chen.mo)' }).press('Space');
   await addDialog.getByRole('button', { name: /确认添加/ }).click();
   await expect(addDialog).toBeHidden();
   await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();

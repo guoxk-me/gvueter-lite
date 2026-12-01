@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import { QueryObserver } from '@tanstack/vue-query';
 import { shallowRef } from 'vue';
 import { createQueryRuntime, type QueryIdentity } from './runtime';
-import { confirmWrite } from './confirmed-write';
+import { confirmWrite, writeFingerprint } from './confirmed-write';
 import { ApiError } from '@/http/api-error';
 
 test('a retry after session recovery and reload reuses the original write receipt', async () => {
@@ -32,6 +32,37 @@ test('a retry after session recovery and reload reuses the original write receip
   expect(verify).toHaveBeenLastCalledWith(original[0], 'a1');
   expect(resumed.operations.pending.value).toHaveLength(0);
   resumed.dispose();
+});
+
+test('HTTP file and announcement writes keep identical fingerprints and valid operation IDs', async () => {
+  const document = new Blob([new Uint8Array([0, 128, 255])]);
+  const announcement = '公告 📣';
+  const expectedFile = await writeFingerprint(document);
+  const expectedAnnouncement = await writeFingerprint(announcement);
+  const nativeCrypto = crypto;
+  const account = { accountId: 'a', context: 'a1' };
+  const runtime = createQueryRuntime({ identity: shallowRef(account), notify: vi.fn() });
+  const write = vi.fn<(id: string, context: string) => Promise<void>>().mockResolvedValue();
+  try {
+    vi.stubGlobal('crypto', { getRandomValues: nativeCrypto.getRandomValues.bind(nativeCrypto) });
+    expect(await writeFingerprint(document)).toBe(expectedFile);
+    expect(await writeFingerprint(announcement)).toBe(expectedAnnouncement);
+    await confirmWrite(runtime, 'upload-file', () => writeFingerprint(document), write, vi.fn());
+    await confirmWrite(
+      runtime,
+      'publish-announcement',
+      () => writeFingerprint(announcement),
+      write,
+      vi.fn(),
+    );
+    const ids = write.mock.calls.map(([id]) => id);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids)
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    vi.unstubAllGlobals();
+    runtime.dispose();
+  }
 });
 
 test('two observers share one terminal error and exactly one retry', async () => {

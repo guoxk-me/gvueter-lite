@@ -56,7 +56,7 @@ export async function createDepartment(input: CreateDepartmentInput): Promise<De
 
 export async function updateDepartment(
   id: string,
-  input: UpdateDepartmentInput,
+  input: UpdateDepartmentInput | Pick<UpdateDepartmentInput, 'parentId'>,
 ): Promise<DepartmentRecord> {
   return apiClient.patch(`/departments/${encodeURIComponent(id)}`, input, {
     schema: departmentRecordSchema,

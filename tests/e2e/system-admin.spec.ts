@@ -40,6 +40,42 @@ test('super admin can manage custom roles and system role stays protected', asyn
   await expect(page.locator('tbody tr', { hasText: 'qa_auditor' })).toHaveCount(0);
 });
 
+test('returning from a row editor restores focus and keeps the horizontal scroll position', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  const table = page.locator('[data-slot="table-container"]');
+  const editButton = table.getByRole('button', { name: '编辑 系统管理员', exact: true });
+  await expect(editButton).toBeVisible();
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(45);
+  for (const offset of [0, 45]) {
+    await table.evaluate((el, left) => (el.scrollLeft = left), offset);
+    // AI modified: click the already-visible pinned action without automation scrolling it into view.
+    // The drawer overlay can still receive pointer events during its exit animation.
+    await expect
+      .poll(() =>
+        editButton.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+        }),
+      )
+      .toBe(true);
+    const bounds = (await editButton.boundingBox())!;
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    if (offset === 0) await drawer.getByRole('button', { name: '取消', exact: true }).click();
+    else await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(editButton).toBeFocused();
+    expect(await table.evaluate((el) => el.scrollLeft)).toBe(offset);
+  }
+});
+
 test('super admin can create a user, inspect temporary password, and delete the user', async ({
   page,
 }) => {

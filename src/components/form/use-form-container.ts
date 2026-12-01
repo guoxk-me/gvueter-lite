@@ -107,7 +107,8 @@ export function useFormContainer<
     initialValues.value = undefined;
     formRef.value = null;
     event.preventDefault();
-    if (opener?.isConnected) opener.focus();
+    // AI modified: return keyboard focus without scrolling the table to a pinned edit button.
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
   }
 
   watch(

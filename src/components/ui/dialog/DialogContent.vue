@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 
 import type { HTMLAttributes } from 'vue';
@@ -13,6 +14,8 @@ defineOptions({
   inheritAttrs: false,
 });
 
+// AI modified: hidden cached pages must release portaled content and its focus trap.
+const isTabActive = useTabActive();
 const props = withDefaults(
   defineProps<
     DialogContentProps & {
@@ -34,7 +37,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
-  <DialogPortal>
+  <DialogPortal v-if="isTabActive">
     <DialogOverlay :class="props.overlayClass" />
     <DialogContent
       data-slot="dialog-content"

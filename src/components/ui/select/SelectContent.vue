@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import type { SelectContentEmits, SelectContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
@@ -10,6 +11,8 @@ defineOptions({
   inheritAttrs: false,
 });
 
+// AI modified: hidden cached pages must release portaled content and its focus trap.
+const isTabActive = useTabActive();
 const props = withDefaults(
   defineProps<SelectContentProps & { class?: HTMLAttributes['class'] }>(),
   {
@@ -25,7 +28,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
-  <SelectPortal>
+  <SelectPortal v-if="isTabActive">
     <SelectContent
       data-slot="select-content"
       :data-align-trigger="position === 'item-aligned'"

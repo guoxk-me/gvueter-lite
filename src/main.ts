@@ -18,6 +18,8 @@ import {
 import { i18n, t } from './locales';
 import './styles/main.css';
 import 'vue-sonner/style.css';
+import { getPublicSettings } from './api/settings';
+import { applySiteBrand } from './config/brand';
 import { createAppRouter } from './router';
 
 // AI modified: initialize display preferences early so locale and color mode apply before mount.
@@ -33,6 +35,11 @@ async function start() {
   } else if (apiMode === 'real') {
     gateway = createRealSessionGateway();
   }
+  // AI modified: branding is optional, including during an outage of the public endpoint.
+  if (gateway !== unavailableSessionGateway)
+    void getPublicSettings()
+      .then(applySiteBrand)
+      .catch(() => {});
   let storage: Storage | undefined;
   try {
     storage = sessionStorage;

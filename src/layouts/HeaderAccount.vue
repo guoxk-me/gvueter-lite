@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, shallowRef, watch } from 'vue';
+import { computed, inject, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
@@ -19,6 +19,7 @@ import {
 } from '@lucide/vue';
 import { useSession } from '../auth/session';
 import { useAppI18n } from '../locales';
+import { requestWorkspaceLogoutKey } from './use-shell-navigation';
 import MySessionsDialog from './MySessionsDialog.vue';
 
 interface PasswordFormValues {
@@ -51,6 +52,12 @@ function restoreAccountFocus(event: Event) {
 }
 // AI modified: account presentation and logout consume the same verified session as the route gate.
 const session = useSession();
+const requestLogout = inject(requestWorkspaceLogoutKey, session.logout);
+async function leaveWorkspace() {
+  isHandingOffFocus = true;
+  isOpen.value = false;
+  await requestLogout();
+}
 const user = computed(() => session.account.value?.user);
 
 const passwordContext = computed(() => ({
@@ -262,7 +269,7 @@ async function submitPassword(values: PasswordFormValues) {
           variant="ghost"
           type="button"
           class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
-          @click="session.logout()"
+          @click="leaveWorkspace"
         >
           <LogOut :size="16" aria-hidden="true" />{{ t('nav.logout') }}
         </Button>

@@ -1,4 +1,5 @@
 // AI modified: TanStack Query observer bridge for FormSelectField async list, paginated, remote-search and label-resolution options.
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import { computed, onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import {
   InfiniteQueryObserver,
@@ -94,6 +95,7 @@ export interface UseSelectOptionsParams {
 }
 
 export function useSelectOptions(params: UseSelectOptionsParams) {
+  const isTabActive = useTabActive();
   let queryClient: QueryClient | null = null;
   if (params.optionsSource.value) {
     try {
@@ -177,7 +179,7 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
 
   const shouldFetchCandidates = computed(() => {
     const source = params.optionsSource.value;
-    if (!source || !isSourceEligible.value) return false;
+    if (!isTabActive.value || !source || !isSourceEligible.value) return false;
     return Boolean(source.preload) || hasOpened.value;
   });
 
@@ -386,15 +388,16 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
       });
       if (!missingIds.length) return null;
       const config = source.resolveSelected(missingIds, params.formValues.value);
-      return config ? { source, config } : null;
+      return config ? { source, config, enabled: isTabActive.value } : null;
     },
     (state) => {
       if (!state || !queryClient) {
         teardownResolveObserver();
         return;
       }
-      const { source, config } = state;
+      const { source, config, enabled } = state;
       const observerOptions = {
+        enabled,
         queryKey: config.queryKey,
         queryFn: ({ signal }: { signal: AbortSignal }) => config.queryFn({ signal }),
         staleTime: config.staleTime,

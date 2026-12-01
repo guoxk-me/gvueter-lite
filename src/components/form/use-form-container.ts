@@ -1,5 +1,6 @@
 // AI modified: shared editing container lifecycle for FormDialog and FormDrawer.
 import { computed, onBeforeUnmount, readonly, shallowRef, watch, type Ref } from 'vue';
+import { useTabModal } from '@/composables/use-tab-lifecycle';
 import { copySnapshot } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import type {
@@ -39,6 +40,7 @@ export function useFormContainer<
 >(options: FormContainerOptions<T, F, C, R>) {
   const { t } = useAppI18n();
   const isOpen = shallowRef(false);
+  useTabModal(isOpen);
   const isLoading = shallowRef(false);
   const initialValues = shallowRef<T>();
   const openedContext = shallowRef<C>();

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, defineComponent, h, shallowRef, useTemplateRef, watch } from 'vue';
 
+import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
+import DiscardDialog from '@/components/modal/DiscardDialog.vue';
+import { pageRoutes } from '../router/routes';
 import { Button } from '@/components/ui/button';
 
 import { RouterView, useRoute } from 'vue-router';
@@ -21,7 +24,45 @@ defineProps<{ canRememberPreferences: boolean }>();
 const emit = defineEmits<{ resetPreferences: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
-const { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs } = useShellNavigation();
+const confirmation = useTemplateRef('discardConfirmation');
+const { dirtyTabs, modalTabs, refreshableTabs, refreshPage } = provideTabLifecycle();
+async function confirmDiscard(names: string[]) {
+  const titles = names
+    .flatMap((name) => {
+      const page = pageRoutes.find((entry) => entry.name === name);
+      return page ? [t(page.meta.titleKey)] : [];
+    })
+    .join(t('nav.tabs.separator'));
+  return (await confirmation.value?.ask(t('nav.tabs.discard', { titles }))) ?? false;
+}
+const { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs } = useShellNavigation(
+  dirtyTabs,
+  modalTabs,
+  confirmDiscard,
+);
+// AI modified: stable component names let KeepAlive evict exactly the closed or revoked page.
+function pageWrapper(name: string) {
+  return defineComponent({
+    name: 'PageTab-' + name,
+    setup(_, { slots }) {
+      providePageTab(name);
+      return () =>
+        h('div', { class: 'shell-page flex min-h-0 min-w-0 flex-1 flex-col' }, slots.default?.());
+    },
+  });
+}
+const pages = new Map(pageRoutes.map((page) => [page.name, pageWrapper(page.name)]));
+const exceptionPage = pageWrapper('exception');
+const cachedNames = computed(() =>
+  pageRoutes
+    .filter(
+      (page) =>
+        page.meta.keepAlive &&
+        !modalTabs.value.has(page.name) &&
+        tabs.value.some((tab) => tab.name === page.name),
+    )
+    .map((page) => 'PageTab-' + page.name),
+);
 // AI modified: display preferences survive account cleanup while account-owned tabs unmount.
 const collapsed = defineModel<boolean>('collapsed', { default: false });
 // AI modified: narrow screens use an overlay so navigation does not force the page beyond the viewport.
@@ -119,6 +160,9 @@ useEventListener(document, 'keydown', (event) => {
           :tabs="tabs"
           :active-name="currentPage?.name"
           :busy="isClosing"
+          :dirty-tabs="dirtyTabs"
+          :refreshable-tabs="refreshableTabs"
+          @refresh="refreshPage"
           @close="closeTabs"
         />
         <!-- AI modified: name the content from the header instead of repeating the page title below the tabs. -->
@@ -131,10 +175,15 @@ useEventListener(document, 'keydown', (event) => {
         >
           <!-- AI modified: replace the old page immediately and fade in the keyed content without delaying navigation. -->
           <RouterView v-slot="{ Component, route: pageRoute }">
-            <div :key="pageRoute.path" class="shell-page flex min-h-0 min-w-0 flex-1 flex-col">
-              <!-- AI modified: unmount protected content while the permission redirect resolves. -->
-              <component :is="Component" v-if="session.can(currentPage?.meta.permission)" />
-            </div>
+            <KeepAlive :include="cachedNames">
+              <component
+                :is="pages.get(currentPage?.name ?? '') ?? exceptionPage"
+                :key="currentPage?.name ?? pageRoute.path"
+                v-if="session.can(currentPage?.meta.permission)"
+              >
+                <component :is="Component" />
+              </component>
+            </KeepAlive>
           </RouterView>
         </main>
       </div>
@@ -145,6 +194,7 @@ useEventListener(document, 'keydown', (event) => {
       :is-mobile="isMobile"
       :is-modal-open="isSearchOpen || isPreferencesOpen"
     />
+    <DiscardDialog ref="discardConfirmation" />
     <MenuSearch v-model:open="isSearchOpen" />
     <DisplayPreferences
       v-model:open="isPreferencesOpen"

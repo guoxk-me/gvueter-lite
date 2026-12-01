@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { projectColumns, projectImportSchema } from '@/types/table-import';
+import { importProjects } from './project-query';
 import { computed } from 'vue';
 import {
+  TableImportDialog,
   DataTable,
   type DataTableColumn,
   type TableBatchAction,
@@ -105,6 +108,17 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
       <template #toolbar>
         <div class="min-w-0 flex-1 max-md:basis-full">
           <div class="flex min-h-11 items-center gap-2 md:min-h-8 md:gap-3">
+            <TableImportDialog
+              :columns="projectColumns"
+              :schema="projectImportSchema"
+              unique-key="id"
+              :on-import="async (rows) => importProjects(runtime.identity.value!.accountId, rows)"
+              @imported="
+                runtime.client.invalidateQueries({
+                  queryKey: [runtime.identity.value?.context, 'project-table'],
+                })
+              "
+            />
             <h2 class="shrink-0 text-sm font-semibold">{{ t('pages.tables.basic.heading') }}</h2>
           </div>
         </div>

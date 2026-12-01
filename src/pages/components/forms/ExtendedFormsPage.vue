@@ -212,6 +212,7 @@ async function handleSubmit(values: unknown) {
       </div>
 
       <SchemaForm
+        protect-navigation
         :initial-values="initialValues"
         :fields="fields"
         :groups="groups"

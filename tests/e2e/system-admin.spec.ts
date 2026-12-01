@@ -119,6 +119,32 @@ test('super admin can create a user, inspect temporary password, and delete the 
   await expect(page.locator('tbody tr', { hasText: 'zhao.yun' })).toHaveCount(0);
 });
 
+test('settings explains temporary passwords for both account creation and reset', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.locator('#app-sidebar').getByRole('link', { name: '系统设置' }).click();
+  await expect(page).toHaveURL(/\/system\/settings$/);
+  await page.getByLabel('站点名称').fill('运营中心');
+  await page.getByRole('button', { name: '关闭系统设置标签' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '继续编辑' }).click();
+  await expect(page.getByLabel('站点名称')).toHaveValue('运营中心');
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page).toHaveTitle(/运营中心/);
+  await page.reload();
+  await expect(page.getByLabel('站点名称')).toHaveValue('运营中心');
+  await page.getByRole('button', { name: '恢复默认' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: '恢复默认' }).click();
+  await expect(page.getByLabel('站点名称')).toHaveValue('Gvueter');
+  await page.getByRole('tab', { name: '安全策略' }).click();
+  const policy = page.getByRole('group', { name: '安全策略' });
+  await expect(policy).toContainText('新建账号或重置密码');
+  await expect(policy).toContainText('24 小时');
+  await expect(policy).toContainText('须设置自己的密码才能进入后台');
+  await expect(policy.getByRole('switch')).toHaveCount(0);
+  await expect(policy.getByRole('checkbox')).toHaveCount(0);
+});
+
 test('non-super-admin does not see the system menu', async ({ page }) => {
   await signIn(page, 'other-user', 'demo-only');
   const sidebar = page.locator('#app-sidebar');
@@ -130,6 +156,7 @@ test('non-super-admin does not see the system menu', async ({ page }) => {
 for (const section of [
   'users',
   'sessions',
+  'settings',
   'audit-logs',
   'dicts',
   'announcements',

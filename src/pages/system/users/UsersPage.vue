@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { importUsers, userColumns, userImportSchema } from '@/api/imports';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  TableImportDialog,
   DataTable,
   TableRowActions,
   type DataTableColumn,
@@ -32,6 +34,7 @@ import {
 } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
+import { usePageRefresh, useTabActive, useTabModal } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
 import { getRole, listRoles, type RoleListResult, type RoleRecord } from '@/api/roles';
@@ -89,7 +92,10 @@ function roleDirectory(keyword: string) {
       last.records.length && pages.length * 20 < last.total ? pages.length + 1 : undefined,
   };
 }
-const rolesQuery = useInfiniteQuery(computed(() => roleDirectory('')));
+const isTabActive = useTabActive();
+const rolesQuery = useInfiniteQuery(
+  computed(() => ({ ...roleDirectory(''), enabled: isTabActive.value })),
+);
 const roleOptions: SelectPaginatedOptionsSource<
   string,
   unknown,
@@ -109,10 +115,13 @@ const roleOptions: SelectPaginatedOptionsSource<
 };
 
 const departmentsQuery = useQuery({
+  enabled: isTabActive,
   queryKey: computed(() => [runtime.identity.value?.context ?? '', 'departments-tree', 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
 });
 
+usePageRefresh(() => Promise.all([rolesQuery.refetch(), departmentsQuery.refetch()]));
+useTabModal(tempPasswordDialogOpen);
 const departmentTreeOptions = computed(() =>
   toDepartmentTreeOptions(departmentsQuery.data.value ?? []),
 );
@@ -498,6 +507,13 @@ async function copyTemporaryPassword() {
       <template #toolbar>
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
           <p class="shrink-0 text-sm font-semibold">{{ t('pages.system.users.title') }}</p>
+          <TableImportDialog
+            :columns="userColumns"
+            :schema="userImportSchema"
+            unique-key="username"
+            :on-import="importUsers"
+            @imported="invalidateUsers"
+          />
           <Button size="sm" @click="openCreate">
             <Plus :size="15" aria-hidden="true" />
             {{ t('pages.system.users.actions.create') }}

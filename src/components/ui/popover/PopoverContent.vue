@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import type { PopoverContentEmits, PopoverContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { reactiveOmit } from '@vueuse/core';
@@ -9,6 +10,8 @@ defineOptions({
   inheritAttrs: false,
 });
 
+// AI modified: hidden cached pages must release portaled content and its focus trap.
+const isTabActive = useTabActive();
 const props = withDefaults(
   defineProps<PopoverContentProps & { class?: HTMLAttributes['class'] }>(),
   {
@@ -24,7 +27,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
 <template>
-  <PopoverPortal>
+  <PopoverPortal v-if="isTabActive">
     <PopoverContent
       data-slot="popover-content"
       v-bind="{ ...$attrs, ...forwarded }"

@@ -1,3 +1,6 @@
+import { userImportSchema, dictImportSchema, type BatchReport } from '@/types/table-import';
+import { accessSessionServer } from '../auth/mock-store';
+import { mockAccess, settingsHandlers } from './settings';
 import { http, HttpResponse } from 'msw/http';
 import type { AuditLogRecord } from '@/api/audit-logs/contracts';
 import type { DepartmentRecord, DepartmentTreeNode } from '@/api/departments/contracts';
@@ -46,6 +49,13 @@ const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
     action: 'manage',
     subject: 'Announcement',
     label: '管理站内公告',
+    group: '系统运维',
+  },
+  {
+    key: 'manage:Setting',
+    action: 'manage',
+    subject: 'Setting',
+    label: '管理系统参数',
     group: '系统运维',
   },
   {
@@ -582,7 +592,123 @@ function hydrateDictType(raw: Omit<DictType, 'itemCount'>): DictType {
   };
 }
 
+async function mockBatch(request: Request, typeId?: string) {
+  const denied = await mockAccess(request, typeId ? 'Dict' : 'User');
+  if (denied) return denied;
+  const input = (await request.json()) as { rows?: unknown[] };
+  if (!Array.isArray(input?.rows) || !input.rows.length || input.rows.length > 500)
+    return fail(400, 'INVALID_IMPORT', '最多 500 行');
+  const report: BatchReport = {
+    total: input.rows.length,
+    created: 0,
+    failed: 0,
+    errors: [],
+    credentials: [],
+  };
+  for (const [i, entry] of input.rows.entries()) {
+    const rowNumber =
+      typeof entry === 'object' &&
+      entry &&
+      'rowNumber' in entry &&
+      typeof entry.rowNumber === 'number'
+        ? entry.rowNumber
+        : i + 2;
+    try {
+      if (typeId) {
+        const row = dictImportSchema.parse(entry);
+        if (
+          !dictTypesStore.some((d) => d.id === typeId) ||
+          dictItemsStore.some((d) => d.dictTypeId === typeId && d.value === row.value)
+        )
+          throw new Error('字典不存在或键值已存在');
+        dictItemsStore.unshift({
+          ...row,
+          id: crypto.randomUUID(),
+          dictTypeId: typeId,
+          color: 'default',
+          description: row.remark,
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        });
+      } else {
+        const row = userImportSchema.parse(entry);
+        const role = rolesStore.find((r) => r.code === row.roleCode);
+        const dept = departmentsStore.find((d) => d.code === row.departmentCode);
+        if (
+          !role ||
+          (row.departmentCode && !dept) ||
+          usersStore.some((u) => u.username.toLowerCase() === row.username.toLowerCase())
+        )
+          throw new Error('角色或部门无效，或用户名已存在');
+        const tempPasswordExpiresAt = new Date(Date.now() + 86400000).toISOString();
+        usersStore.unshift({
+          id: crypto.randomUUID(),
+          username: row.username,
+          displayName: row.displayName,
+          email: row.email || null,
+          enabled: row.enabled,
+          roleId: role.id,
+          roleName: role.name,
+          roleCode: role.code,
+          departmentId: dept?.id ?? null,
+          departmentName: dept?.name ?? null,
+          isSuperAdmin: role.code === 'super_admin',
+          mustChangePassword: true,
+          tempPasswordExpiresAt,
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        });
+        report.credentials!.push({
+          username: row.username,
+          temporaryPassword: generateTempPassword(),
+          tempPasswordExpiresAt,
+        });
+      }
+      report.created++;
+    } catch (error) {
+      report.failed++;
+      report.errors.push({
+        rowNumber,
+        message: error instanceof Error ? error.message : '导入失败',
+      });
+    }
+  }
+  return HttpResponse.json({ data: report }, { status: 201 });
+}
 export const identityHandlers = [
+  http.post('/api/users/import', ({ request }) => mockBatch(request)),
+  http.post('/api/dicts/types/:typeId/items/import', ({ request, params }) =>
+    mockBatch(request, String(params.typeId)),
+  ),
+  ...settingsHandlers,
+  http.get('/api/dashboard/overview', async ({ request }) => {
+    const denied = await mockAccess(request);
+    if (denied) return denied;
+    const global = await accessSessionServer((state) => !!state.session?.user.isSuperAdmin);
+    const days = new URL(request.url).searchParams.get('days') === '30' ? 30 : 7;
+    const activityTrend = Array.from({ length: days }, (_, i) => ({
+      date: new Date(Date.now() - (days - i - 1) * 86400000).toISOString().slice(0, 10),
+      logins: global ? 2 + (i % 4) : 1,
+      operations: global ? 5 + ((i * 9) % 17) : i % 3,
+    }));
+    return HttpResponse.json({
+      data: {
+        scope: global ? 'global' : 'personal',
+        activityTrend,
+        roleDistribution: global
+          ? rolesStore.map((role) => ({
+              roleCode: role.code,
+              roleName: role.name,
+              count: usersStore.filter((user) => user.roleId === role.id).length,
+            }))
+          : [],
+        deviceDistribution: global ? [] : [{ category: 'desktop', count: 1 }],
+        actionBreakdown: [
+          { category: 'auth.login', count: activityTrend.reduce((n, d) => n + d.logins, 0) },
+        ],
+      },
+    });
+  }),
   http.get('/api/dicts/options/:code', ({ params }) => {
     const type = dictTypesStore.find((t) => t.code === params.code && t.enabled);
     if (!type) return HttpResponse.json({ data: [] });

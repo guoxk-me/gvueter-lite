@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { useForm } from '@tanstack/vue-form';
 import { cn } from 'cn';
 import { ApiError } from '@/http/api-error';
+import { useUnsavedGuard } from '@/composables/use-tab-lifecycle';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
@@ -53,6 +54,7 @@ const props = withDefaults(
     active?: boolean;
     blocked?: boolean;
     protectReset?: boolean;
+    protectNavigation?: boolean;
     submitLabel?: string;
     collapsedCount?: number;
     defaultClearable?: boolean;
@@ -125,6 +127,8 @@ const dirtyFieldNames = computed<readonly string[]>(() =>
 const isDirty = computed(
   () => drafts.value.size > 0 || snapshotKey(values.value) !== snapshotKey(baseline.value),
 );
+// AI modified: only business editors register drafts, including incomplete field input.
+useUnsavedGuard(computed(() => props.protectNavigation && props.active && isDirty.value));
 // AI modified: evaluate submission rules against the intact row before omitting fields from its copy.
 function omitInactiveFields(
   model: object,

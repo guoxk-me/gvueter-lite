@@ -54,7 +54,25 @@ export default defineConfig(({ mode, command, isPreview }) => {
     optimizeDeps: {
       entries: ['index.html'],
       // AI modified: prebundle shared UI dependencies to keep a single Vue runtime during development.
-      include: ['vue', 'vue-i18n', 'reka-ui', '@lucide/vue', '@vueuse/core'],
+      include: [
+        'vue',
+        'vue-i18n',
+        'reka-ui',
+        '@lucide/vue',
+        '@vueuse/core',
+        '@unovis/vue/containers/xy-container',
+        '@unovis/vue/components/line',
+        '@unovis/vue/components/area',
+        '@unovis/vue/components/grouped-bar',
+        '@unovis/vue/components/stacked-bar',
+        '@unovis/vue/components/axis',
+        '@unovis/vue/components/crosshair',
+        '@unovis/vue/components/tooltip',
+        '@unovis/vue/containers/single-container',
+        '@unovis/vue/components/donut',
+        'read-excel-file/browser',
+        'write-excel-file/browser',
+      ],
     },
     plugins: [
       ...(isMockDemo || (command === 'serve' && !isPreview && !useRealApi)

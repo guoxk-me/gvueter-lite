@@ -14,12 +14,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useAppI18n } from '@/locales';
 
+const description = shallowRef('');
 const { t } = useAppI18n();
 const isOpen = shallowRef(false);
 let resolveDecision: ((accepted: boolean) => void) | undefined;
 // AI modified: all discard entry points await the same confirmation, including unmount cancellation.
-function ask(): Promise<boolean> {
+function ask(prompt?: string): Promise<boolean> {
   if (resolveDecision) return Promise.resolve(false);
+  description.value = prompt ?? '';
   isOpen.value = true;
   return new Promise((resolve) => {
     resolveDecision = resolve;
@@ -47,7 +49,7 @@ defineExpose({ ask });
       <AlertDialogHeader
         ><AlertDialogTitle>{{ t('form.discardTitle') }}</AlertDialogTitle
         ><AlertDialogDescription>{{
-          t('form.discardDescription')
+          description || t('form.discardDescription')
         }}</AlertDialogDescription></AlertDialogHeader
       >
       <AlertDialogFooter

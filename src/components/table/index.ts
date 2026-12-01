@@ -1,3 +1,4 @@
+export { default as TableImportDialog } from './TableImportDialog.vue';
 export { default as DataTable } from './DataTable.vue';
 export { default as TablePageContainer } from './TablePageContainer.vue';
 export { default as TableRowActions } from './TableRowActions.vue';

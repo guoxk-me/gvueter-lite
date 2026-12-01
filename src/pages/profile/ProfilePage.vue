@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { useRoute } from 'vue-router';
@@ -21,7 +21,8 @@ import { Button } from '@/components/ui/button';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { SchemaForm, type FormCrossRule, type FormField } from '@/components/form';
+import DiscardDialog from '@/components/modal/DiscardDialog.vue';
+import { SchemaForm, type FormHandle, type FormCrossRule, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
@@ -57,6 +58,14 @@ const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const activeTab = shallowRef<ProfileTab>(
   useRoute().query.tab === 'security' ? 'security' : 'basic',
 );
+const editor = useTemplateRef<FormHandle>('editor');
+const discardSection = useTemplateRef('discardSection');
+// AI modified: switching profile sections also unmounts the current editor.
+async function selectSection(next: ProfileTab) {
+  if (next === activeTab.value) return;
+  if (editor.value?.isDirty && !(await discardSection.value?.ask())) return;
+  activeTab.value = next;
+}
 const isUploadingAvatar = shallowRef(false);
 const revokingId = shallowRef<string | null>(null);
 const revokingOthers = shallowRef(false);
@@ -314,6 +323,7 @@ async function handleRevokeOtherSessions() {
 
 <template>
   <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1280px] flex-1 flex-col gap-6 lg:flex-row">
+    <DiscardDialog ref="discardSection" />
     <!-- Left Identity & Permissions Card -->
     <aside class="flex w-full shrink-0 flex-col gap-4 lg:w-80">
       <div class="rounded-xl border border-border/60 bg-card p-5">
@@ -424,7 +434,7 @@ async function handleRevokeOtherSessions() {
           :variant="activeTab === 'basic' ? 'secondary' : 'ghost'"
           size="sm"
           class="gap-1.5"
-          @click="activeTab = 'basic'"
+          @click="selectSection('basic')"
         >
           <UserPen class="size-4" aria-hidden="true" />
           <span>{{ t('pages.profile.tabs.basic') }}</span>
@@ -433,7 +443,7 @@ async function handleRevokeOtherSessions() {
           :variant="activeTab === 'security' ? 'secondary' : 'ghost'"
           size="sm"
           class="gap-1.5"
-          @click="activeTab = 'security'"
+          @click="selectSection('security')"
         >
           <KeyRound class="size-4" aria-hidden="true" />
           <span>{{ t('pages.profile.tabs.security') }}</span>
@@ -442,7 +452,7 @@ async function handleRevokeOtherSessions() {
           :variant="activeTab === 'devices' ? 'secondary' : 'ghost'"
           size="sm"
           class="gap-1.5"
-          @click="activeTab = 'devices'"
+          @click="selectSection('devices')"
         >
           <MonitorSmartphone class="size-4" aria-hidden="true" />
           <span>{{ t('pages.profile.tabs.devices') }}</span>
@@ -451,7 +461,7 @@ async function handleRevokeOtherSessions() {
           :variant="activeTab === 'activity' ? 'secondary' : 'ghost'"
           size="sm"
           class="gap-1.5"
-          @click="activeTab = 'activity'"
+          @click="selectSection('activity')"
         >
           <Activity class="size-4" aria-hidden="true" />
           <span>{{ t('pages.profile.tabs.activity') }}</span>
@@ -465,6 +475,8 @@ async function handleRevokeOtherSessions() {
           <p class="mt-1 text-xs text-muted-foreground">{{ t('auth.profile.description') }}</p>
         </div>
         <SchemaForm
+          ref="editor"
+          protect-navigation
           :key="`${user?.displayName ?? ''}-${user?.email ?? ''}`"
           :fields="profileFields"
           :initial-values="profileInitialValues"
@@ -483,6 +495,8 @@ async function handleRevokeOtherSessions() {
           </p>
         </div>
         <SchemaForm
+          ref="editor"
+          protect-navigation
           :fields="passwordFields"
           :rules="passwordRules"
           :initial-values="passwordInitialValues"

@@ -51,7 +51,7 @@ async function goToLogin() {
   await continueToPage();
 }
 watch(
-  [title, locale],
+  [title, locale, () => appBrand.name, () => appBrand.edition],
   ([heading]) => {
     document.title = `${heading} · ${appBrand.name} ${appBrand.edition}`;
   },

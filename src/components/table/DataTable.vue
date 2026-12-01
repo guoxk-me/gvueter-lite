@@ -50,6 +50,7 @@ import { readCellValue } from './table-cell';
 import { readField, writeField } from '@/components/form/field-path';
 import { inspectColumns, inspectRows } from './table-structure';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
+import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
 
@@ -200,20 +201,20 @@ watch(searchRef, (form) => {
   }
 });
 const options = computed(() => props.query(copySnapshot(request.value)));
-const enabled = computed(
+const canRead = computed(
   () =>
     Boolean(runtime.identity.value) &&
-    isVisible.value &&
     props.queryEnabled &&
     (!props.urlSync || props.urlSync.ready.value) &&
     options.value.enabled !== false,
 );
+const enabled = computed(() => canRead.value && isVisible.value);
 const resource = useQuery(
   computed(() => ({ ...options.value, enabled: enabled.value, placeholderData: undefined })),
   runtime.client,
 );
-const records = computed(() => (enabled.value ? (resource.data.value?.records ?? []) : []));
-const total = computed(() => (enabled.value ? (resource.data.value?.total ?? 0) : 0));
+const records = computed(() => (canRead.value ? (resource.data.value?.records ?? []) : []));
+const total = computed(() => (canRead.value ? (resource.data.value?.total ?? 0) : 0));
 function rowId(row: T): string | number {
   const id: unknown = props.getRowId ? props.getRowId(row) : 'id' in row ? row.id : undefined;
   if (
@@ -608,6 +609,8 @@ async function refresh(): Promise<TableCommandOutcome> {
   if (!enabled.value) return { status: 'not-executed' };
   return waitForQuery(++command, true);
 }
+// AI modified: tab refresh reuses the table request with its current filters and pagination.
+usePageRefresh(refresh);
 const isRetrying = shallowRef(false);
 function focusResults() {
   tableViewport.value?.focus();
@@ -682,7 +685,7 @@ watch(
   { flush: 'sync' },
 );
 watch(
-  enabled,
+  canRead,
   (allow) => {
     if (!allow) {
       command++;

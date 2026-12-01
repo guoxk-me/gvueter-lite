@@ -577,6 +577,7 @@ function handleDrawerSaved(event: { context: EditorContext }) {
       </div>
 
       <SchemaForm
+        protect-navigation
         :initial-values="initialValues"
         :fields="fields"
         :groups="groups"

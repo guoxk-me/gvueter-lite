@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import { XIcon } from '@lucide/vue';
@@ -14,6 +15,8 @@ defineOptions({
   inheritAttrs: false,
 });
 
+// AI modified: hidden cached pages must release portaled content and its focus trap.
+const isTabActive = useTabActive();
 const props = withDefaults(
   defineProps<
     DialogContentProps & {
@@ -44,7 +47,7 @@ const sideClasses: Record<SheetSide, string> = {
 </script>
 
 <template>
-  <DialogPortal>
+  <DialogPortal v-if="isTabActive">
     <SheetOverlay :class="props.overlayClass" />
     <DialogContent
       data-slot="sheet-content"

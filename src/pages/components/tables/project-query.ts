@@ -22,6 +22,33 @@ const projects: ProjectRecord[] = Array.from({ length: 36 }, (_, index) => ({
   updatedAt: `2026-11-${String(17 - (index % 14)).padStart(2, '0')}`,
 }));
 
+// AI modified: imported demo records follow the same account isolation as row status edits.
+function importedProjects(accountId: string): ProjectRecord[] {
+  return JSON.parse(sessionStorage.getItem('gvueter-lite:project-imports:' + accountId) ?? '[]');
+}
+export function importProjects(
+  accountId: string,
+  rows: (Omit<ProjectRecord, 'updatedAt'> & { rowNumber: number })[],
+) {
+  const imported = importedProjects(accountId);
+  const ids = new Set([...projects, ...imported].map((p) => p.id));
+  const errors: { rowNumber: number; field: string; message: string }[] = [];
+  for (const { rowNumber, ...project } of rows) {
+    if (ids.has(project.id)) {
+      errors.push({ rowNumber, field: 'id', message: t('imports.duplicate') });
+      continue;
+    }
+    ids.add(project.id);
+    imported.unshift({ ...project, updatedAt: new Date().toISOString().slice(0, 10) });
+  }
+  sessionStorage.setItem('gvueter-lite:project-imports:' + accountId, JSON.stringify(imported));
+  return {
+    total: rows.length,
+    created: rows.length - errors.length,
+    failed: errors.length,
+    errors,
+  };
+}
 function projectStatuses(accountId: string): Record<string, boolean> {
   const saved: unknown = JSON.parse(
     sessionStorage.getItem(`gvueter-lite:project-statuses:${accountId}`) ?? '{}',
@@ -41,8 +68,9 @@ export function setProjectActivity(
   isActive: boolean,
 ) {
   const statuses = projectStatuses(accountId);
+  const available = [...projects, ...importedProjects(accountId)];
   for (const id of ids) {
-    if (typeof id !== 'string' || !projects.some((project) => project.id === id))
+    if (typeof id !== 'string' || !available.some((project) => project.id === id))
       throw new Error(t('pages.tables.basic.listChangedReselect'));
     statuses[id] = isActive;
   }
@@ -64,7 +92,7 @@ export function projectQuery(
       signal.throwIfAborted();
       const keyword = request.search.keyword.trim().toLocaleLowerCase();
       const statuses = projectStatuses(accountId);
-      const matches = projects
+      const matches = [...importedProjects(accountId), ...projects]
         .map((project) => ({ ...project, isActive: statuses[project.id] ?? project.isActive }))
         .filter(
           (project) =>

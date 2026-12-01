@@ -19,6 +19,7 @@ export type ShellIcon =
   | 'profile';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
+  | 'nav.pages.charts'
   | 'nav.pages.home'
   | 'nav.pages.notifications'
   | 'nav.pages.profile'
@@ -37,7 +38,8 @@ export type PageTitleKey =
   | 'nav.pages.audit-logs'
   | 'nav.pages.dicts'
   | 'nav.pages.announcements'
-  | 'nav.pages.files';
+  | 'nav.pages.files'
+  | 'nav.pages.settings';
 export type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
 
 export interface ShellPage {
@@ -48,6 +50,7 @@ export interface ShellPage {
     icon: ShellIcon;
     group?: MenuGroup;
     hiddenInSidebar?: boolean;
+    keepAlive?: boolean;
     permission?: RoutePermission;
   };
 }
@@ -73,6 +76,7 @@ export const pageRoutes: ShellPage[] = [
     name: 'forms',
     meta: {
       titleKey: 'nav.pages.forms',
+      keepAlive: true,
       icon: 'form',
       group: 'components',
       permission: { action: 'read', subject: 'Components' },
@@ -83,6 +87,7 @@ export const pageRoutes: ShellPage[] = [
     name: 'extended-forms',
     meta: {
       titleKey: 'nav.pages.extended-forms',
+      keepAlive: true,
       icon: 'form',
       group: 'components',
       permission: { action: 'read', subject: 'Components' },
@@ -93,6 +98,7 @@ export const pageRoutes: ShellPage[] = [
     name: 'complex-forms',
     meta: {
       titleKey: 'nav.pages.complex-forms',
+      keepAlive: true,
       icon: 'form',
       group: 'components',
       permission: { action: 'read', subject: 'Components' },
@@ -103,6 +109,7 @@ export const pageRoutes: ShellPage[] = [
     name: 'tables',
     meta: {
       titleKey: 'nav.pages.tables',
+      keepAlive: true,
       icon: 'table',
       group: 'components',
       permission: { action: 'read', subject: 'Components' },
@@ -149,10 +156,21 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/components/charts',
+    name: 'charts',
+    meta: {
+      titleKey: 'nav.pages.charts',
+      icon: 'components',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
     path: '/system/users',
     name: 'users',
     meta: {
       titleKey: 'nav.pages.users',
+      keepAlive: true,
       icon: 'users',
       group: 'system',
       permission: { superAdminOnly: true },
@@ -219,6 +237,17 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/system/settings',
+    name: 'settings',
+    meta: {
+      titleKey: 'nav.pages.settings',
+      icon: 'settings',
+      group: 'system',
+      keepAlive: true,
+      permission: { action: 'manage', subject: 'Setting' },
+    },
+  },
+  {
     path: '/system/files',
     name: 'files',
     meta: {
@@ -231,6 +260,7 @@ export const pageRoutes: ShellPage[] = [
 ];
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
+  charts: () => import('../pages/components/charts/ChartsPage.vue'),
   home: () => import('../pages/home/HomePage.vue'),
   notifications: () => import('../pages/notifications/NotificationsPage.vue'),
   profile: () => import('../pages/profile/ProfilePage.vue'),
@@ -249,6 +279,7 @@ const componentPages: Record<string, RouteRecordRaw['component']> = {
   'audit-logs': () => import('../pages/system/audit-logs/AuditLogsPage.vue'),
   dicts: () => import('../pages/system/dicts/DictsPage.vue'),
   announcements: () => import('../pages/system/announcements/AnnouncementsPage.vue'),
+  settings: () => import('../pages/system/settings/SystemSettingsPage.vue'),
   files: () => import('../pages/system/files/FilesPage.vue'),
 };
 

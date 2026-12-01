@@ -1,0 +1,35 @@
+<script setup lang="ts">
+import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/ui/chart';
+import { computed, ref } from 'vue';
+import { useAppI18n } from '@/locales';
+const { t } = useAppI18n(),
+  days = ref(7);
+// AI modified: illustrative data is local to the showcase; the home dashboard reads actual account-scoped activity.
+const samples = computed(() =>
+  Array.from({ length: days.value }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 10, i + 1)).toISOString().slice(0, 10),
+    logins: 3 + (i % 6),
+    operations: 4 + ((i * 7) % 19),
+  })),
+);
+const totals = computed(() =>
+  ['logins', 'operations'].map((key) => ({
+    category: t('charts.' + key),
+    count: samples.value.reduce((sum, day) => sum + day[key as 'logins' | 'operations'], 0),
+  })),
+);
+</script>
+<template>
+  <section class="space-y-4">
+    <ChartPeriod v-model="days" />
+    <div class="grid gap-4 lg:grid-cols-2">
+      <ActivityChart
+        v-for="kind in ['line', 'bar', 'area'] as const"
+        :key="kind"
+        :kind="kind"
+        :days="samples"
+        :title="t('charts.' + kind)"
+      /><DistributionChart :entries="totals" :title="t('charts.donut')" />
+    </div>
+  </section>
+</template>

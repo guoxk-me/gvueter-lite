@@ -14,7 +14,7 @@ const router = useRouter();
 const route = useRoute();
 // AI modified: login owns its title and updates immediately when locale changes.
 watch(
-  locale,
+  [locale, () => appBrand.name, () => appBrand.edition],
   () => {
     document.title = `${t('auth.login.title')} · ${appBrand.name} ${appBrand.edition}`;
   },
@@ -39,9 +39,12 @@ watch(
         <span class="text-[23px] font-semibold tracking-[-.8px]">{{ appBrand.name }}</span>
         <span class="text-[13px] text-muted-foreground">{{ appBrand.edition }}</span>
       </div>
+      <p v-if="appBrand.description" class="text-center text-sm text-muted-foreground">
+        {{ appBrand.description }}
+      </p>
       <LoginForm @authenticated="router.replace(safeReturnPath(route.query.redirect))" />
       <p class="text-center text-xs leading-[18px] text-muted-foreground">
-        {{ t('auth.login.adminNotice') }}
+        {{ appBrand.footer || t('auth.login.adminNotice') }}
       </p>
     </div>
   </main>

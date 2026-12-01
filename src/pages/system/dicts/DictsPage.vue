@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { importDictItems, dictColumns, dictImportSchema } from '@/api/imports';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -18,6 +19,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
+  TableImportDialog,
   DataTable,
   TableRowActions,
   type DataTableColumn,
@@ -630,6 +632,14 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
               <p class="truncate text-sm font-semibold text-foreground">{{ selectedType.name }}</p>
               <Badge variant="outline" class="font-mono text-[11px]">{{ selectedType.code }}</Badge>
             </div>
+            <TableImportDialog
+              :key="selectedType.id"
+              :columns="dictColumns"
+              :schema="dictImportSchema"
+              unique-key="value"
+              :on-import="(rows) => importDictItems(selectedType!.id, rows)"
+              @imported="invalidateDicts"
+            />
             <Button size="sm" @click="openCreateItem">
               <Plus :size="14" aria-hidden="true" />
               {{ t('pages.system.dicts.actions.createItem') }}

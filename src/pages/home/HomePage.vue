@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
+import DashboardCharts from './DashboardCharts.vue';
+import { pageRoutes } from '@/router/routes';
 import { RouterLink } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
@@ -34,6 +36,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
+import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import { listAuthSessions, revokeAuthSession, revokeOtherAuthSessions } from '@/api/auth';
 import { listUsers } from '@/api/users';
@@ -43,7 +46,7 @@ import type { RoutePermission } from '@/auth/permissions';
 interface QuickEntry {
   to: string;
   titleKey: string;
-  descriptionKey: string;
+  descriptionKey?: string;
   icon: 'form' | 'table' | 'users' | 'roles' | 'components';
   permission?: RoutePermission;
 }
@@ -89,6 +92,16 @@ const rolesSummaryQuery = useQuery({
 });
 
 const allQuickEntries: readonly QuickEntry[] = [
+  ...pageRoutes
+    .filter((page) =>
+      ['charts', 'settings', 'departments', 'dicts', 'announcements', 'files'].includes(page.name),
+    )
+    .map((page) => ({
+      to: page.path,
+      titleKey: page.meta.titleKey,
+      icon: 'components' as const,
+      permission: page.meta.permission,
+    })),
   {
     to: '/system/users',
     titleKey: 'nav.pages.users',
@@ -189,7 +202,11 @@ function summarizeUserAgent(ua: string): string {
 
 async function refreshDashboard() {
   const ctx = authContextKey.value;
-  await runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-sessions'] });
+  await Promise.all(
+    ['dashboard-sessions', 'dashboard-overview'].map((key) =>
+      runtime.client.invalidateQueries({ queryKey: [ctx, key] }),
+    ),
+  );
   if (isSuperAdmin.value) {
     await Promise.all([
       runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-users-total'] }),
@@ -198,6 +215,8 @@ async function refreshDashboard() {
     ]);
   }
 }
+
+usePageRefresh(refreshDashboard);
 
 async function confirmRevokeSingle() {
   const id = pendingRevokeSessionId.value;
@@ -423,6 +442,7 @@ async function confirmRevokeOthers() {
       </div>
     </section>
 
+    <DashboardCharts />
     <!-- Main 2-column content area -->
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <div class="flex min-w-0 flex-col gap-5 lg:col-span-2">
@@ -469,7 +489,10 @@ async function confirmRevokeOthers() {
                     aria-hidden="true"
                   />
                 </div>
-                <p class="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground">
+                <p
+                  v-if="item.descriptionKey"
+                  class="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground"
+                >
                   {{ t(item.descriptionKey) }}
                 </p>
               </div>

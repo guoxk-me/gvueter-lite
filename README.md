@@ -6,14 +6,16 @@
 
 ## 已交付能力
 
-- **应用外壳**：响应式侧栏/折叠浮层、顶栏面包屑、多标签（右键菜单 + 键盘操作）、菜单搜索（`Cmd/Ctrl + K`）、中英文切换、亮/暗/跟随系统主题与显示偏好持久化。
-- **首页仪表盘 (`/`)**：用户、角色与会话指标卡、按角色权限过滤的快捷入口、个人在线设备/会话管理、账号与生效权限概览。
+- **应用外壳**：响应式侧栏/折叠浮层、顶栏面包屑、多标签（最多 20 个，按账号在当前浏览器标签内恢复）、显式页面缓存、标签刷新和未保存编辑保护、菜单搜索（`Cmd/Ctrl + K`）、中英文切换、亮/暗/跟随系统主题与显示偏好持久化。
+- **首页仪表盘 (`/`)**：用户、角色与会话指标卡、按角色权限过滤的快捷入口、个人在线设备/会话管理、账号与生效权限概览。支持最近 7 天或 30 天的活跃趋势与分布统计（UTC）。具有审计读取权限的用户查看全局数据，其他用户查看个人数据。
 - **组件中心**：
   - 表单体系（`/components/forms`、`/components/extended-forms`、`/components/complex-forms`）：`SchemaForm`、`FormDialog`、`FormDrawer`，内置 `NumberField`、Tiptap 富文本、树形选择、上传、数组字段、范围输入、异步选项源、级联联动与跨字段校验规则。
   - 表格体系（`/components/tables`、`/components/tree-table`、`/components/grouped-table`、`/components/fixed-table`、`/components/expandable-table`）：`DataTable`、`TableRowActions`、URL 同步、列设置、批量操作、行拖拽与 CSV 导出。
 - **认证与权限**：Cookie 会话恢复、同源 CSRF、`X-Auth-Context` 一致性校验、首次登录强制改密（`/change-password`）。菜单和路由按当前账号权限开放，直接访问受限页面会进入 `/forbidden`。
 - **系统管理**：
   - 超级管理员可管理用户（`/system/users`）、角色（`/system/roles`）和全局在线会话（`/system/sessions`）。
+  - `/system/settings` 按 `manage:Setting` 控制访问。站点品牌、安全策略和上传限制在服务端保存，临时密码强制改密规则为只读。
+  - `/components/charts` 提供折线、面积、柱状和环形图示例。基础表格、用户管理和字典项支持 CSV / Excel 模板下载、逐行校验、错误报告与批量导入。单次最多 500 行、文件最大 5 MB。
   - 具备相应权限的账号可维护部门及成员（`/system/departments`）、字典类型与字典项（`/system/dicts`），以及查看操作审计日志（`/system/audit-logs`）。
   - 公告管理（`/system/announcements`）支持按角色或用户定向发布。文件管理（`/system/files`）支持上传、下载、复制链接和删除。
 - **个人工作区**：顶栏显示未读通知数，通知中心（`/notifications`）支持查看详情和标记已读。个人中心（`/profile`）支持编辑资料、上传头像、修改密码、管理在线设备，以及查看生效权限与个人操作记录。

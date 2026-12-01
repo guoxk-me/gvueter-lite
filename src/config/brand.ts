@@ -1,6 +1,19 @@
-// AI modified: keep the shell brand in one source-owned configuration.
-export const appBrand = {
+import { reactive } from 'vue';
+import type { PublicSiteSettings } from '../types/system-settings';
+const defaultLogo = import.meta.env.BASE_URL + 'logo.svg';
+export const appBrand = reactive({
   name: 'Gvueter',
   edition: 'Lite',
-  logoUrl: `${import.meta.env.BASE_URL}logo.svg`,
-};
+  logoUrl: defaultLogo,
+  description: '',
+  footer: '',
+});
+export function applySiteBrand(site: PublicSiteSettings) {
+  Object.assign(appBrand, {
+    name: site.siteName,
+    edition: site.siteEdition,
+    logoUrl: site.logoUrl || defaultLogo,
+    description: site.siteDescription,
+    footer: site.footerText,
+  });
+}

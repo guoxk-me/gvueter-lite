@@ -2,7 +2,7 @@ import type { DataTableColumn } from './types';
 import { readCellValue } from './table-cell';
 
 // AI modified: quote CSV fields and neutralize formula-like text while preserving numeric business values.
-function csvCell(content: unknown): string {
+export function csvCell(content: unknown): string {
   let text = content == null ? '' : String(content);
   if (typeof content === 'string' && /^(?:\s*[=+@＝＋＠－-]|[\t\r\n])/.test(text))
     text = `'${text}`;

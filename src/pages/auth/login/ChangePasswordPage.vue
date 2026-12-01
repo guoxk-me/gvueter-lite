@@ -24,7 +24,7 @@ const route = useRoute();
 const session = useSession();
 
 watch(
-  locale,
+  [locale, () => appBrand.name, () => appBrand.edition],
   () => {
     document.title = `${t('auth.changePassword.title')} · ${appBrand.name} ${appBrand.edition}`;
   },

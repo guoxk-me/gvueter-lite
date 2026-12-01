@@ -16,8 +16,14 @@ import { useResizeObserver } from '@vueuse/core';
 import { RouterLink } from 'vue-router';
 import { useAppI18n } from '../locales';
 import type { PageTab } from './use-shell-navigation';
-const props = defineProps<{ tabs: PageTab[]; activeName?: string; busy: boolean }>();
-const emit = defineEmits<{ close: [names: string[]] }>();
+const props = defineProps<{
+  tabs: PageTab[];
+  activeName?: string;
+  busy: boolean;
+  dirtyTabs: ReadonlySet<string>;
+  refreshableTabs: ReadonlySet<string>;
+}>();
+const emit = defineEmits<{ close: [names: string[]]; refresh: [name: string] }>();
 const { t } = useAppI18n();
 const tabbar = useTemplateRef<HTMLElement>('tabbar');
 // AI modified: removed tabs and closing menus return focus to a surviving page link, not the document body.
@@ -119,10 +125,13 @@ watch(
               :aria-current="tab.name === activeName ? 'page' : undefined"
               class="flex h-full items-center gap-1.5 rounded-md px-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               :class="tab.name !== 'home' && 'pr-9 md:pr-8'"
-              ><House v-if="tab.name === 'home'" :size="13.5" aria-hidden="true" />{{
-                tab.title
-              }}</RouterLink
-            >
+              ><House v-if="tab.name === 'home'" :size="13.5" aria-hidden="true" />{{ tab.title
+              }}<span
+                v-if="dirtyTabs.has(tab.name)"
+                class="size-1.5 rounded-full bg-primary"
+                role="img"
+                :aria-label="t('nav.tabs.unsaved')"
+            /></RouterLink>
             <!-- AI modified: reserve more room for touch close controls without crowding the page label. -->
             <Button
               variant="ghost"
@@ -149,6 +158,14 @@ watch(
           class="shell-theme shell-popover min-w-36 rounded-xl border border-border/60 bg-popover p-1 text-[13px] text-muted-foreground shadow-[var(--shell-shadow-popover)]"
         >
           <ContextMenuGroup>
+            <ContextMenuItem
+              v-if="activeName === tab.name && refreshableTabs.has(tab.name)"
+              class="min-h-11 md:min-h-0"
+              :disabled="busy"
+              @select="emit('refresh', tab.name)"
+            >
+              {{ t('nav.tabs.refresh') }}
+            </ContextMenuItem>
             <!-- AI modified: touch menu rows match the 44px mobile actions while desktop stays compact. -->
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"

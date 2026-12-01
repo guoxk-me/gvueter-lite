@@ -1,0 +1,104 @@
+import {
+  computed,
+  inject,
+  onActivated,
+  onDeactivated,
+  onScopeDispose,
+  provide,
+  shallowReactive,
+  shallowRef,
+  watch,
+  type InjectionKey,
+  type Ref,
+} from 'vue';
+
+type RefreshPage = () => unknown;
+const pageNameKey: InjectionKey<string> = Symbol('page tab');
+
+const tabActiveKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('tab activity');
+const standaloneActive = shallowRef(true);
+export function providePageTab(name: string) {
+  provide(pageNameKey, name);
+  const isActive = shallowRef(true);
+  provide(tabActiveKey, isActive);
+  onActivated(() => {
+    isActive.value = true;
+  });
+  onDeactivated(() => {
+    isActive.value = false;
+  });
+}
+
+// AI modified: registrations belong to the page instance that created them, even while another tab is active.
+export function provideTabLifecycle() {
+  const editors = shallowReactive(new Map<Ref<boolean>, string>());
+  const modals = shallowReactive(new Map<Ref<boolean>, string>());
+  const modalTabs = computed(
+    () => new Set([...modals].filter(([open]) => open.value).map(([, name]) => name)),
+  );
+  const refreshers = shallowReactive(new Map<RefreshPage, string>());
+  const dirtyTabs = computed(
+    () => new Set([...editors].filter(([dirty]) => dirty.value).map(([, name]) => name)),
+  );
+  const refreshableTabs = computed(() => new Set(refreshers.values()));
+  function beforeUnload(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+  watch(
+    () => dirtyTabs.value.size > 0,
+    (dirty, _, onCleanup) => {
+      if (!dirty) return;
+      window.addEventListener('beforeunload', beforeUnload);
+      onCleanup(() => window.removeEventListener('beforeunload', beforeUnload));
+    },
+    { flush: 'sync' },
+  );
+  const registry = { editors, refreshers, modals };
+  provide(registryKey, registry);
+  return {
+    dirtyTabs,
+    modalTabs,
+    refreshableTabs,
+    async refreshPage(name: string) {
+      await Promise.all(
+        [...refreshers].filter(([, owner]) => owner === name).map(([refresh]) => refresh()),
+      );
+    },
+  };
+}
+interface TabRegistry {
+  modals: Map<Ref<boolean>, string>;
+  editors: Map<Ref<boolean>, string>;
+  refreshers: Map<RefreshPage, string>;
+}
+const registryKey: InjectionKey<TabRegistry> = Symbol('tab lifecycle');
+
+export function useUnsavedGuard(isDirty: Readonly<Ref<boolean>>) {
+  const registry = inject(registryKey, null);
+  const name = inject(pageNameKey, '');
+  if (!registry || !name) return;
+  registry.editors.set(isDirty, name);
+  onScopeDispose(() => registry.editors.delete(isDirty));
+}
+
+// AI modified: a modal editor owns a body portal and focus trap. Dispose it on confirmed navigation.
+export function useTabModal(isOpen: Readonly<Ref<boolean>>) {
+  const registry = inject(registryKey, null);
+  const name = inject(pageNameKey, '');
+  if (!registry || !name) return;
+  registry.modals.set(isOpen, name);
+  onScopeDispose(() => registry.modals.delete(isOpen));
+}
+
+export function usePageRefresh(refresh: RefreshPage) {
+  const registry = inject(registryKey, null);
+  const name = inject(pageNameKey, '');
+  if (!registry || !name) return;
+  registry.refreshers.set(refresh, name);
+  onScopeDispose(() => registry.refreshers.delete(refresh));
+}
+
+export function useTabActive() {
+  return inject(tabActiveKey, standaloneActive);
+}

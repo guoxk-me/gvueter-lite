@@ -122,6 +122,7 @@ defineExpose({
         <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
       </div>
       <SchemaForm
+        protect-navigation
         v-else-if="initialValues"
         :key="sessionKey"
         :ref="(instance: unknown) => (formRef = instance as FormHandle<R> | null)"

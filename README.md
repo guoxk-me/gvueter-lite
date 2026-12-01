@@ -31,6 +31,8 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 vp run dev
 
 ## Docker 生产部署与 CI
 
+独立的 Mock 演示站使用 `pnpm run build:mock` 构建，静态目录为 `build/mock-demo`。部署时将前端页面路由回退到 `index.html`，并从站点根目录提供 `mockServiceWorker.js`。演示账号为 `admin`，密码为 `123456`。
+
 - 镜像构建：[Dockerfile](Dockerfile) 默认以 `VITE_API_MODE=real` 构建静态产物并打包到 `nginx:1.27-alpine`，由 [deploy/nginx.conf](deploy/nginx.conf) 提供 SPA 回退与 `/api/` 同源反代（保留 `$http_host` 满足后端 CSRF 校验）。
 - 全栈一键启动见 `../gnester-lite/compose.prod.yaml`。
 - 持续集成见 [.github/workflows/ci.yml](.github/workflows/ci.yml)（自动执行 `verify`、单测、生产构建、`check:production` 与 Playwright E2E）。

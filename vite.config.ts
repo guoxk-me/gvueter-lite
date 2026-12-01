@@ -5,9 +5,22 @@ import { defineConfig, type Plugin } from 'vite-plus';
 import { loadEnv } from 'vite';
 import { msw } from 'msw/vite';
 
+const mockUnavailableResponse = JSON.stringify({
+  code: 'MOCK_WORKER_UNAVAILABLE',
+  message: '预览服务暂时不可用，请重试。',
+});
+
 // AI modified: an inactive mock worker must return a recoverable API error instead of Vite's HTML fallback.
 const mockApiFallback: Plugin = {
   name: 'mock-api-fallback',
+  generateBundle() {
+    // AI modified: Vercel serves the same recovery response until the demo worker takes control.
+    this.emitFile({
+      type: 'asset',
+      fileName: 'mock-unavailable.json',
+      source: mockUnavailableResponse,
+    });
+  },
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
       if (!request.url?.startsWith('/_mock/')) return next();
@@ -15,12 +28,7 @@ const mockApiFallback: Plugin = {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
       });
-      response.end(
-        JSON.stringify({
-          code: 'MOCK_WORKER_UNAVAILABLE',
-          message: '预览服务暂时不可用，请重试。',
-        }),
-      );
+      response.end(mockUnavailableResponse);
     });
   },
 };
@@ -28,7 +36,9 @@ const mockApiFallback: Plugin = {
 export default defineConfig(({ mode, command, isPreview }) => {
   // Use the same mode-specific .env files and shell overrides as the client.
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const useRealApi = env.VITE_API_MODE === 'real';
+  // AI modified: the standalone demo always uses its bundled worker, including when built on a real-API host.
+  const isMockDemo = mode === 'mock-demo';
+  const useRealApi = !isMockDemo && env.VITE_API_MODE === 'real';
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
   return {
     // AI modified: browser tests keep their dependency cache separate from an active dev server.
@@ -47,8 +57,9 @@ export default defineConfig(({ mode, command, isPreview }) => {
       include: ['vue', 'vue-i18n', 'reka-ui', '@lucide/vue', '@vueuse/core'],
     },
     plugins: [
-      // AI modified: normal development uses mocks unless VITE_API_MODE=real; production never installs interception.
-      ...(command === 'serve' && !isPreview && !useRealApi ? [msw(), mockApiFallback] : []),
+      ...(isMockDemo || (command === 'serve' && !isPreview && !useRealApi)
+        ? [msw(), mockApiFallback]
+        : []),
       ...(command === 'serve' && !isPreview && useRealApi
         ? [
             {
@@ -64,7 +75,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
         : []),
       {
         name: 'production-mock-isolation',
-        apply: 'build',
+        apply: (_, environment) => environment.command === 'build' && !isMockDemo,
         generateBundle() {
           // AI modified: verify module ownership, including code whose strings would be minified away.
           for (const id of this.getModuleIds()) {

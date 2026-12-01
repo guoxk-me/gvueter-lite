@@ -23,15 +23,15 @@ import { createAppRouter } from './router';
 // AI modified: initialize display preferences early so locale and color mode apply before mount.
 const preferences = createDisplayPreferences();
 
-// AI modified: one application entry serves development and production; only mocks are dev-only.
+// AI modified: only development and the explicitly selected static demo load the mock gateway.
 async function start() {
   const apiMode = import.meta.env.VITE_API_MODE;
   let gateway = unavailableSessionGateway;
-  if (apiMode === 'real') {
-    gateway = createRealSessionGateway();
-  } else if (import.meta.env.DEV) {
+  if (import.meta.env.MODE === 'mock-demo' || (import.meta.env.DEV && apiMode !== 'real')) {
     const { startMocks } = await import('./mocks/browser');
     gateway = await startMocks();
+  } else if (apiMode === 'real') {
+    gateway = createRealSessionGateway();
   }
   let storage: Storage | undefined;
   try {

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "corepack pnpm install --frozen-lockfile",
+  "buildCommand": "corepack pnpm run build:mock",
+  "outputDirectory": "build/mock-demo",
+  "routes": [
+    { "handle": "filesystem" },
+    {
+      "src": "/_mock/.*",
+      "dest": "/mock-unavailable.json",
+      "status": 503,
+      "headers": { "Cache-Control": "no-store" }
+    },
+    { "src": "/api/.*", "status": 404 },
+    { "src": "/.*", "dest": "/index.html" }
+  ]
+}

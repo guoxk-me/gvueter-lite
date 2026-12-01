@@ -119,45 +119,42 @@ test('super admin can create a user, inspect temporary password, and delete the 
   await expect(page.locator('tbody tr', { hasText: 'zhao.yun' })).toHaveCount(0);
 });
 
-test('non-super-admin does not see system menu and is redirected to /forbidden', async ({
-  page,
-}) => {
+test('non-super-admin does not see the system menu', async ({ page }) => {
   await signIn(page, 'other-user', 'demo-only');
   const sidebar = page.locator('#app-sidebar');
   await expect(sidebar).toBeVisible();
   await expect(sidebar.getByText('系统管理')).toHaveCount(0);
-
-  await page.goto('/system/users');
-  await expect(page).toHaveURL(/\/forbidden$/);
-  await expect(page.getByText('没有权限访问此页面')).toBeVisible();
-
-  await page.goto('/system/sessions');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  await page.goto('/system/audit-logs');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  await page.goto('/system/dicts');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  await page.goto('/system/announcements');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  await page.goto('/system/files');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  await page.goto('/system/departments');
-  await expect(page).toHaveURL(/\/forbidden$/);
-
-  // Non-super-admin CAN access personal notifications inbox and profile center
-  await page.goto('/notifications');
-  await expect(page).toHaveURL(/\/notifications$/);
-  await expect(page.getByRole('heading', { name: '站内通知', level: 1 })).toBeVisible();
-
-  await page.goto('/profile');
-  await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByRole('heading', { name: '个人中心', level: 1 })).toBeVisible();
 });
+
+// AI modified: each direct entry restores the app and session, so give each route its own test deadline.
+for (const section of [
+  'users',
+  'sessions',
+  'audit-logs',
+  'dicts',
+  'announcements',
+  'files',
+  'departments',
+]) {
+  test(`non-super-admin is redirected from /system/${section} to /forbidden`, async ({ page }) => {
+    await signIn(page, 'other-user', 'demo-only');
+    await page.goto(`/system/${section}`);
+    await expect(page).toHaveURL(/\/forbidden$/);
+    await expect(page.getByText('没有权限访问此页面')).toBeVisible();
+  });
+}
+
+for (const [path, heading] of [
+  ['/notifications', '站内通知'],
+  ['/profile', '个人中心'],
+] as const) {
+  test(`non-super-admin can open ${path} directly`, async ({ page }) => {
+    await signIn(page, 'other-user', 'demo-only');
+    await page.goto(path);
+    await expect(page).toHaveURL(path);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  });
+}
 
 test('super admin can inspect and revoke global online sessions and open personal devices dialog', async ({
   page,

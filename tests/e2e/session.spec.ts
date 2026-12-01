@@ -116,7 +116,10 @@ for (const failure of ['logout-failure', 'logout-unknown']) {
     await expect(page.locator('aside')).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('heading', { name: '退出尚未确认' })).toBeVisible();
-    await page.screenshot({ path: `/private/tmp/gvueter-session-${failure}.png`, fullPage: true });
+    await page.screenshot({
+      path: test.info().outputPath(`gvueter-session-${failure}.png`),
+      fullPage: true,
+    });
     await scenario(page, 'normal');
     await page.getByRole('button', { name: '重试退出', exact: true }).click();
     await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();

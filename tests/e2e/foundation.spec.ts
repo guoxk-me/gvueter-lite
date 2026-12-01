@@ -125,8 +125,9 @@ test('long account labels wrap inside the panel without shrinking its avatar', a
     const logout = panel.getByRole('button', { name: '退出登录', exact: true });
     await logout.focus();
     await expect(logout).toBeInViewport();
+    // AI modified: keep screenshots in Playwright's per-test output directory on every runner.
     if (viewport.width === 320)
-      await page.screenshot({ path: '/private/tmp/gvueter-account-long-labels.png' });
+      await page.screenshot({ path: test.info().outputPath('gvueter-account-long-labels.png') });
     await page.keyboard.press('Escape');
     await expect(account).toBeFocused();
     if (viewport.width < 768) {
@@ -262,7 +263,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await group.hover();
   await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toBeVisible();
   await page.screenshot({
-    path: `/private/tmp/gvueter-shell-collapsed-${test.info().project.name}.png`,
+    path: test.info().outputPath('gvueter-shell-collapsed.png'),
   });
   await nav.getByRole('link', { name: '基础表单', exact: true }).click();
   await expect(page.getByRole('heading', { name: '基础表单', exact: true })).toBeVisible();
@@ -298,7 +299,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await preferences.getByRole('switch', { name: '显示多标签栏' }).click();
   await expect(page.locator('nav[aria-label="已打开的页面"]')).toHaveCount(1);
   await page.screenshot({
-    path: `/private/tmp/gvueter-shell-settings-${test.info().project.name}.png`,
+    path: test.info().outputPath('gvueter-shell-settings.png'),
   });
   await preferences.getByRole('switch', { name: '折叠侧边菜单' }).click();
   await expect(page.locator('aside[aria-label="侧边菜单"]')).toHaveCSS('width', '72px');
@@ -333,7 +334,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await expect(page.getByRole('heading', { name: '基础表格', exact: true })).toBeVisible();
   await page.mouse.move(1100, 800);
   await page.screenshot({
-    path: `/private/tmp/gvueter-shell-${test.info().project.name}.png`,
+    path: test.info().outputPath('gvueter-shell.png'),
     animations: 'disabled',
   });
 });
@@ -645,7 +646,7 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await expect(dialog).toBeVisible();
   await expect(page).toHaveURL(/\/components\/tables$/);
   await page.screenshot({
-    path: `/private/tmp/gvueter-search-refined-${test.info().project.name}.png`,
+    path: test.info().outputPath('gvueter-search-refined.png'),
   });
   await query.press('Enter');
   await expect(page).toHaveURL(/\/system\/roles$/);

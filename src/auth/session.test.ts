@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createSession, logoutPendingKey, type Session } from './session';
-import type { AccountSession, SessionGateway } from '../api/auth/contracts';
+import { sessionSchema, type AccountSession, type SessionGateway } from '../api/auth/contracts';
 import { ApiError } from '../http';
 import { createQueryRuntime } from '../query/runtime';
 
@@ -251,4 +251,65 @@ test('response contract failures never expose identity or protocol details', asy
   expect(session.status.value).toBe('recovery-error');
   expect(session.identity.value).toBeNull();
   expect(session.message.value).toBe('登录状态暂时无法确认，请稍后重试。');
+});
+
+test('omitting the super-admin flag does not grant administrative access', async () => {
+  const payload = account();
+  const parsed = sessionSchema.parse({
+    ...payload,
+    user: { ...payload.user, isSuperAdmin: undefined },
+  });
+  const session = create(gateway({ restore: async () => parsed }));
+  await session.restore();
+  expect(session.can({ superAdminOnly: true })).toBe(false);
+  expect(session.ability.value.can('manage', 'all')).toBe(false);
+});
+
+test.each(['updateProfile', 'changePassword'] as const)(
+  '%s cannot restore the previous account after logout or account switch',
+  async (operation) => {
+    let finish!: (updated: AccountSession) => void;
+    const pending = new Promise<AccountSession>((resolve) => {
+      finish = resolve;
+    });
+    const session = create(
+      gateway({
+        [operation]: () => pending,
+        login: async () => account('new-account'),
+      }),
+    );
+    await session.restore();
+    const write =
+      operation === 'updateProfile'
+        ? session.updateProfile({ displayName: 'Old account', email: null })
+        : session.changePassword({ currentPassword: 'old', newPassword: 'new' });
+    await session.logout();
+    if (operation === 'changePassword') await session.login(credentials);
+    finish(account());
+    await expect(write).rejects.toThrow();
+    expect(session.identity.value?.context).toBe(
+      operation === 'updateProfile' ? undefined : 'new-account',
+    );
+  },
+);
+
+test('a restore started before saving a profile cannot roll back the saved name', async () => {
+  const previous = account();
+  const saved = { ...previous, user: { ...previous.user, displayName: '新姓名' } };
+  let finishRestore!: (snapshot: AccountSession) => void;
+  const pending = new Promise<AccountSession>((resolve) => {
+    finishRestore = resolve;
+  });
+  const session = create(
+    gateway({
+      restore: vi.fn().mockResolvedValueOnce(previous).mockReturnValueOnce(pending),
+      updateProfile: async () => saved,
+    }),
+  );
+  await session.restore();
+  const background = session.restore(true);
+  await session.updateProfile({ displayName: saved.user.displayName, email: null });
+  finishRestore(previous);
+  await background;
+  expect(session.account.value?.user.displayName).toBe('新姓名');
 });

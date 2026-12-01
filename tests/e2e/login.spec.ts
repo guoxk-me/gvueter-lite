@@ -47,24 +47,37 @@ test('login supports validation, password visibility and keyboard help without m
 test('Mock submission enters the shell while production remains unavailable', async ({
   page,
 }, testInfo) => {
-  const apiRequests: string[] = [];
+  const isProduction = testInfo.project.name === 'production';
+  const backendRequests: string[] = [];
   const errors: string[] = [];
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
-  });
+  const isApi = (url: URL) => url.pathname.startsWith('/api/');
+  if (isProduction) {
+    page.on('request', (request) => {
+      if (isApi(new URL(request.url()))) backendRequests.push(request.url());
+    });
+  } else {
+    // The dashboard uses /api through MSW. Reject any request that escapes to the network.
+    await page.context().route(isApi, async (route) => {
+      backendRequests.push(route.request().url());
+      await route.abort();
+    });
+  }
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/login');
   await page.getByLabel('用户名', { exact: true }).fill('admin');
   await page.getByLabel('密码', { exact: true }).fill('123456');
   await page.getByRole('checkbox', { name: '记住我' }).check();
+  const unreadCount = isProduction
+    ? undefined
+    : page.waitForResponse('**/api/notifications/unread-count');
   await page.getByLabel('密码', { exact: true }).press('Enter');
-  if (testInfo.project.name === 'production') {
+  if (isProduction) {
     await expect(page.getByRole('status')).toHaveText('登录服务尚未接入，请稍后再试。');
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.locator('aside')).toHaveCount(0);
     await page.goto('/system/roles?filter=active');
     await expect(page).toHaveURL(/\/login\?redirect=/);
-    expect(apiRequests).toEqual([]);
+    expect(backendRequests).toEqual([]);
     return;
   }
   await expect(page.getByRole('button', { name: '登录中…', exact: true })).toBeDisabled();
@@ -80,7 +93,10 @@ test('Mock submission enters the shell while production remains unavailable', as
   );
   expect(stored).not.toContain('123456');
   expect(stored).not.toContain('admin');
-  expect(apiRequests).toEqual([]);
+  const notificationResponse = await unreadCount;
+  expect(notificationResponse?.fromServiceWorker()).toBe(true);
+  expect(notificationResponse?.ok()).toBe(true);
+  expect(backendRequests).toEqual([]);
   expect(errors).toEqual([]);
 });
 

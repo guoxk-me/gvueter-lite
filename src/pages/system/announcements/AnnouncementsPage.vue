@@ -23,16 +23,20 @@ import {
   type TableRequest,
   type TableRowAction,
 } from '@/components/table';
-import { FormDrawer, type EditorContext, type FormField } from '@/components/form';
+import {
+  FormDrawer,
+  type EditorContext,
+  type FormField,
+  type SelectPaginatedOptionsSource,
+} from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
 import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
 import { listDictOptions, type DictOption } from '@/api/dicts';
-import { listRoles } from '@/api/roles';
-import { listUsers } from '@/api/users';
 import {
   deleteAnnouncement,
   listAnnouncements,
+  listAnnouncementRecipients,
   publishAnnouncement,
   type AnnouncementItem,
   type AnnouncementTargetScope,
@@ -71,18 +75,6 @@ const noticeTypeDictQuery = useQuery({
   staleTime: 5 * 60_000,
 });
 
-const rolesQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'announcement-roles-options']),
-  queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 100 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-});
-
-const usersQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'announcement-users-options']),
-  queryFn: ({ signal }) => listUsers({ enabledOnly: true, page: 1, pageSize: 100 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-});
-
 const departmentsQuery = useQuery({
   queryKey: computed(() => [authContextKey.value, 'departments-tree', 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
@@ -104,19 +96,34 @@ const categoryMap = computed(() => {
   return map;
 });
 
-const roleOptions = computed(() =>
-  (rolesQuery.data.value?.records ?? []).map((role) => ({
-    label: role.name,
-    value: role.id,
-  })),
-);
-
-const userOptions = computed(() =>
-  (usersQuery.data.value?.records ?? []).map((user) => ({
-    label: `${user.displayName} (${user.username})`,
-    value: user.id,
-  })),
-);
+type RecipientPage = Awaited<ReturnType<typeof listAnnouncementRecipients>>;
+function recipientOptions(
+  scope: 'roles' | 'users',
+): SelectPaginatedOptionsSource<
+  string,
+  AnnouncementFormValues,
+  RecipientPage['records'][number],
+  number,
+  RecipientPage
+> {
+  // Query the announcement-scoped directory only when the picker is used.
+  return {
+    mode: 'paginated',
+    remoteSearch: true,
+    query: ({ keyword }) => ({
+      queryKey: [authContextKey.value, 'announcement-recipients', scope, keyword],
+      initialPageParam: 1,
+      queryFn: ({ pageParam, signal }) =>
+        listAnnouncementRecipients(scope, keyword, pageParam, signal),
+      getNextPageParam: (last, pages) => {
+        const loaded = pages.reduce((count, page) => count + page.records.length, 0);
+        return last.records.length > 0 && loaded < last.total ? pages.length + 1 : undefined;
+      },
+    }),
+  };
+}
+const roleRecipients = recipientOptions('roles');
+const userRecipients = recipientOptions('users');
 
 const departmentTreeOptions = computed(() =>
   toDepartmentTreeOptions(departmentsQuery.data.value ?? []),
@@ -230,7 +237,8 @@ const columns = computed<readonly DataTableColumn<AnnouncementItem>[]>(() => [
     id: 'actions',
     title: t('common.actions'),
     width: 150,
-    pinned: 'right',
+    // AI modified: use the shared table's fixed-column setting.
+    fixed: 'right',
     hideable: false,
     exportable: false,
   },
@@ -301,11 +309,12 @@ const formFields = computed(
       {
         name: 'targetRoleIds',
         label: t('pages.system.announcements.form.targetRoles'),
-        control: 'checkbox-group',
+        control: 'multi-select',
         hidden: (values) => values.targetScope !== 'roles',
         submitWhenHidden: true,
         props: {
-          options: roleOptions.value,
+          optionsSource: roleRecipients,
+          searchable: true,
         },
       },
       {
@@ -323,11 +332,12 @@ const formFields = computed(
       {
         name: 'targetUserIds',
         label: t('pages.system.announcements.form.targetUsers'),
-        control: 'checkbox-group',
+        control: 'multi-select',
         hidden: (values) => values.targetScope !== 'users',
         submitWhenHidden: true,
         props: {
-          options: userOptions.value,
+          optionsSource: userRecipients,
+          searchable: true,
         },
       },
       {

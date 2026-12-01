@@ -2,6 +2,7 @@ import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite-plus';
+import { loadEnv } from 'vite';
 import { msw } from 'msw/vite';
 
 // AI modified: an inactive mock worker must return a recoverable API error instead of Vite's HTML fallback.
@@ -25,8 +26,10 @@ const mockApiFallback: Plugin = {
 };
 
 export default defineConfig(({ mode, command, isPreview }) => {
-  const useRealApi = process.env.VITE_API_MODE === 'real';
-  const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:3000';
+  // Use the same mode-specific .env files and shell overrides as the client.
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const useRealApi = env.VITE_API_MODE === 'real';
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
   return {
     // AI modified: browser tests keep their dependency cache separate from an active dev server.
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,

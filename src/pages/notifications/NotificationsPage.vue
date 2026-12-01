@@ -30,6 +30,8 @@ import { listDictOptions, type DictOption } from '@/api/dicts';
 import {
   deleteMyNotification,
   listMyNotifications,
+  getUnreadNotificationCount,
+  notificationQueryKeys,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   type NotificationItem,
@@ -51,7 +53,13 @@ const tableRef = useTemplateRef<DataTableHandle<NotificationItem>>('tableRef');
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const markingAll = shallowRef(false);
 const activeDetail = shallowRef<NotificationItem | null>(null);
-const currentUnreadCount = shallowRef(0);
+// AI modified: share the header count across navigation, including fresh list-cache hits.
+const unreadQuery = useQuery({
+  queryKey: computed(() => [authContextKey.value, ...notificationQueryKeys.unreadCount]),
+  queryFn: ({ signal }) => getUnreadNotificationCount(signal),
+  enabled: computed(() => Boolean(authContextKey.value)),
+});
+const currentUnreadCount = computed(() => unreadQuery.data.value ?? 0);
 
 const noticeTypeDictQuery = useQuery({
   queryKey: computed(() => [authContextKey.value, 'dict-options', 'notice_type']),
@@ -179,7 +187,8 @@ const columns = computed<readonly DataTableColumn<NotificationItem>[]>(() => [
     id: 'actions',
     title: t('common.actions'),
     width: 180,
-    pinned: 'right',
+    // AI modified: use the shared table's fixed-column setting.
+    fixed: 'right',
     hideable: false,
     exportable: false,
   },
@@ -209,7 +218,6 @@ const query = (
       },
       signal,
     );
-    currentUnreadCount.value = result.unreadCount;
     return {
       records: result.records,
       total: result.total,
@@ -239,8 +247,8 @@ async function openDetail(row: NotificationItem) {
   activeDetail.value = row;
   if (!row.isRead) {
     try {
-      const updated = await markNotificationAsRead(row.id);
-      activeDetail.value = updated;
+      // AI modified: a read receipt only refreshes the lists; the user owns the open dialog.
+      await markNotificationAsRead(row.id);
       await invalidateNotificationQueries();
       await tableRef.value?.refresh();
     } catch {

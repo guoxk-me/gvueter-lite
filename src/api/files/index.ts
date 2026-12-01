@@ -33,6 +33,7 @@ export async function uploadStoredFile(
   file: File,
   options: {
     category?: string;
+    authContext?: string;
     signal?: AbortSignal;
     onProgress?: (percent: number) => void;
   } = {},
@@ -44,6 +45,8 @@ export async function uploadStoredFile(
   }
   return apiClient.post('/files/upload', formData, {
     schema: storedFileSchema,
+    // AI modified: a queued upload belongs to the identity that selected the files.
+    headers: options.authContext ? { 'X-Auth-Context': options.authContext } : undefined,
     signal: options.signal,
     onUploadProgress: (event) => {
       if (!options.onProgress) return;

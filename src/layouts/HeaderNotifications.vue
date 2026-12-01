@@ -124,8 +124,8 @@ async function handleSelectItem(item: NotificationItem) {
   popoverOpen.value = false;
   if (!item.isRead) {
     try {
-      const updated = await markNotificationAsRead(item.id);
-      activeDetail.value = updated;
+      // AI modified: a read receipt only refreshes the lists; the user owns the open dialog.
+      await markNotificationAsRead(item.id);
       await invalidateNotificationQueries();
     } catch {
       // Keep dialog open even if marking read fails silently

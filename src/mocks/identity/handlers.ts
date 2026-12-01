@@ -131,6 +131,18 @@ function getMockDepartmentSubtreeIds(rootIds: readonly string[]): Set<string> {
   return visited;
 }
 
+function resolveMockLeader(leaderUserId: string | null | undefined) {
+  if (!leaderUserId) return null;
+  const user = usersStore.find((u) => u.id === leaderUserId);
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl ?? null,
+  };
+}
+
 function buildMockDepartmentTree(includeDisabled: boolean): DepartmentTreeNode[] {
   const rows = departmentsStore
     .filter((d) => includeDisabled || d.enabled)
@@ -139,11 +151,21 @@ function buildMockDepartmentTree(includeDisabled: boolean): DepartmentTreeNode[]
   const build = (parentId: string | null): DepartmentTreeNode[] =>
     rows
       .filter((r) => (r.parentId && idSet.has(r.parentId) ? r.parentId : null) === parentId)
-      .map((r) => ({
-        ...r,
-        userCount: usersStore.filter((u) => u.departmentId === r.id).length,
-        children: build(r.id),
-      }));
+      .map((r) => {
+        const children = build(r.id);
+        const userCount = usersStore.filter((u) => u.departmentId === r.id).length;
+        const totalUserCount =
+          userCount +
+          children.reduce((sum, child) => sum + (child.totalUserCount ?? child.userCount), 0);
+        return {
+          ...r,
+          leaderUserId: r.leaderUserId ?? null,
+          leader: resolveMockLeader(r.leaderUserId),
+          userCount,
+          totalUserCount,
+          children,
+        };
+      });
   return build(null);
 }
 
@@ -1079,6 +1101,9 @@ export const identityHandlers = [
   }),
 
   http.post('/api/users/:id/reset-password', ({ params }) => {
+    // AI modified: match the administrative reset boundary for the mock administrator.
+    if (params.id === 'admin')
+      return fail(409, 'SELF_MODIFICATION_FORBIDDEN', '请在个人中心修改自己的密码');
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
     const tempPasswordExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -1185,6 +1210,23 @@ export const identityHandlers = [
     if (index === -1) return fail(404, 'NOTIFICATION_NOT_FOUND', '通知不存在');
     notificationsStore.splice(index, 1);
     return HttpResponse.json({ data: { deleted: true } });
+  }),
+
+  http.get('/api/admin/announcements/recipients/:scope', ({ request, params }) => {
+    const search = new URL(request.url).searchParams;
+    const keyword = search.get('keyword')?.trim().toLowerCase() ?? '';
+    const pageSize = Math.min(100, Math.max(1, Number(search.get('pageSize')) || 20));
+    const offset = (Math.max(1, Number(search.get('page')) || 1) - 1) * pageSize;
+    const options =
+      params.scope === 'roles'
+        ? rolesStore.map((role) => ({ value: role.id, label: role.name }))
+        : usersStore
+            .filter((user) => user.enabled)
+            .map((user) => ({ value: user.id, label: `${user.displayName} (${user.username})` }));
+    const matches = options.filter((option) => option.label.toLowerCase().includes(keyword));
+    return HttpResponse.json({
+      data: { records: matches.slice(offset, offset + pageSize), total: matches.length },
+    });
   }),
 
   http.get('/api/admin/announcements', ({ request }) => {
@@ -1409,10 +1451,22 @@ export const identityHandlers = [
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const pageSize = Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20);
     const deptId = String(params.id);
-    const subtree = deptId === 'all' ? null : getMockDepartmentSubtreeIds([deptId]);
+    const includeChildrenParam = url.searchParams.get('includeChildren');
+    const includeChildren = includeChildrenParam !== '0' && includeChildrenParam !== 'false';
+    const isAll = deptId === 'all';
+    const isUnassigned = deptId === 'unassigned';
+    const allowedDeptIds =
+      isAll || isUnassigned
+        ? null
+        : includeChildren
+          ? getMockDepartmentSubtreeIds([deptId])
+          : new Set([deptId]);
 
     const filtered = usersStore.filter((user) => {
-      if (subtree && (!user.departmentId || !subtree.has(user.departmentId))) return false;
+      if (isUnassigned && user.departmentId !== null) return false;
+      if (allowedDeptIds && (!user.departmentId || !allowedDeptIds.has(user.departmentId))) {
+        return false;
+      }
       if (keyword) {
         const hay = `${user.username} ${user.displayName} ${user.email ?? ''}`.toLowerCase();
         if (!hay.includes(keyword)) return false;
@@ -1429,13 +1483,65 @@ export const identityHandlers = [
     });
   }),
 
+  http.post('/api/departments/members/transfer', async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    const userIds = Array.isArray(body.userIds)
+      ? Array.from(new Set(body.userIds.filter((item): item is string => typeof item === 'string')))
+      : [];
+    if (!userIds.length) {
+      return fail(400, 'VALIDATION_FAILED', '请选择至少一名成员');
+    }
+    const targetDepartmentId =
+      typeof body.targetDepartmentId === 'string' && body.targetDepartmentId.trim()
+        ? body.targetDepartmentId.trim()
+        : null;
+    const targetDept = targetDepartmentId
+      ? departmentsStore.find((d) => d.id === targetDepartmentId)
+      : null;
+    if (targetDepartmentId && !targetDept) {
+      return fail(400, 'DEPARTMENT_NOT_FOUND', '目标部门不存在');
+    }
+    let updatedCount = 0;
+    for (let i = 0; i < usersStore.length; i += 1) {
+      const current = usersStore[i];
+      if (current && userIds.includes(current.id)) {
+        usersStore[i] = {
+          ...current,
+          departmentId: targetDept?.id ?? null,
+          departmentName: targetDept?.name ?? null,
+          updatedAt: nowIso(),
+        };
+        updatedCount += 1;
+      }
+    }
+    return HttpResponse.json(
+      {
+        data: {
+          updatedCount,
+          targetDepartmentId: targetDept?.id ?? null,
+          targetDepartmentName: targetDept?.name ?? null,
+        },
+      },
+      { status: 201 },
+    );
+  }),
+
   http.post('/api/departments', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const parentId =
       typeof body.parentId === 'string' && body.parentId.trim() ? body.parentId.trim() : null;
-    const leaderName = typeof body.leaderName === 'string' ? body.leaderName.trim() : '';
+    const leaderUserId =
+      typeof body.leaderUserId === 'string' && body.leaderUserId.trim()
+        ? body.leaderUserId.trim()
+        : null;
+    const leader = resolveMockLeader(leaderUserId);
+    const leaderName = leader
+      ? leader.displayName
+      : typeof body.leaderName === 'string'
+        ? body.leaderName.trim()
+        : '';
     const description = typeof body.description === 'string' ? body.description.trim() : '';
     const sortOrder = Number.isFinite(Number(body.sortOrder))
       ? Math.trunc(Number(body.sortOrder))
@@ -1450,7 +1556,9 @@ export const identityHandlers = [
       parentId,
       code,
       name,
+      leaderUserId,
       leaderName,
+      leader,
       sortOrder,
       enabled,
       description,
@@ -1459,6 +1567,40 @@ export const identityHandlers = [
     };
     departmentsStore.push(created);
     return HttpResponse.json({ data: created }, { status: 201 });
+  }),
+
+  http.patch('/api/departments/:id/reorder', async ({ params, request }) => {
+    const target = departmentsStore.find((d) => d.id === params.id);
+    if (!target) return fail(404, 'DEPARTMENT_NOT_FOUND', '部门不存在');
+    const body = (await request.json()) as Record<string, unknown>;
+    const direction = body.direction;
+    if (direction !== 'up' && direction !== 'down') {
+      return fail(400, 'VALIDATION_FAILED', '排序方向仅支持 up 或 down');
+    }
+    const siblings = departmentsStore
+      .filter((d) => d.parentId === target.parentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+    const idx = siblings.findIndex((d) => d.id === target.id);
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (idx !== -1 && swapIdx >= 0 && swapIdx < siblings.length) {
+      const reordered = [...siblings];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(swapIdx, 0, moved!);
+      reordered.forEach((dept, orderIndex) => {
+        const storeIdx = departmentsStore.findIndex((item) => item.id === dept.id);
+        if (storeIdx !== -1) {
+          departmentsStore[storeIdx] = {
+            ...departmentsStore[storeIdx]!,
+            sortOrder: (orderIndex + 1) * 10,
+            updatedAt: nowIso(),
+          };
+        }
+      });
+    }
+    const refreshed = departmentsStore.find((d) => d.id === target.id)!;
+    return HttpResponse.json({
+      data: { ...refreshed, leader: resolveMockLeader(refreshed.leaderUserId) },
+    });
   }),
 
   http.patch('/api/departments/:id', async ({ params, request }) => {
@@ -1478,11 +1620,26 @@ export const identityHandlers = [
         return fail(400, 'DEPARTMENT_CYCLE_FORBIDDEN', '不能将上级部门设置为自身或子部门');
       }
     }
+    const hasLeaderUserId = 'leaderUserId' in body;
+    const leaderUserId = hasLeaderUserId
+      ? typeof body.leaderUserId === 'string' && body.leaderUserId.trim()
+        ? body.leaderUserId.trim()
+        : null
+      : (current.leaderUserId ?? null);
+    const leader = resolveMockLeader(leaderUserId);
+    const leaderName = hasLeaderUserId
+      ? (leader?.displayName ?? '')
+      : typeof body.leaderName === 'string'
+        ? body.leaderName.trim()
+        : current.leaderName;
+
     const updated: DepartmentRecord = {
       ...current,
       parentId,
       name: typeof body.name === 'string' ? body.name.trim() : current.name,
-      leaderName: typeof body.leaderName === 'string' ? body.leaderName.trim() : current.leaderName,
+      leaderUserId,
+      leaderName,
+      leader,
       description:
         typeof body.description === 'string' ? body.description.trim() : current.description,
       sortOrder: Number.isFinite(Number(body.sortOrder))

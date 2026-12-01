@@ -51,6 +51,12 @@ test('super admin can create a user, inspect temporary password, and delete the 
 
   const selfRow = page.locator('tbody tr', { hasText: '系统管理员' });
   await expect(selfRow.getByRole('button', { name: /删除/ })).toBeDisabled();
+  // AI modified: the current account uses the personal flow, without issuing an administrative reset.
+  await expect(selfRow.getByRole('button', { name: /重置密码/ })).toHaveCount(0);
+  await selfRow.getByRole('button', { name: /修改密码/ }).click();
+  await expect(page.getByLabel('当前密码', { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(selfRow).toBeVisible();
 
   await page.getByRole('button', { name: '新增用户' }).click();
   const drawer = page.getByRole('dialog');
@@ -220,6 +226,34 @@ test('header notification bell, personal inbox, and admin announcements work end
 
   await page.getByRole('button', { name: '发布公告' }).click();
   const drawer = page.getByRole('dialog');
+  // Verify the recipient options stay tappable at a phone viewport.
+  const desktopViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawer.getByRole('radio', { name: '指定用户' }).click();
+  await drawer.getByRole('combobox', { name: '目标用户' }).click();
+  const recipientSearch = page.locator('[data-combobox-popup] input');
+  await recipientSearch.pressSequentially('admin');
+  const adminRecipient = page.getByRole('option', { name: /系统管理员.*admin/ });
+  await expect(adminRecipient).toBeVisible();
+  await expect(page.getByRole('option', { name: /林微/ })).toHaveCount(0);
+  await expect
+    .poll(async () => (await adminRecipient.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await recipientSearch.press('ArrowDown');
+  await recipientSearch.press('Enter');
+  // AI modified: selecting all matches of another remote search must preserve the first recipient.
+  await recipientSearch.fill('lin.wei');
+  await expect(page.getByRole('option', { name: /林微/ })).toBeVisible();
+  await page
+    .locator('[data-combobox-popup]')
+    .getByRole('button', { name: '全选', exact: true })
+    .click();
+  await recipientSearch.press('Escape');
+  await expect(drawer.getByRole('combobox', { name: '目标用户' })).toHaveAttribute(
+    'title',
+    /admin.*lin.wei/,
+  );
+  await page.setViewportSize(desktopViewport);
   await drawer.getByLabel('公告标题').fill('v1.3 系统维护通知');
   await drawer
     .getByLabel('公告内容')
@@ -258,7 +292,20 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   const uploadDialog = page.getByRole('dialog');
   await expect(uploadDialog).toBeVisible();
 
-  await uploadDialog.locator('input[type="file"]').setInputFiles({
+  // AI modified: a rejected file leaves earlier uploads visible and out of the retry queue.
+  const fileInput = uploadDialog.locator('input[type="file"]');
+  await fileInput.setInputFiles([
+    { name: 'completed.txt', mimeType: 'text/plain', buffer: Buffer.from('completed') },
+    { name: 'rejected.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
+  ]);
+  await expect(uploadDialog.getByRole('alert')).toContainText('1/2');
+  const completed = page.locator('tbody tr', { hasText: 'completed.txt' });
+  await expect(completed).toHaveCount(1);
+  await uploadDialog.getByRole('button', { name: '重试' }).click();
+  await expect(uploadDialog.getByRole('alert')).toContainText('0/1');
+  await expect(completed).toHaveCount(1);
+
+  await fileInput.setInputFiles({
     name: 'release-notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Gvueter Lite release notes', 'utf8'),
@@ -280,13 +327,19 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await expect(page.locator('tbody tr', { hasText: 'release-notes.txt' })).toHaveCount(0);
 });
 
-test('super admin can manage department tree and inspect subtree members', async ({ page }) => {
+test('super admin can manage department tree, leaders, members, and reorder', async ({ page }) => {
   await signIn(page, 'admin', '123456');
   await page.locator('#app-sidebar').getByRole('link', { name: '组织架构' }).click();
 
   await expect(page.getByRole('heading', { name: '组织架构', level: 1 })).toBeVisible();
   await expect(page.getByText('研发中心').first()).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: 'lin.wei' })).toBeVisible();
+
+  // Collapse & expand all nodes
+  await page.getByRole('button', { name: '全部折叠' }).click();
+  await expect(page.getByRole('button', { name: /^产品设计部/ })).toHaveCount(0);
+  await page.getByRole('button', { name: '全部展开' }).click();
+  await expect(page.getByRole('button', { name: /^产品设计部/ })).toBeVisible();
 
   // Select "产品设计部" -> filters members to lin.wei
   await page.getByRole('button', { name: /^产品设计部/ }).click();
@@ -302,7 +355,44 @@ test('super admin can manage department tree and inspect subtree members', async
   await expect(drawer).toBeHidden();
   await expect(page.getByText('体验实验室').first()).toBeVisible();
 
-  // Delete the newly created leaf department
+  // Select 体验实验室 and add chen.mo via Add Members dialog
+  await page.getByRole('button', { name: /^体验实验室/ }).click();
+  await page.getByRole('button', { name: '添加成员' }).click();
+  const addDialog = page.getByRole('dialog');
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByText('chen.mo').click();
+  await addDialog.getByRole('button', { name: /确认添加/ }).click();
+  await expect(addDialog).toBeHidden();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();
+
+  // Switch back to 产品设计部 and verify includeChildren toggle filters out child-dept member
+  await page.getByRole('button', { name: /^产品设计部\s+\d/ }).click();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();
+  await page.getByRole('switch').click();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toHaveCount(0);
+  await page.getByRole('switch').click();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();
+
+  // Remove chen.mo from department and confirm they appear under 未分配部门
+  await page.getByRole('button', { name: /^体验实验室/ }).click();
+  const chenRow = page.locator('tbody tr', { hasText: 'chen.mo' });
+  await expect(chenRow).toBeVisible();
+  const removeBtn = chenRow.getByRole('button', { name: /更多|移出部门/ }).last();
+  await removeBtn.click();
+  const menuRemove = page.getByRole('menuitem', { name: '移出部门' });
+  if ((await menuRemove.count()) > 0) {
+    await menuRemove.click();
+  }
+  await page.getByRole('alertdialog').getByRole('button', { name: '移出部门' }).click();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^未分配部门/ }).click();
+  await expect(page.locator('tbody tr', { hasText: 'chen.mo' })).toBeVisible();
+
+  // Reorder 运营支持部 up among siblings
+  await page.getByRole('button', { name: '上移 运营支持部' }).click();
+
+  // Delete the now-empty leaf department
   await page.getByRole('button', { name: '删除 体验实验室' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
   await expect(page.getByText('体验实验室')).toHaveCount(0);
@@ -320,6 +410,14 @@ test('user can open profile center, upload avatar, update display name, and view
   await expect(page.getByRole('heading', { name: '个人中心', level: 1 })).toBeVisible();
   await expect(page.getByText('总部').first()).toBeVisible();
   await expect(page.getByText('全部权限 (manage:all)')).toBeVisible();
+
+  await page.locator('aside [data-slot="file-upload-dropzone"]').evaluate((zone) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['document'], 'document.pdf', { type: 'application/pdf' }));
+    zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true }));
+  });
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'PNG' })).toBeVisible();
+  await expect(page.getByTestId('profile-avatar-image')).toHaveCount(0);
 
   // Upload a 1x1 PNG avatar via FileUploadTrigger -> /api/files/upload
   const pngBytes = Buffer.from(

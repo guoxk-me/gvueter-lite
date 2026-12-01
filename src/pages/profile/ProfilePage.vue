@@ -2,6 +2,7 @@
 import { computed, shallowRef } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { z } from 'zod';
+import { useRoute } from 'vue-router';
 import { toast } from 'vue-sonner';
 import {
   Activity,
@@ -52,7 +53,10 @@ const queryClient = useQueryClient();
 
 const user = computed(() => session.account.value?.user ?? null);
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
-const activeTab = shallowRef<ProfileTab>('basic');
+// AI modified: the user-management shortcut opens the personal change-password form.
+const activeTab = shallowRef<ProfileTab>(
+  useRoute().query.tab === 'security' ? 'security' : 'basic',
+);
 const isUploadingAvatar = shallowRef(false);
 const revokingId = shallowRef<string | null>(null);
 const revokingOthers = shallowRef(false);
@@ -212,12 +216,21 @@ function getActionLabel(action: string): string {
   return translated === key ? action : translated;
 }
 
+const avatarMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
 async function handleAvatarSelected(files: File[]) {
   const file = files[0];
   if (!file || !user.value || isUploadingAvatar.value) return;
+  // Drag-and-drop bypasses the file input's accept filter.
+  if (!avatarMimeTypes.includes(file.type)) {
+    toast.error(t('pages.profile.avatarHint'));
+    return;
+  }
+  const uploadContext = authContextKey.value;
   isUploadingAvatar.value = true;
   try {
     const uploaded = await uploadStoredFile(file, { category: 'avatar' });
+    if (!uploadContext || authContextKey.value !== uploadContext || !user.value) return;
     await session.updateProfile({
       displayName: user.value.displayName,
       email: user.value.email,
@@ -330,7 +343,7 @@ async function handleRevokeOtherSessions() {
 
           <div class="mt-4 w-full space-y-2">
             <FileUploadTrigger
-              accept=".png,.jpg,.jpeg,.webp,.gif"
+              :accept="avatarMimeTypes.join(',')"
               :multiple="false"
               :disabled="isUploadingAvatar"
               :label="

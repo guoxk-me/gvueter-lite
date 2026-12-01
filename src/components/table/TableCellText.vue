@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -46,8 +46,23 @@ watch(isExpanded, async (expanded) => {
   await nextTick();
   checkOverflow();
 });
+let focusFrame: number | undefined;
+onBeforeUnmount(() => {
+  if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+});
 function handleTooltipOpenChange(open: boolean) {
-  tooltipOpen.value = isExpanded.value || !isTruncated.value ? false : open;
+  if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+  const trigger = label.value?.closest('button');
+  // AI modified: keyboard focus scrolls the cell into view before its tooltip can stay open.
+  if (open && !tooltipOpen.value && trigger?.matches(':focus-visible')) {
+    focusFrame = requestAnimationFrame(() => {
+      focusFrame = undefined;
+      tooltipOpen.value =
+        document.activeElement === trigger && !isExpanded.value && isTruncated.value;
+    });
+    return;
+  }
+  tooltipOpen.value = open && !isExpanded.value && isTruncated.value;
 }
 </script>
 <template>

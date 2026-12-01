@@ -5,6 +5,7 @@ export const adminUserSchema = z.object({
   username: z.string().min(1),
   displayName: z.string().min(1),
   email: z.string().nullable(),
+  avatarUrl: z.string().nullish(),
   roleId: z.string().min(1),
   roleCode: z.string().min(1),
   roleName: z.string().min(1),

@@ -296,14 +296,8 @@ function handleSingleItemSelect(key: string) {
 }
 
 function selectAll() {
-  const all = normalizedOptions.value
-    .filter((option) => !option.disabled)
-    .map((option) => option.value);
-  if (isArrayBacked.value) {
-    props.context.update(all as readonly string[] | readonly number[]);
-  } else {
-    props.context.update(all.map(String).join(props.separator));
-  }
+  // AI modified: include earlier remote selections when selecting the loaded options.
+  chooseValues([...new Set([...selectedKeys.value, ...selectableOptionKeys.value])]);
 }
 
 function clearSelection() {
@@ -480,27 +474,28 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               </template>
             </ComboboxViewport>
           </ComboboxList>
+          <!-- AI modified: keep bulk actions inside the combobox accessibility boundary. -->
+          <div v-if="multiple" class="flex items-center justify-between gap-1 border-t p-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="min-h-11 flex-1 md:min-h-8"
+              :disabled="allSelected || !selectableOptionKeys.length"
+              @click="selectAll"
+              >{{ t('form.select.selectAll') }}</Button
+            >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="min-h-11 flex-1 md:min-h-8"
+              :disabled="!selectedKeys.length"
+              @click="clearSelection"
+              >{{ resolvedClearLabel }}</Button
+            >
+          </div>
         </Combobox>
-        <div v-if="multiple" class="flex items-center justify-between gap-1 border-t p-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="min-h-11 flex-1 md:min-h-8"
-            :disabled="allSelected || !selectableOptionKeys.length"
-            @click="selectAll"
-            >{{ t('form.select.selectAll') }}</Button
-          >
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="min-h-11 flex-1 md:min-h-8"
-            :disabled="!selectedKeys.length"
-            @click="clearSelection"
-            >{{ resolvedClearLabel }}</Button
-          >
-        </div>
       </PopoverContent>
     </Popover>
 

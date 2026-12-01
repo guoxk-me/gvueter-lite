@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
+import { useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import { Check, Copy, Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -23,12 +24,17 @@ import {
   type TableRequest,
   type TableRowAction,
 } from '@/components/table';
-import { FormDrawer, type EditorContext, type FormField } from '@/components/form';
+import {
+  FormDrawer,
+  type EditorContext,
+  type FormField,
+  type SelectPaginatedOptionsSource,
+} from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
 import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
-import { listRoles } from '@/api/roles';
+import { getRole, listRoles, type RoleListResult, type RoleRecord } from '@/api/roles';
 import {
   createUser,
   deleteUser,
@@ -56,6 +62,7 @@ interface UserFormValues {
 }
 
 const { t } = useAppI18n();
+const router = useRouter();
 const session = useSession();
 const runtime = useQueryRuntime();
 const tableRef = useTemplateRef<DataTableHandle<AdminUser>>('tableRef');
@@ -71,22 +78,40 @@ const tempPasswordInfo = shallowRef<{
 } | null>(null);
 const copied = shallowRef(false);
 
-const rolesQuery = useQuery({
-  queryKey: computed(() => [runtime.identity.value?.context ?? '', 'system-roles-options']),
-  queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 100 }, signal),
-});
+// AI modified: both role pickers search the full directory and share its first page.
+function roleDirectory(keyword: string) {
+  return {
+    queryKey: [runtime.identity.value?.context ?? '', 'system-roles-options', keyword],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+      listRoles({ keyword, page: pageParam, pageSize: 20 }, signal),
+    getNextPageParam: (last: RoleListResult, pages: readonly RoleListResult[]) =>
+      last.records.length && pages.length * 20 < last.total ? pages.length + 1 : undefined,
+  };
+}
+const rolesQuery = useInfiniteQuery(computed(() => roleDirectory('')));
+const roleOptions: SelectPaginatedOptionsSource<
+  string,
+  unknown,
+  RoleRecord,
+  number,
+  RoleListResult
+> = {
+  mode: 'paginated',
+  remoteSearch: true,
+  query: ({ keyword }) => roleDirectory(keyword),
+  getOptionLabel: (role) => role.name,
+  getOptionValue: (role) => role.id,
+  resolveSelected: (ids) => ({
+    queryKey: [runtime.identity.value?.context ?? '', 'system-roles-options', 'selected', ...ids],
+    queryFn: ({ signal }) => Promise.all(ids.map((id) => getRole(id, signal))),
+  }),
+};
 
 const departmentsQuery = useQuery({
   queryKey: computed(() => [runtime.identity.value?.context ?? '', 'departments-tree', 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
 });
-
-const roleOptions = computed(() =>
-  (rolesQuery.data.value?.records ?? []).map((role) => ({
-    label: role.name,
-    value: role.id,
-  })),
-);
 
 const departmentTreeOptions = computed(() =>
   toDepartmentTreeOptions(departmentsQuery.data.value ?? []),
@@ -106,7 +131,7 @@ const searchFields = computed(
         label: t('pages.system.users.search.role'),
         control: 'select',
         props: {
-          options: roleOptions.value,
+          optionsSource: roleOptions,
           placeholder: t('pages.system.users.search.rolePlaceholder'),
           nullable: true,
         },
@@ -273,7 +298,7 @@ const formFields = computed(
         control: 'select',
         rule: z.string().min(1, t('pages.system.users.form.roleRequired')),
         props: {
-          options: roleOptions.value,
+          optionsSource: roleOptions,
           placeholder: t('pages.system.users.form.rolePlaceholder'),
         },
       },
@@ -319,10 +344,9 @@ function openEdit(user: AdminUser) {
 
 async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
   if (context.mode === 'create') {
+    // AI modified: elevated roles always require an explicit selection.
     const defaultRoleId =
-      rolesQuery.data.value?.records.find((r) => !r.isSystem)?.id ??
-      rolesQuery.data.value?.records[0]?.id ??
-      '';
+      rolesQuery.data.value?.pages[0]?.records.find((role) => !role.isSystem)?.id ?? '';
     return {
       username: '',
       displayName: '',
@@ -391,7 +415,17 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
       onClick: () => openEdit(user),
     },
     {
+      // AI modified: the personal password flow preserves the caller's session.
+      id: 'change-own-password',
+      visible: isSelf,
+      label: t('nav.changePassword'),
+      onClick: async () => {
+        await router.push({ name: 'profile', query: { tab: 'security' } });
+      },
+    },
+    {
       id: 'reset-password',
+      visible: !isSelf,
       label: t('pages.system.users.actions.resetPassword'),
       confirm: {
         title: t('pages.system.users.confirm.resetTitle'),

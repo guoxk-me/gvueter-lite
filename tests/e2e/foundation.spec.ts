@@ -627,8 +627,9 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await expect(page.getByRole('option', { selected: true })).toContainText('角色管理');
   await query.press('ArrowUp');
   await expect(page.getByRole('option', { selected: true })).toContainText('用户管理');
+  // ArrowUp from the first match wraps to the last permitted page.
   await query.press('ArrowUp');
-  await expect(page.getByRole('option', { selected: true })).toContainText('角色管理');
+  await expect(dialog.getByRole('option').last()).toHaveAttribute('aria-selected', 'true');
   await expect(query).toBeFocused();
   expect((await query.boundingBox())!.y).toBeCloseTo(inputTop, 1);
   await query.fill('不存在');
@@ -654,12 +655,15 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await page.setViewportSize({ width: 1280, height: 360 });
   await search.click();
   await query.press('ArrowUp');
-  const selected = page.getByRole('option', { selected: true });
-  await expect(selected).toContainText('角色管理');
+  const selected = dialog.getByRole('option').last();
+  await expect(selected).toHaveAttribute('aria-selected', 'true');
+  const destination = await selected.locator('span').innerText();
   await expect(selected).toBeInViewport();
   await expect(page.getByText('↑ ↓ 选择 · Enter 打开 · Esc 关闭')).toBeInViewport();
   await selected.click();
-  await expect(page).toHaveURL(/\/system\/roles$/);
+  await expect(
+    page.getByRole('heading', { level: 1, name: destination, exact: true }),
+  ).toBeVisible();
   await search.click();
   await query.press('Escape');
   await expect(dialog).toBeHidden();
@@ -845,6 +849,8 @@ test('header hints and fullscreen state follow pointer, keyboard and browser act
   await page.mouse.move(600, 400);
   await page.getByRole('button', { name: '搜索菜单', exact: true }).focus();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /^打开站内通知/ })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(locale).toBeFocused();
   await expect(page.getByRole('tooltip', { name: '切换为 English', exact: true })).toBeVisible();
   await page.keyboard.press('Tab');
@@ -1026,9 +1032,10 @@ test('short search viewports keep empty-state recovery clear of the footer', asy
     // Filtering and scrolling results must leave the input anchored, including the last keyboard choice.
     expect((await query.boundingBox())!.y).toBeCloseTo(inputTop, 1);
     await query.press('ArrowUp');
-    await expect(page.getByRole('option', { selected: true })).toContainText('角色管理');
+    const lastResult = dialog.getByRole('option').last();
+    await expect(lastResult).toHaveAttribute('aria-selected', 'true');
     // Scroll positions round to device pixels; tolerate the resulting subpixel edge clipping.
-    await expect(page.getByRole('option', { selected: true })).toBeInViewport({ ratio: 0.99 });
+    await expect(lastResult).toBeInViewport({ ratio: 0.99 });
     expect((await query.boundingBox())!.y).toBeCloseTo(inputTop, 1);
   }
   await query.press('Escape');
@@ -1038,16 +1045,23 @@ test('short search viewports keep empty-state recovery clear of the footer', asy
 
 // AI modified: group search resolves the same categories shown beside each page and preserves keyboard selection.
 test('menu search finds pages by their displayed group', async ({ page }) => {
+  // Group search should expose every system page available in this account's sidebar.
+  const systemPages = await page.locator('#app-sidebar #inline-menu-system a').allTextContents();
+  expect(systemPages).toContain('角色管理');
   await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
   const query = page.getByRole('combobox', { name: '菜单名称' });
   await query.fill(' 系统 ');
-  await expect(page.getByRole('option')).toHaveText(['用户管理系统管理', '角色管理系统管理']);
+  await expect(page.getByRole('option')).toHaveText(systemPages.map((title) => title + '系统管理'));
   await query.press('ArrowDown');
   await query.press('Enter');
   await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
   await query.fill('工作空间');
-  await expect(page.getByRole('option')).toHaveText(['首页工作空间']);
+  await expect(page.getByRole('option')).toHaveText([
+    '首页工作空间',
+    '站内通知工作空间',
+    '个人中心工作空间',
+  ]);
 });
 
 test('collapsed link hints support keyboard focus, Escape and pointer hover', async ({ page }) => {

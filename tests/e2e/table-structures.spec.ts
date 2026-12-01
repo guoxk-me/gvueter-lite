@@ -16,6 +16,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/\/components\/tree-table$/);
   await ready(page);
 });
+// AI modified: only the calendar examples depend on a fixture month.
+async function useCalendarFixtureDate(page: Page) {
+  await page.clock.setFixedTime(new Date('2026-11-17T12:00:00+08:00'));
+}
 async function ready(page: Page) {
   await expect(page.locator('tbody tr[data-row-id]').first()).toBeVisible();
   await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled();
@@ -251,8 +255,10 @@ test('plain cells stay out of Tab order while clipped text supports keyboard, to
   await expect(remark).toHaveAttribute('aria-expanded', 'false');
   await expect(remark).not.toHaveAttribute('title');
   const remarkText = (await remark.textContent())?.trim() ?? '';
-  await remark.hover();
   const cellTooltip = page.locator('[data-table-cell-tooltip]').first();
+  // AI modified: keyboard users must see the hint after automatic table scrolling.
+  await expect(cellTooltip.getByRole('tooltip')).toHaveText(remarkText);
+  await remark.hover();
   await expect(cellTooltip).toBeVisible();
   await expect(cellTooltip.getByRole('tooltip')).toHaveText(remarkText);
   await remark.press('Enter');
@@ -1114,6 +1120,7 @@ for (const width of [390, 1280]) {
   test(`single calendar filter applies only on query and clears at ${width}px`, async ({
     page,
   }) => {
+    await useCalendarFixtureDate(page);
     await page.setViewportSize({ width, height: 720 });
     await openScene(page, 'grouped-table');
     const date = page.getByRole('button', { name: '更新日期', exact: true });
@@ -1156,6 +1163,7 @@ for (const width of [390, 1280]) {
     test(`${path} date range and multiple payments combine and reset at ${width}px`, async ({
       page,
     }) => {
+      await useCalendarFixtureDate(page);
       await page.setViewportSize({ width, height: 720 });
       await openScene(page, path);
       await expandFilters(page);
@@ -1255,6 +1263,7 @@ for (const viewport of [
   test(`calendar popup remains reachable at ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
+    await useCalendarFixtureDate(page);
     await page.setViewportSize(viewport);
     await openScene(page, 'fixed-table');
     await expandFilters(page);
@@ -1293,6 +1302,7 @@ for (const viewport of [
 test('calendar month navigation and keyboard range selection keep the saved draft on cancel', async ({
   page,
 }) => {
+  await useCalendarFixtureDate(page);
   await openScene(page, 'fixed-table');
   await expandFilters(page);
   const trigger = page.getByRole('button', { name: '创建日期区间', exact: true });
@@ -1434,6 +1444,7 @@ test('dragging reorders within a group and rejects a drop into a different quart
 test('fixed-table syncs filters to URL across reload, validates number ranges, clears inputs and localizes summaries', async ({
   page,
 }) => {
+  await useCalendarFixtureDate(page);
   await openScene(page, 'fixed-table');
 
   // Keyword input supports one-click clearing and returns focus to the input.

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { RouterView, useRoute } from 'vue-router';
 import { PanelLeftClose, PanelRightClose } from '@lucide/vue';
 import { useEventListener, useMediaQuery } from '@vueuse/core';
+import { useSession } from '../auth/session';
 import { useShellNavigation } from './use-shell-navigation';
 import { useAppI18n } from '../locales';
 import AppSidebar from './AppSidebar.vue';
@@ -19,6 +20,7 @@ import type { MenuGroup } from '../router/routes';
 defineProps<{ canRememberPreferences: boolean }>();
 const emit = defineEmits<{ resetPreferences: [] }>();
 const { t } = useAppI18n();
+const session = useSession();
 const { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs } = useShellNavigation();
 // AI modified: display preferences survive account cleanup while account-owned tabs unmount.
 const collapsed = defineModel<boolean>('collapsed', { default: false });
@@ -130,7 +132,8 @@ useEventListener(document, 'keydown', (event) => {
           <!-- AI modified: replace the old page immediately and fade in the keyed content without delaying navigation. -->
           <RouterView v-slot="{ Component, route: pageRoute }">
             <div :key="pageRoute.path" class="shell-page flex min-h-0 min-w-0 flex-1 flex-col">
-              <component :is="Component" />
+              <!-- AI modified: unmount protected content while the permission redirect resolves. -->
+              <component :is="Component" v-if="session.can(currentPage?.meta.permission)" />
             </div>
           </RouterView>
         </main>

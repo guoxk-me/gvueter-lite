@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
 import { Copy, Download, Eye, FileText, Image as ImageIcon, Upload } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { Badge } from '@/components/ui/badge';
@@ -38,7 +38,20 @@ const tableRef = useTemplateRef<DataTableHandle<StoredFile>>('tableRef');
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const uploadDialogOpen = shallowRef(false);
-const isUploading = shallowRef(false);
+const activeUpload = shallowRef<AbortController | null>(null);
+const isUploading = computed(() => activeUpload.value !== null);
+const remainingFiles = shallowRef<File[]>([]);
+const uploadFailure = shallowRef('');
+
+// AI modified: discard the old account's queue and stop in-flight transfers on exit.
+function cancelUploads() {
+  activeUpload.value?.abort();
+  activeUpload.value = null;
+  remainingFiles.value = [];
+  uploadFailure.value = '';
+}
+onScopeDispose(cancelUploads);
+watch(runtime.generation, cancelUploads, { flush: 'sync' });
 const uploadProgress = shallowRef(0);
 const previewFile = shallowRef<StoredFile | null>(null);
 
@@ -119,7 +132,8 @@ const columns = computed<readonly DataTableColumn<StoredFile>[]>(() => [
     id: 'actions',
     title: t('common.actions'),
     width: 180,
-    pinned: 'right',
+    // AI modified: use the shared table's fixed-column setting.
+    fixed: 'right',
     hideable: false,
     exportable: false,
   },
@@ -178,30 +192,50 @@ function formatDateTime(iso: string): string {
 }
 
 async function handleFilesSelected(files: File[]) {
-  if (!files.length || isUploading.value) return;
-  isUploading.value = true;
+  const authContext = authContextKey.value;
+  if (!authContext || !files.length || isUploading.value) return;
+  const batch = new AbortController();
+  activeUpload.value = batch;
+  remainingFiles.value = [];
+  uploadFailure.value = '';
   uploadProgress.value = 0;
   let uploadedCount = 0;
   try {
-    for (let i = 0; i < files.length; i += 1) {
-      const file = files[i]!;
+    for (const file of files) {
+      batch.signal.throwIfAborted();
       await uploadStoredFile(file, {
+        authContext,
+        signal: batch.signal,
         onProgress: (percent) => {
-          uploadProgress.value = Math.round(((i + percent / 100) / files.length) * 100);
+          if (!batch.signal.aborted)
+            uploadProgress.value = Math.round(
+              ((uploadedCount + percent / 100) / files.length) * 100,
+            );
         },
       });
-      uploadedCount += 1;
+      uploadedCount++;
     }
-    toast.success(t('pages.system.files.uploadSuccess', { count: uploadedCount }));
-    uploadDialogOpen.value = false;
-    await tableRef.value?.refresh();
   } catch (error) {
-    const message = error instanceof Error ? error.message : t('pages.system.files.uploadFailed');
-    toast.error(message);
+    if (batch.signal.aborted) return;
+    // AI modified: retry only the unconfirmed file and the files that have not started.
+    remainingFiles.value = files.slice(uploadedCount);
+    uploadFailure.value = t('pages.system.files.uploadIncomplete', {
+      count: uploadedCount,
+      total: files.length,
+      name: remainingFiles.value[0]?.name ?? '',
+      reason: error instanceof Error ? error.message : t('pages.system.files.uploadFailed'),
+    });
   } finally {
-    isUploading.value = false;
-    uploadProgress.value = 0;
+    // AI modified: an interrupted request may have reached storage before its response was lost.
+    await runtime.client.invalidateQueries({
+      queryKey: [authContext, 'system-files'],
+      refetchType: batch.signal.aborted ? 'none' : 'active',
+    });
+    if (activeUpload.value === batch) activeUpload.value = null;
   }
+  if (batch.signal.aborted || uploadedCount !== files.length) return;
+  toast.success(t('pages.system.files.uploadSuccess', { count: uploadedCount }));
+  uploadDialogOpen.value = false;
 }
 
 async function copyFileUrl(row: StoredFile) {
@@ -336,8 +370,15 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       </template>
     </DataTable>
 
-    <Dialog v-model:open="uploadDialogOpen">
-      <DialogContent class="sm:max-w-md">
+    <Dialog
+      :open="uploadDialogOpen"
+      @update:open="
+        (open) => {
+          if (!isUploading) uploadDialogOpen = open;
+        }
+      "
+    >
+      <DialogContent class="sm:max-w-md" :show-close-button="!isUploading">
         <DialogHeader>
           <DialogTitle>{{ t('pages.system.files.uploadDialogTitle') }}</DialogTitle>
           <DialogDescription>
@@ -353,6 +394,17 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
             :hint="t('pages.system.files.dropzoneHint')"
             @files-selected="handleFilesSelected"
           />
+          <div v-if="uploadFailure" class="space-y-2">
+            <p role="alert" class="text-sm text-destructive">{{ uploadFailure }}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="isUploading"
+              @click="handleFilesSelected(remainingFiles)"
+              >{{ t('common.retry') }}</Button
+            >
+          </div>
           <div v-if="isUploading" class="space-y-1.5">
             <div class="flex items-center justify-between text-xs text-muted-foreground">
               <span>{{ t('pages.system.files.uploading') }}</span>

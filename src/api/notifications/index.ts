@@ -72,6 +72,24 @@ export async function deleteMyNotification(id: string): Promise<{ deleted: boole
   });
 }
 
+const recipientPageSchema = z.object({
+  records: z.array(z.object({ value: z.string(), label: z.string() })),
+  total: z.number().int().nonnegative(),
+});
+
+export function listAnnouncementRecipients(
+  scope: 'roles' | 'users',
+  keyword: string,
+  page: number,
+  signal?: AbortSignal,
+) {
+  return apiClient.get(`/admin/announcements/recipients/${scope}`, {
+    schema: recipientPageSchema,
+    params: { keyword, page, pageSize: 20 },
+    signal,
+  });
+}
+
 export async function listAnnouncements(
   query: AnnouncementListQuery = {},
   signal?: AbortSignal,

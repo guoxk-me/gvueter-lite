@@ -4,10 +4,14 @@ import { userListResultSchema, type UserListResult } from '../users/contracts';
 import {
   departmentRecordSchema,
   departmentTreeListSchema,
+  transferDepartmentMembersResultSchema,
   type CreateDepartmentInput,
   type DepartmentRecord,
+  type DepartmentReorderDirection,
   type DepartmentTreeNode,
   type DepartmentTreeSelectOption,
+  type TransferDepartmentMembersInput,
+  type TransferDepartmentMembersResult,
   type UpdateDepartmentInput,
 } from './contracts';
 
@@ -30,13 +34,15 @@ export async function listDepartmentTree(
 
 export async function listDepartmentMembers(
   departmentId: string,
-  query: { keyword?: string; page?: number; pageSize?: number } = {},
+  query: { keyword?: string; includeChildren?: boolean; page?: number; pageSize?: number } = {},
   signal?: AbortSignal,
 ): Promise<UserListResult> {
   return apiClient.get(`/departments/${encodeURIComponent(departmentId)}/users`, {
     schema: userListResultSchema,
     params: {
       keyword: query.keyword?.trim() || undefined,
+      includeChildren:
+        query.includeChildren === undefined ? undefined : query.includeChildren ? '1' : '0',
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
     },
@@ -54,6 +60,25 @@ export async function updateDepartment(
 ): Promise<DepartmentRecord> {
   return apiClient.patch(`/departments/${encodeURIComponent(id)}`, input, {
     schema: departmentRecordSchema,
+  });
+}
+
+export async function reorderDepartment(
+  id: string,
+  direction: DepartmentReorderDirection,
+): Promise<DepartmentRecord> {
+  return apiClient.patch(
+    `/departments/${encodeURIComponent(id)}/reorder`,
+    { direction },
+    { schema: departmentRecordSchema },
+  );
+}
+
+export async function transferDepartmentMembers(
+  input: TransferDepartmentMembersInput,
+): Promise<TransferDepartmentMembersResult> {
+  return apiClient.post('/departments/members/transfer', input, {
+    schema: transferDepartmentMembersResultSchema,
   });
 }
 

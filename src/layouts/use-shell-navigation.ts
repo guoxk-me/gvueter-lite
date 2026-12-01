@@ -1,6 +1,7 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter, isNavigationFailure } from 'vue-router';
+import { useSession } from '../auth/session';
 import { appBrand } from '../config/brand';
 import { menuGroups, pageRoutes, type PageTitleKey, type ShellPage } from '../router/routes';
 import { useAppI18n } from '../locales';
@@ -20,6 +21,7 @@ interface TabEntry {
 
 export function useShellNavigation() {
   const { t, locale } = useAppI18n();
+  const session = useSession();
   const route = useRoute();
   const router = useRouter();
   const currentPage = computed<ShellPage | undefined>(() =>
@@ -33,6 +35,17 @@ export function useShellNavigation() {
     return group ? t(group.titleKey) : t('nav.workspace');
   });
   const tabEntries = ref<TabEntry[]>([{ name: 'home', titleKey: 'nav.pages.home', fullPath: '/' }]);
+  // AI modified: revoked pages must disappear from the tab history even if access returns later.
+  watch(
+    session.account,
+    () => {
+      const allowed = tabEntries.value.filter((tab) =>
+        session.can(pageRoutes.find((page) => page.name === tab.name)?.meta.permission),
+      );
+      if (allowed.length !== tabEntries.value.length) tabEntries.value = allowed;
+    },
+    { flush: 'sync' },
+  );
   const tabs = computed<PageTab[]>(() =>
     tabEntries.value.map((entry) => ({
       ...entry,
@@ -55,7 +68,7 @@ export function useShellNavigation() {
     () => route.fullPath,
     () => {
       const page = currentPage.value;
-      if (!page) return;
+      if (!page || !session.can(page.meta.permission)) return;
       const existing = tabEntries.value.find((tab) => tab.name === page.name);
       if (existing) existing.fullPath = route.fullPath;
       else

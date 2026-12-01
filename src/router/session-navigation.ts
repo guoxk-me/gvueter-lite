@@ -63,8 +63,12 @@ export function installSessionNavigation(router: Router, session: Session) {
   });
   // Account invalidation also hides and leaves an already-open page, not only future navigations.
   watch(
-    session.status,
-    (status) => {
+    // AI modified: a role downgrade can keep the same authenticated session.
+    [
+      session.status,
+      () => session.can(router.currentRoute.value.meta.permission as RoutePermission | undefined),
+    ],
+    ([status, canVisit]) => {
       // An in-flight guard owns its destination; a background check owns the currently displayed URL.
       if (pendingNavigations) return;
       const route = router.currentRoute.value;
@@ -75,6 +79,7 @@ export function installSessionNavigation(router: Router, session: Session) {
           : safeReturnPath(route.name === 'login' ? route.query.redirect : route.fullPath);
       if (['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(status))
         void router.replace({ name: 'session-status', query: { redirect: target } });
+      else if (status === 'authenticated' && !canVisit) void router.replace({ name: 'forbidden' });
       else if (status === 'anonymous' && !route.meta.public)
         void router.replace({ name: 'login', query: { redirect: target } });
     },

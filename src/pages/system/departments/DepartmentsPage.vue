@@ -4,19 +4,28 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
 import {
+  ArrowDown,
+  ArrowUp,
   Building2,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderInput,
   Network,
   Pencil,
   Plus,
   Search,
   Trash2,
+  UserPlus,
+  UserX,
 } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,36 +37,55 @@ import {
 } from '@/components/ui/alert-dialog';
 import {
   DataTable,
+  TableRowActions,
   type DataTableColumn,
   type DataTableHandle,
+  type TableBatchAction,
   type TableQuery,
   type TableRequest,
+  type TableRowAction,
 } from '@/components/table';
-import { FormDrawer, type EditorContext, type FormField } from '@/components/form';
+import {
+  FormDrawer,
+  type EditorContext,
+  type FormField,
+  type SelectPaginatedOptionsSource,
+} from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import type { AdminUser } from '@/api/users';
+import type { AdminUser, UserListResult } from '@/api/users';
 import {
   collectSubtreeIds,
   createDepartment,
   deleteDepartment,
   listDepartmentMembers,
   listDepartmentTree,
+  reorderDepartment,
   toDepartmentTreeOptions,
+  transferDepartmentMembers,
   updateDepartment,
+  type DepartmentReorderDirection,
   type DepartmentTreeNode,
 } from '@/api/departments';
+import DepartmentMemberDialogs from './DepartmentMemberDialogs.vue';
+
+type SelectionView = 'all' | 'unassigned' | string;
 
 interface MemberSearch {
   keyword: string;
+}
+
+interface MemberQueryContext {
+  readonly view: SelectionView;
+  readonly includeChildren: boolean;
 }
 
 interface DepartmentFormValues {
   parentId: string | null;
   code: string;
   name: string;
-  leaderName: string;
+  leaderUserId: string | null;
   sortOrder: number | null;
   enabled: boolean;
   description: string;
@@ -67,6 +95,8 @@ interface FlattenedDepartmentRow {
   readonly node: DepartmentTreeNode;
   readonly depth: number;
   readonly hasChildren: boolean;
+  readonly isFirstSibling: boolean;
+  readonly isLastSibling: boolean;
 }
 
 const { t } = useAppI18n();
@@ -79,7 +109,8 @@ const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const canManageDepartments = computed(() => session.ability.value.can('manage', 'Department'));
 
 const treeKeyword = shallowRef('');
-const selectedDepartmentId = shallowRef<string | null>(null);
+const selectedView = shallowRef<SelectionView>('all');
+const includeChildren = shallowRef(true);
 const collapsedIds = shallowRef<ReadonlySet<string>>(new Set());
 
 const drawerOpen = shallowRef(false);
@@ -88,11 +119,51 @@ const editingDepartment = shallowRef<DepartmentTreeNode | null>(null);
 const presetParentId = shallowRef<string | null>(null);
 const pendingDeleteDept = shallowRef<DepartmentTreeNode | null>(null);
 const isDeleting = shallowRef(false);
+const isReorderingId = shallowRef<string | null>(null);
+
+const addTargetDepartment = shallowRef<DepartmentTreeNode | null>(null);
+const transferUserIds = shallowRef<readonly string[]>([]);
+const movingDepartment = shallowRef<DepartmentTreeNode | null>(null);
 
 const treeQuery = useQuery({
   queryKey: computed(() => [authContextKey.value, 'departments-tree', 'all']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
   enabled: computed(() => Boolean(authContextKey.value)),
+});
+
+const unassignedCountQuery = useQuery({
+  queryKey: computed(() => [authContextKey.value, 'departments-unassigned-count']),
+  queryFn: async ({ signal }) => {
+    const result = await listDepartmentMembers('unassigned', { page: 1, pageSize: 1 }, signal);
+    return result.total;
+  },
+  enabled: computed(() => Boolean(authContextKey.value)),
+});
+
+// AI modified: a name-only legacy leader must remain distinguishable from explicitly clearing the field.
+const legacyLeaderChoice = ':existing-leader-name:';
+const leaderOptions = computed<
+  SelectPaginatedOptionsSource<string, DepartmentFormValues, AdminUser, number, UserListResult>
+>(() => {
+  const department = editingDepartment.value;
+  const selectedLabels: Record<string, string> = {};
+  if (department?.leaderName)
+    selectedLabels[department.leaderUserId ?? legacyLeaderChoice] = department.leaderName;
+  return {
+    mode: 'paginated',
+    remoteSearch: true,
+    selectedLabels,
+    getOptionLabel: (user) => `${user.displayName} (${user.username})`,
+    getOptionValue: (user) => user.id,
+    query: ({ keyword }) => ({
+      queryKey: [authContextKey.value, 'department-leader-options', keyword],
+      initialPageParam: 1,
+      queryFn: ({ pageParam, signal }) =>
+        listDepartmentMembers('all', { keyword, page: pageParam, pageSize: 20 }, signal),
+      getNextPageParam: (last, pages) =>
+        last.records.length && pages.length * 20 < last.total ? pages.length + 1 : undefined,
+    }),
+  };
 });
 
 const departmentMap = computed(() => {
@@ -107,8 +178,24 @@ const departmentMap = computed(() => {
   return map;
 });
 
+const allParentNodeIds = computed(() => {
+  const ids: string[] = [];
+  const walk = (nodes: readonly DepartmentTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.children.length > 0) {
+        ids.push(node.id);
+        walk(node.children);
+      }
+    }
+  };
+  walk(treeQuery.data.value ?? []);
+  return ids;
+});
+
 const selectedDepartment = computed(() =>
-  selectedDepartmentId.value ? (departmentMap.value.get(selectedDepartmentId.value) ?? null) : null,
+  selectedView.value !== 'all' && selectedView.value !== 'unassigned'
+    ? (departmentMap.value.get(selectedView.value) ?? null)
+    : null,
 );
 
 const flattenedRows = computed<readonly FlattenedDepartmentRow[]>(() => {
@@ -117,10 +204,13 @@ const flattenedRows = computed<readonly FlattenedDepartmentRow[]>(() => {
 
   const matchesSelfOrDescendant = (node: DepartmentTreeNode): boolean => {
     if (!keyword) return true;
+    const leaderText = node.leader
+      ? `${node.leader.displayName} ${node.leader.username}`
+      : node.leaderName;
     if (
       node.name.toLowerCase().includes(keyword) ||
       node.code.toLowerCase().includes(keyword) ||
-      node.leaderName.toLowerCase().includes(keyword)
+      leaderText.toLowerCase().includes(keyword)
     ) {
       return true;
     }
@@ -128,14 +218,20 @@ const flattenedRows = computed<readonly FlattenedDepartmentRow[]>(() => {
   };
 
   const walk = (nodes: readonly DepartmentTreeNode[], depth: number) => {
-    for (const node of nodes) {
-      if (!matchesSelfOrDescendant(node)) continue;
+    nodes.forEach((node, index) => {
+      if (!matchesSelfOrDescendant(node)) return;
       const hasChildren = node.children.length > 0;
-      rows.push({ node, depth, hasChildren });
+      rows.push({
+        node,
+        depth,
+        hasChildren,
+        isFirstSibling: index === 0,
+        isLastSibling: index === nodes.length - 1,
+      });
       if (hasChildren && (keyword || !collapsedIds.value.has(node.id))) {
         walk(node.children, depth + 1);
       }
-    }
+    });
   };
 
   walk(treeQuery.data.value ?? [], 0);
@@ -147,6 +243,14 @@ function toggleExpand(id: string) {
   if (next.has(id)) next.delete(id);
   else next.add(id);
   collapsedIds.value = next;
+}
+
+function expandAllNodes() {
+  collapsedIds.value = new Set();
+}
+
+function collapseAllNodes() {
+  collapsedIds.value = new Set(allParentNodeIds.value);
 }
 
 const disabledParentIds = computed<ReadonlySet<string>>(() => {
@@ -172,6 +276,7 @@ const formFields = computed(
         props: {
           nodes: parentTreeOptions.value,
           nullable: true,
+          searchable: true,
           placeholder: t('pages.system.departments.form.parentPlaceholder'),
         },
       },
@@ -203,10 +308,13 @@ const formFields = computed(
         },
       },
       {
-        name: 'leaderName',
+        name: 'leaderUserId',
         label: t('pages.system.departments.form.leader'),
-        control: 'input',
+        control: 'select',
         props: {
+          optionsSource: leaderOptions.value,
+          searchable: true,
+          nullable: true,
           placeholder: t('pages.system.departments.form.leaderPlaceholder'),
         },
       },
@@ -239,7 +347,7 @@ async function loadDepartmentForm(): Promise<DepartmentFormValues> {
       parentId: current.parentId,
       code: current.code,
       name: current.name,
-      leaderName: current.leaderName,
+      leaderUserId: current.leaderUserId ?? (current.leaderName ? legacyLeaderChoice : null),
       sortOrder: current.sortOrder,
       enabled: current.enabled,
       description: current.description,
@@ -249,7 +357,7 @@ async function loadDepartmentForm(): Promise<DepartmentFormValues> {
     parentId: presetParentId.value,
     code: '',
     name: '',
-    leaderName: '',
+    leaderUserId: null,
     sortOrder: 10,
     enabled: true,
     description: '',
@@ -270,11 +378,18 @@ function openEdit(node: DepartmentTreeNode) {
   drawerOpen.value = true;
 }
 
-async function invalidateDepartments() {
+async function invalidateDepartmentData() {
   await queryClient.invalidateQueries({
     predicate: (entry) =>
-      Array.isArray(entry.queryKey) && entry.queryKey.includes('departments-tree'),
+      Array.isArray(entry.queryKey) &&
+      (entry.queryKey.includes('departments-tree') ||
+        entry.queryKey.includes('department-members') ||
+        entry.queryKey.includes('departments-unassigned-count') ||
+        entry.queryKey.includes('department-member-candidates') ||
+        entry.queryKey.includes('department-leader-options')),
   });
+  membersTableRef.value?.clearSelection();
+  await membersTableRef.value?.refresh();
 }
 
 async function handleSubmit(values: DepartmentFormValues) {
@@ -282,7 +397,9 @@ async function handleSubmit(values: DepartmentFormValues) {
     await updateDepartment(editingDepartment.value.id, {
       parentId: values.parentId,
       name: values.name.trim(),
-      leaderName: values.leaderName.trim(),
+      leaderUserId: values.leaderUserId === legacyLeaderChoice ? undefined : values.leaderUserId,
+      leaderName:
+        values.leaderUserId === legacyLeaderChoice ? editingDepartment.value.leaderName : '',
       sortOrder: values.sortOrder ?? 0,
       enabled: values.enabled,
       description: values.description.trim(),
@@ -293,15 +410,31 @@ async function handleSubmit(values: DepartmentFormValues) {
       parentId: values.parentId,
       code: values.code.trim(),
       name: values.name.trim(),
-      leaderName: values.leaderName.trim(),
+      leaderUserId: values.leaderUserId ?? null,
+      leaderName: '',
       sortOrder: values.sortOrder ?? 0,
       enabled: values.enabled,
       description: values.description.trim(),
     });
     toast.success(t('pages.system.departments.messages.created'));
   }
-  await invalidateDepartments();
-  await membersTableRef.value?.refresh();
+  await invalidateDepartmentData();
+}
+
+async function handleReorder(node: DepartmentTreeNode, direction: DepartmentReorderDirection) {
+  if (isReorderingId.value) return;
+  isReorderingId.value = node.id;
+  try {
+    await reorderDepartment(node.id, direction);
+    toast.success(t('pages.system.departments.messages.reordered'));
+    await invalidateDepartmentData();
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : t('pages.system.departments.messages.reorderFailed'),
+    );
+  } finally {
+    isReorderingId.value = null;
+  }
 }
 
 async function confirmDeleteDepartment() {
@@ -311,20 +444,41 @@ async function confirmDeleteDepartment() {
   try {
     await deleteDepartment(target.id);
     toast.success(t('pages.system.departments.messages.deleted'));
-    if (selectedDepartmentId.value === target.id) {
-      selectedDepartmentId.value = null;
+    if (selectedView.value === target.id) {
+      selectedView.value = 'all';
     }
     pendingDeleteDept.value = null;
-    await invalidateDepartments();
-    await membersTableRef.value?.refresh();
+    await invalidateDepartmentData();
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : t('pages.system.departments.messages.deleteFailed');
-    toast.error(message);
+    toast.error(
+      error instanceof Error ? error.message : t('pages.system.departments.messages.deleteFailed'),
+    );
   } finally {
     isDeleting.value = false;
   }
 }
+
+async function removeMembersFromDepartment(userIds: readonly string[]) {
+  if (!userIds.length) return;
+  try {
+    const result = await transferDepartmentMembers({
+      userIds,
+      targetDepartmentId: null,
+    });
+    toast.success(
+      t('pages.system.departments.messages.membersRemoved', { count: result.updatedCount }),
+    );
+    await invalidateDepartmentData();
+  } catch (error) {
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.system.departments.messages.memberActionFailed'),
+    );
+  }
+}
+
+const searchDefaults: MemberSearch = { keyword: '' };
 
 const searchFields = computed(
   () =>
@@ -333,99 +487,214 @@ const searchFields = computed(
         name: 'keyword',
         label: t('pages.system.departments.membersSearch.keyword'),
         control: 'input',
-        props: { placeholder: t('pages.system.departments.membersSearch.keywordPlaceholder') },
+        props: {
+          placeholder: t('pages.system.departments.membersSearch.keywordPlaceholder'),
+        },
       },
     ] as const satisfies readonly FormField<MemberSearch>[],
 );
 
-const searchDefaults: MemberSearch = { keyword: '' };
+const columns = computed<readonly DataTableColumn<AdminUser>[]>(() => {
+  const base: DataTableColumn<AdminUser>[] = [
+    {
+      id: 'user',
+      title: t('pages.system.users.columns.user'),
+      field: 'displayName',
+      minWidth: 220,
+      hideable: false,
+    },
+    {
+      id: 'departmentName',
+      title: t('pages.system.users.columns.department'),
+      field: 'departmentName',
+      minWidth: 140,
+      emptyText: '—',
+    },
+    {
+      id: 'role',
+      title: t('pages.system.users.columns.role'),
+      field: 'roleName',
+      minWidth: 130,
+    },
+    {
+      id: 'email',
+      title: t('pages.system.users.columns.email'),
+      field: 'email',
+      minWidth: 190,
+      emptyText: '—',
+    },
+    {
+      id: 'status',
+      title: t('pages.system.users.columns.status'),
+      field: 'enabled',
+      width: 100,
+      align: 'center',
+    },
+  ];
+  if (canManageDepartments.value) {
+    base.push({
+      id: 'actions',
+      title: t('common.actions'),
+      width: 160,
+      align: 'right',
+      fixed: 'right',
+      hideable: false,
+      lockPosition: true,
+    });
+  }
+  return base;
+});
 
-const columns = computed<readonly DataTableColumn<AdminUser>[]>(() => [
-  {
-    id: 'user',
-    title: t('pages.system.users.columns.user'),
-    field: 'displayName',
-    minWidth: 180,
-  },
-  {
-    id: 'department',
-    title: t('pages.system.users.columns.department'),
-    field: 'departmentName',
-    width: 140,
-    emptyText: '—',
-  },
-  {
-    id: 'role',
-    title: t('pages.system.users.columns.role'),
-    field: 'roleName',
-    width: 130,
-  },
-  {
-    id: 'email',
-    title: t('pages.system.users.columns.email'),
-    field: 'email',
-    minWidth: 180,
-    emptyText: '—',
-  },
-  {
-    id: 'status',
-    title: t('pages.system.users.columns.status'),
-    field: 'enabled',
-    width: 100,
-    exportValue: (row) =>
-      row.enabled ? t('pages.system.users.statusEnabled') : t('pages.system.users.statusDisabled'),
-  },
-]);
+const memberQueryContext = computed<MemberQueryContext>(() => ({
+  view: selectedView.value,
+  includeChildren: includeChildren.value,
+}));
 
-const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<AdminUser> => ({
+const membersQuery = (
+  request: TableRequest<MemberSearch, MemberQueryContext>,
+): TableQuery<AdminUser> => ({
   queryKey: [
     authContextKey.value,
     'department-members',
-    request.context,
-    request.search.keyword.trim(),
+    request.context.view,
+    request.context.includeChildren,
+    request.search.keyword,
     request.page,
     request.pageSize,
   ],
   queryFn: ({ signal }) =>
     listDepartmentMembers(
-      request.context,
+      request.context.view,
       {
         keyword: request.search.keyword,
+        includeChildren: request.context.includeChildren,
         page: request.page,
         pageSize: request.pageSize,
       },
       signal,
     ),
+  enabled: Boolean(authContextKey.value),
 });
+
+const batchActions = computed<readonly TableBatchAction<AdminUser>[]>(() => {
+  if (!canManageDepartments.value) return [];
+  const actions: TableBatchAction<AdminUser>[] = [
+    {
+      id: 'batch-transfer',
+      label: t('pages.system.departments.actions.batchTransfer'),
+      execute: async (ids) => {
+        transferUserIds.value = ids.map(String);
+      },
+    },
+  ];
+  if (selectedView.value !== 'unassigned') {
+    actions.push({
+      id: 'batch-remove',
+      label: t('pages.system.departments.actions.batchRemove'),
+      variant: 'destructive',
+      eligible: (row) => Boolean(row.departmentId),
+      execute: async (ids) => {
+        await removeMembersFromDepartment(ids.map(String));
+      },
+    });
+  }
+  return actions;
+});
+
+function getMemberRowActions(row: AdminUser): readonly TableRowAction[] {
+  if (!canManageDepartments.value) return [];
+  return [
+    {
+      id: 'transfer',
+      label: t('pages.system.departments.actions.transferMember'),
+      onClick: () => {
+        transferUserIds.value = [row.id];
+      },
+    },
+    {
+      id: 'remove',
+      label: t('pages.system.departments.actions.removeMember'),
+      variant: 'destructive',
+      visible: Boolean(row.departmentId),
+      confirm: {
+        title: t('pages.system.departments.confirm.removeMemberTitle'),
+        description: t('pages.system.departments.confirm.removeMemberDescription', {
+          name: row.displayName,
+        }),
+        confirmLabel: t('pages.system.departments.actions.removeMember'),
+      },
+      onClick: () => removeMembersFromDepartment([row.id]),
+    },
+  ];
+}
+
+const tableHeading = computed(() => {
+  if (selectedView.value === 'unassigned') {
+    return t('pages.system.departments.unassignedMembersTitle');
+  }
+  if (selectedDepartment.value) {
+    return includeChildren.value
+      ? t('pages.system.departments.membersOf', { name: selectedDepartment.value.name })
+      : t('pages.system.departments.directMembersOf', { name: selectedDepartment.value.name });
+  }
+  return t('pages.system.departments.allMembersTitle');
+});
+
+function getInitial(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4 lg:flex-row">
-    <!-- Left panel: Department Tree -->
+  <div class="flex h-full min-h-0 flex-col gap-4 lg:flex-row">
+    <!-- Left panel: Organization Tree -->
     <section
+      class="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card lg:w-80"
       :aria-label="t('pages.system.departments.treeRegion')"
-      class="flex w-full shrink-0 flex-col rounded-xl border border-border/60 bg-card lg:w-80"
     >
-      <div class="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+      <div class="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-3">
         <div class="flex items-center gap-2">
-          <Network class="size-4 text-muted-foreground" aria-hidden="true" />
+          <Network class="size-4 text-primary" aria-hidden="true" />
           <h2 class="text-sm font-semibold text-foreground">
             {{ t('pages.system.departments.treeTitle') }}
           </h2>
         </div>
-        <Button
-          v-if="canManageDepartments"
-          size="sm"
-          variant="outline"
-          class="h-7 gap-1 px-2 text-xs"
-          @click="openCreate(null)"
-        >
-          <Plus class="size-3.5" aria-hidden="true" />
-          <span>{{ t('pages.system.departments.actions.createRoot') }}</span>
-        </Button>
+        <div class="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7 text-muted-foreground"
+            :aria-label="t('pages.system.departments.expandAll')"
+            :title="t('pages.system.departments.expandAll')"
+            @click="expandAllNodes"
+          >
+            <ChevronsUpDown class="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="size-7 text-muted-foreground"
+            :aria-label="t('pages.system.departments.collapseAll')"
+            :title="t('pages.system.departments.collapseAll')"
+            @click="collapseAllNodes"
+          >
+            <ChevronsDownUp class="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button
+            v-if="canManageDepartments"
+            size="sm"
+            variant="outline"
+            class="h-7 gap-1 px-2 text-xs"
+            @click="openCreate(null)"
+          >
+            <Plus class="size-3.5" aria-hidden="true" />
+            <span>{{ t('pages.system.departments.actions.createRoot') }}</span>
+          </Button>
+        </div>
       </div>
 
-      <div class="space-y-2 border-b border-border/60 p-3">
+      <div class="space-y-1.5 border-b border-border/60 p-3">
         <div class="relative">
           <Search
             class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -439,13 +708,28 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
           />
         </div>
         <Button
-          :variant="selectedDepartmentId === null ? 'secondary' : 'ghost'"
+          :variant="selectedView === 'all' ? 'secondary' : 'ghost'"
           size="sm"
           class="h-8 w-full justify-start gap-2 text-xs"
-          @click="selectedDepartmentId = null"
+          @click="selectedView = 'all'"
         >
           <Building2 class="size-3.5 text-muted-foreground" aria-hidden="true" />
           <span>{{ t('pages.system.departments.allDepartments') }}</span>
+        </Button>
+        <Button
+          :variant="selectedView === 'unassigned' ? 'secondary' : 'ghost'"
+          size="sm"
+          class="h-8 w-full justify-start gap-2 text-xs"
+          @click="selectedView = 'unassigned'"
+        >
+          <UserX class="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>{{ t('pages.system.departments.unassignedDepartments') }}</span>
+          <span
+            v-if="unassignedCountQuery.data.value !== undefined"
+            class="ml-auto font-mono text-[11px] text-muted-foreground"
+          >
+            {{ unassignedCountQuery.data.value }}
+          </span>
         </Button>
       </div>
 
@@ -463,11 +747,11 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
 
         <ul v-else class="space-y-1">
           <li
-            v-for="{ node, depth, hasChildren } in flattenedRows"
+            v-for="{ node, depth, hasChildren, isFirstSibling, isLastSibling } in flattenedRows"
             :key="node.id"
-            class="group flex items-center gap-1 rounded-lg pr-1 transition-colors"
+            class="group flex items-center gap-0.5 rounded-lg pr-1 transition-colors"
             :class="
-              selectedDepartmentId === node.id
+              selectedView === node.id
                 ? 'bg-secondary text-foreground'
                 : 'hover:bg-muted/60 text-foreground'
             "
@@ -492,15 +776,29 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
             <Button
               variant="ghost"
               size="sm"
-              class="h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-left font-normal hover:bg-transparent"
-              @click="selectedDepartmentId = node.id"
+              class="h-8 min-w-0 flex-1 justify-start gap-1.5 px-1.5 text-left font-normal hover:bg-transparent"
+              @click="selectedView = node.id"
             >
               <span class="truncate text-xs font-medium">{{ node.name }}</span>
               <Badge v-if="!node.enabled" variant="outline" class="h-4 px-1 text-[10px]">
                 {{ t('pages.system.departments.statusDisabled') }}
               </Badge>
-              <span class="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-                {{ node.userCount }}
+              <span
+                class="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground"
+                :title="
+                  hasChildren
+                    ? t('pages.system.departments.countTooltip', {
+                        direct: node.userCount,
+                        total: node.totalUserCount ?? node.userCount,
+                      })
+                    : undefined
+                "
+              >
+                {{
+                  hasChildren && (node.totalUserCount ?? node.userCount) !== node.userCount
+                    ? `${node.userCount}/${node.totalUserCount}`
+                    : node.userCount
+                }}
               </span>
             </Button>
 
@@ -511,7 +809,40 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
               <Button
                 variant="ghost"
                 size="icon"
-                class="size-6 text-muted-foreground hover:text-foreground"
+                class="size-5 text-muted-foreground hover:text-foreground"
+                :disabled="isFirstSibling || isReorderingId === node.id"
+                :aria-label="t('pages.system.departments.actions.moveUpLabel', { name: node.name })"
+                @click="handleReorder(node, 'up')"
+              >
+                <ArrowUp class="size-3" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-5 text-muted-foreground hover:text-foreground"
+                :disabled="isLastSibling || isReorderingId === node.id"
+                :aria-label="
+                  t('pages.system.departments.actions.moveDownLabel', { name: node.name })
+                "
+                @click="handleReorder(node, 'down')"
+              >
+                <ArrowDown class="size-3" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-5 text-muted-foreground hover:text-foreground"
+                :aria-label="
+                  t('pages.system.departments.actions.moveParentLabel', { name: node.name })
+                "
+                @click="movingDepartment = node"
+              >
+                <FolderInput class="size-3" aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="size-5 text-muted-foreground hover:text-foreground"
                 :aria-label="
                   t('pages.system.departments.actions.addChildLabel', { name: node.name })
                 "
@@ -522,7 +853,7 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
               <Button
                 variant="ghost"
                 size="icon"
-                class="size-6 text-muted-foreground hover:text-foreground"
+                class="size-5 text-muted-foreground hover:text-foreground"
                 :aria-label="t('pages.system.departments.actions.editLabel', { name: node.name })"
                 @click="openEdit(node)"
               >
@@ -531,7 +862,7 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
               <Button
                 variant="ghost"
                 size="icon"
-                class="size-6 text-muted-foreground hover:text-destructive"
+                class="size-5 text-muted-foreground hover:text-destructive"
                 :aria-label="t('pages.system.departments.actions.deleteLabel', { name: node.name })"
                 @click="pendingDeleteDept = node"
               >
@@ -549,7 +880,7 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
         v-if="selectedDepartment"
         class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-4 py-3"
       >
-        <div class="min-w-0 space-y-0.5">
+        <div class="min-w-0 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <h3 class="text-sm font-semibold text-foreground">{{ selectedDepartment.name }}</h3>
             <Badge variant="outline" class="font-mono text-[11px]">
@@ -563,17 +894,51 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
               }}
             </Badge>
           </div>
-          <p class="text-xs text-muted-foreground">
-            <span v-if="selectedDepartment.leaderName">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span
+              v-if="selectedDepartment.leader"
+              class="inline-flex items-center gap-1.5 rounded-full bg-muted/70 py-0.5 pr-2 pl-1 text-foreground"
+            >
+              <span
+                class="flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-[10px] font-medium text-primary"
+              >
+                <img
+                  v-if="selectedDepartment.leader.avatarUrl"
+                  :src="selectedDepartment.leader.avatarUrl"
+                  :alt="selectedDepartment.leader.displayName"
+                  class="size-full object-cover"
+                />
+                <span v-else>{{ getInitial(selectedDepartment.leader.displayName) }}</span>
+              </span>
+              <span>
+                {{
+                  t('pages.system.departments.leaderLabel', {
+                    name: selectedDepartment.leader.displayName,
+                  })
+                }}
+              </span>
+            </span>
+            <span v-else-if="selectedDepartment.leaderName">
               {{
                 t('pages.system.departments.leaderLabel', { name: selectedDepartment.leaderName })
               }}
             </span>
-            <span v-if="selectedDepartment.leaderName && selectedDepartment.description"> · </span>
+            <span
+              v-if="
+                (selectedDepartment.leader || selectedDepartment.leaderName) &&
+                selectedDepartment.description
+              "
+            >
+              ·
+            </span>
             <span v-if="selectedDepartment.description">{{ selectedDepartment.description }}</span>
-          </p>
+          </div>
         </div>
-        <div v-if="canManageDepartments" class="flex shrink-0 items-center gap-2">
+        <div v-if="canManageDepartments" class="flex flex-wrap shrink-0 items-center gap-2">
+          <Button size="sm" @click="addTargetDepartment = selectedDepartment">
+            <UserPlus class="size-3.5" aria-hidden="true" />
+            <span>{{ t('pages.system.departments.actions.addMembers') }}</span>
+          </Button>
           <Button size="sm" variant="outline" @click="openCreate(selectedDepartment.id)">
             <Plus class="size-3.5" aria-hidden="true" />
             <span>{{ t('pages.system.departments.actions.createChild') }}</span>
@@ -592,32 +957,65 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
         table-id="system-department-members"
         :label="t('pages.system.departments.membersTitle')"
         :query="membersQuery"
-        :query-context="selectedDepartmentId ?? 'all'"
+        :query-context="memberQueryContext"
         :columns="columns"
         :search-fields="searchFields"
         :search-defaults="searchDefaults"
+        :selectable="canManageDepartments"
+        :batch-actions="batchActions"
         search-summary
         :page-size="20"
         :page-size-options="[10, 20, 50]"
       >
         <template #toolbar>
-          <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
+          <div
+            class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 max-md:basis-full"
+          >
             <p class="shrink-0 text-sm font-semibold">
-              {{
-                selectedDepartment
-                  ? t('pages.system.departments.membersOf', { name: selectedDepartment.name })
-                  : t('pages.system.departments.allMembersTitle')
-              }}
+              {{ tableHeading }}
             </p>
+            <Label
+              v-if="selectedDepartment"
+              class="flex cursor-pointer items-center gap-2 text-xs font-normal text-muted-foreground"
+            >
+              <Switch
+                size="sm"
+                :model-value="includeChildren"
+                @update:model-value="includeChildren = Boolean($event)"
+              />
+              <span>{{ t('pages.system.departments.includeChildren') }}</span>
+            </Label>
           </div>
         </template>
 
         <template #cell-user="{ row }">
-          <div class="min-w-0">
-            <p class="truncate font-medium text-foreground">{{ row.displayName }}</p>
-            <p class="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-              {{ row.username }}
-            </p>
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span
+              class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-medium text-muted-foreground"
+            >
+              <img
+                v-if="row.avatarUrl"
+                :src="row.avatarUrl"
+                :alt="row.displayName"
+                class="size-full object-cover"
+              />
+              <span v-else>{{ getInitial(row.displayName) }}</span>
+            </span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <p class="truncate font-medium text-foreground">{{ row.displayName }}</p>
+                <Badge
+                  v-if="selectedDepartment?.leaderUserId === row.id"
+                  variant="secondary"
+                  class="h-4 px-1.5 text-[10px]"
+                >
+                  {{ t('pages.system.departments.leaderBadge') }}
+                </Badge>
+              </div>
+              <p class="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                {{ row.username }}
+              </p>
+            </div>
           </div>
         </template>
 
@@ -634,6 +1032,10 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
             }}
           </Badge>
         </template>
+
+        <template #cell-actions="{ row }">
+          <TableRowActions :actions="getMemberRowActions(row)" :row-label="row.displayName" />
+        </template>
       </DataTable>
     </div>
 
@@ -649,6 +1051,18 @@ const membersQuery = (request: TableRequest<MemberSearch, string>): TableQuery<A
       :fields="formFields"
       :load="loadDepartmentForm"
       :submit="handleSubmit"
+    />
+
+    <DepartmentMemberDialogs
+      :auth-context-key="authContextKey"
+      :tree-nodes="treeQuery.data.value ?? []"
+      :add-target-department="addTargetDepartment"
+      :transfer-user-ids="transferUserIds"
+      :moving-department="movingDepartment"
+      @close-add="addTargetDepartment = null"
+      @close-transfer="transferUserIds = []"
+      @close-move="movingDepartment = null"
+      @changed="invalidateDepartmentData"
     />
 
     <AlertDialog

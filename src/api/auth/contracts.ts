@@ -20,9 +20,10 @@ export const sessionSchema = z.object({
     departmentId: z.string().nullish(),
     departmentName: z.string().nullish(),
     roleId: z.string().min(1).default('role-preview'),
-    roleCode: z.string().min(1).default('super_admin'),
+    roleCode: z.string().min(1).default('member'),
     roleName: z.string().min(1),
-    isSuperAdmin: z.boolean().default(true),
+    // Older payloads without an explicit grant must use ordinary account permissions.
+    isSuperAdmin: z.boolean().default(false),
     permissions: z.array(permissionGrantSchema).default([]),
   }),
 });

@@ -55,7 +55,10 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
   let restoration: Promise<void> | undefined;
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let accountRequests = new AbortController();
   function clearAccount() {
+    accountRequests.abort();
+    accountRequests = new AbortController();
     generation++;
     controller?.abort();
     restoration = undefined;
@@ -124,7 +127,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     const operation = (async () => {
       try {
         const session = await gateway.restore(request.signal);
-        if (turn !== generation) return;
+        if (request.signal.aborted || turn !== generation) return;
         if (previous && session && previous.authContext !== session.authContext) {
           clearAccount();
           status.value = 'changed';
@@ -134,7 +137,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
           status.value = 'anonymous';
         }
       } catch (error) {
-        if (turn !== generation) return;
+        if (request.signal.aborted || turn !== generation) return;
         clearAccount();
         status.value = 'recovery-error';
         // AI modified: keep response-contract diagnostics out of the recovery screen while preserving the closed gate.
@@ -241,6 +244,22 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     status.value = 'unknown';
     await restore();
   }
+  function acceptAccountUpdate(updated: AccountSession, current: AccountSession, turn: number) {
+    // A write started before logout or an account switch cannot establish a session.
+    if (
+      turn !== generation ||
+      identity.value?.context !== current.authContext ||
+      updated.user.id !== current.user.id
+    ) {
+      throw new Error(t('auth.session.contextChanged'));
+    }
+    // AI modified: a restore started before this write can return an older account snapshot.
+    if (restoration) {
+      controller?.abort();
+      restoration = undefined;
+    }
+    accept(updated);
+  }
   async function changePassword(input: ChangePasswordInput): Promise<AccountSession> {
     const current = account.value;
     if (!current || status.value !== 'authenticated') {
@@ -249,8 +268,13 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     if (!gateway.changePassword) {
       throw new Error(t('auth.session.loginUnavailable'));
     }
-    const updated = await gateway.changePassword(current.authContext, input);
-    accept(updated);
+    const turn = generation;
+    const updated = await gateway.changePassword(
+      current.authContext,
+      input,
+      accountRequests.signal,
+    );
+    acceptAccountUpdate(updated, current, turn);
     announce();
     return updated;
   }
@@ -262,8 +286,9 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     if (!gateway.updateProfile) {
       throw new Error(t('auth.session.loginUnavailable'));
     }
-    const updated = await gateway.updateProfile(current.authContext, input);
-    accept(updated);
+    const turn = generation;
+    const updated = await gateway.updateProfile(current.authContext, input, accountRequests.signal);
+    acceptAccountUpdate(updated, current, turn);
     return updated;
   }
   const ability = computed(() => createAppAbility(account.value));

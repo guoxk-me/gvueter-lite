@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory } from 'vue-router';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createAppRouter } from './router';
 import App from './App.vue';
 import { createSession, sessionKey } from './auth/session';
@@ -22,7 +22,7 @@ async function openApp(path = '/') {
   const router = createAppRouter(createMemoryHistory());
   const preferences = createDisplayPreferences({ getBrowserLanguages: () => ['zh-CN'] });
   cleanups.push(() => preferences.dispose());
-  const account = {
+  let account = {
     authContext: 'test-session',
     expiresAt: Date.now() + 60_000,
     mustChangePassword: false,
@@ -69,7 +69,11 @@ async function openApp(path = '/') {
   });
   cleanups.push(() => wrapper.unmount());
   await flushPromises();
-  return { wrapper, router, session };
+  async function revokePagePermissions() {
+    account = { ...account, user: { ...account.user, isSuperAdmin: false, permissions: [] } };
+    await session.restore(true);
+  }
+  return { wrapper, router, session, revokePagePermissions };
 }
 // AI modified: exercise URL-driven composition rather than duplicating navigation state in tests.
 test('login has a standalone layout and returning home restores the existing shell', async () => {
@@ -128,4 +132,14 @@ test('unknown routes keep the shell, create no error tab and can return home', a
   await wrapper.get('main a').trigger('click');
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/');
+});
+
+test('a background role downgrade removes the active page and its tab', async () => {
+  const { wrapper, router, revokePagePermissions } = await openApp('/components/forms');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).toContain('基础表单');
+  await revokePagePermissions();
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('forbidden'));
+  await flushPromises();
+  expect(wrapper.text()).toContain('没有权限访问此页面');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).not.toContain('基础表单');
 });

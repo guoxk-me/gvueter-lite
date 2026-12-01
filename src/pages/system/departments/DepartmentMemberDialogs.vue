@@ -1,0 +1,378 @@
+<script setup lang="ts">
+import { computed, shallowRef, watch } from 'vue';
+import { useQuery } from '@tanstack/vue-query';
+import { z } from 'zod';
+import { toast } from 'vue-sonner';
+import { Search } from '@lucide/vue';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { FormDialog, type EditorContext, type FormField } from '@/components/form';
+import { useAppI18n } from '@/locales';
+import {
+  collectSubtreeIds,
+  listDepartmentMembers,
+  toDepartmentTreeOptions,
+  transferDepartmentMembers,
+  updateDepartment,
+  type DepartmentTreeNode,
+} from '@/api/departments';
+
+interface TransferFormValues {
+  targetDepartmentId: string | null;
+}
+
+interface MoveDepartmentFormValues {
+  parentId: string | null;
+}
+
+const props = defineProps<{
+  authContextKey: string;
+  treeNodes: readonly DepartmentTreeNode[];
+  addTargetDepartment: DepartmentTreeNode | null;
+  transferUserIds: readonly string[];
+  movingDepartment: DepartmentTreeNode | null;
+}>();
+
+const emit = defineEmits<{
+  'close-add': [];
+  'close-transfer': [];
+  'close-move': [];
+  changed: [];
+}>();
+
+const { t } = useAppI18n();
+
+// --- 1. Add Members Dialog ---
+
+const addOpen = computed(() => Boolean(props.addTargetDepartment));
+const addSearch = shallowRef('');
+const selectedAddIds = shallowRef<ReadonlySet<string>>(new Set());
+const isAddingMembers = shallowRef(false);
+
+watch(addOpen, (open) => {
+  if (open) {
+    addSearch.value = '';
+    selectedAddIds.value = new Set();
+  }
+});
+
+const candidatesQuery = useQuery({
+  queryKey: computed(() => [
+    props.authContextKey,
+    'department-member-candidates',
+    addSearch.value.trim(),
+  ]),
+  queryFn: ({ signal }) =>
+    listDepartmentMembers(
+      'all',
+      {
+        keyword: addSearch.value.trim() || undefined,
+        page: 1,
+        pageSize: 100,
+      },
+      signal,
+    ),
+  enabled: computed(() => Boolean(props.authContextKey) && addOpen.value),
+});
+
+const candidateUsers = computed(() => {
+  const targetId = props.addTargetDepartment?.id;
+  if (!targetId) return [];
+  return (candidatesQuery.data.value?.records ?? []).filter(
+    (user) => user.departmentId !== targetId,
+  );
+});
+
+function toggleCandidate(userId: string) {
+  const next = new Set(selectedAddIds.value);
+  if (next.has(userId)) next.delete(userId);
+  else next.add(userId);
+  selectedAddIds.value = next;
+}
+
+async function submitAddMembers() {
+  const target = props.addTargetDepartment;
+  const userIds = Array.from(selectedAddIds.value);
+  if (!target || !userIds.length || isAddingMembers.value) return;
+  isAddingMembers.value = true;
+  try {
+    const result = await transferDepartmentMembers({
+      userIds,
+      targetDepartmentId: target.id,
+    });
+    toast.success(
+      t('pages.system.departments.messages.membersAdded', { count: result.updatedCount }),
+    );
+    emit('close-add');
+    emit('changed');
+  } catch (error) {
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.system.departments.messages.memberActionFailed'),
+    );
+  } finally {
+    isAddingMembers.value = false;
+  }
+}
+
+// --- 2. Transfer Members FormDialog ---
+
+const transferOpen = computed(() => props.transferUserIds.length > 0);
+const transferContext = computed<EditorContext>(() => ({
+  mode: 'edit',
+  id: props.transferUserIds.join(','),
+}));
+
+const transferTreeOptions = computed(() => toDepartmentTreeOptions(props.treeNodes));
+
+const transferFields = computed(
+  () =>
+    [
+      {
+        name: 'targetDepartmentId',
+        label: t('pages.system.departments.dialogs.transferTargetLabel'),
+        control: 'tree-select',
+        rule: z
+          .string()
+          .nullable()
+          .refine(
+            (value) => Boolean(value),
+            t('pages.system.departments.dialogs.transferTargetPlaceholder'),
+          ),
+        props: {
+          nodes: transferTreeOptions.value,
+          nullable: false,
+          searchable: true,
+          placeholder: t('pages.system.departments.dialogs.transferTargetPlaceholder'),
+        },
+      },
+    ] as const satisfies readonly FormField<TransferFormValues>[],
+);
+
+function loadTransferForm(): TransferFormValues {
+  return { targetDepartmentId: null };
+}
+
+async function submitTransferForm(values: TransferFormValues) {
+  if (!values.targetDepartmentId || !props.transferUserIds.length) return;
+  const result = await transferDepartmentMembers({
+    userIds: props.transferUserIds,
+    targetDepartmentId: values.targetDepartmentId,
+  });
+  toast.success(
+    t('pages.system.departments.messages.membersTransferred', {
+      count: result.updatedCount,
+      department: result.targetDepartmentName ?? '',
+    }),
+  );
+  emit('close-transfer');
+  emit('changed');
+}
+
+// --- 3. Quick Move Department FormDialog ---
+
+const moveOpen = computed(() => Boolean(props.movingDepartment));
+const moveContext = computed<EditorContext>(() => ({
+  mode: 'edit',
+  id: props.movingDepartment?.id ?? '',
+}));
+
+const moveTreeOptions = computed(() => {
+  const disabledIds = props.movingDepartment
+    ? collectSubtreeIds(props.movingDepartment)
+    : new Set<string>();
+  return toDepartmentTreeOptions(props.treeNodes, disabledIds);
+});
+
+const moveFields = computed(
+  () =>
+    [
+      {
+        name: 'parentId',
+        label: t('pages.system.departments.dialogs.moveDeptTargetLabel'),
+        control: 'tree-select',
+        props: {
+          nodes: moveTreeOptions.value,
+          nullable: true,
+          searchable: true,
+          placeholder: t('pages.system.departments.form.parentPlaceholder'),
+        },
+      },
+    ] as const satisfies readonly FormField<MoveDepartmentFormValues>[],
+);
+
+function loadMoveForm(): MoveDepartmentFormValues {
+  return { parentId: props.movingDepartment?.parentId ?? null };
+}
+
+async function submitMoveForm(values: MoveDepartmentFormValues) {
+  const dept = props.movingDepartment;
+  if (!dept) return;
+  await updateDepartment(dept.id, {
+    parentId: values.parentId,
+    name: dept.name,
+    // AI modified: moving a department preserves unlinked leader names.
+    leaderUserId: dept.leaderUserId ?? undefined,
+    leaderName: dept.leaderName,
+    sortOrder: dept.sortOrder,
+    enabled: dept.enabled,
+    description: dept.description,
+  });
+  toast.success(t('pages.system.departments.messages.moved'));
+  emit('close-move');
+  emit('changed');
+}
+
+function getInitial(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
+</script>
+
+<template>
+  <!-- Add Members Dialog -->
+  <Dialog :open="addOpen" @update:open="(open) => !open && emit('close-add')">
+    <DialogContent v-if="addTargetDepartment" class="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>
+          {{
+            t('pages.system.departments.dialogs.addMembersTitle', {
+              name: addTargetDepartment.name,
+            })
+          }}
+        </DialogTitle>
+        <DialogDescription>
+          {{ t('pages.system.departments.dialogs.addMembersDescription') }}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div class="space-y-3">
+        <div class="relative">
+          <Search
+            class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            :model-value="addSearch"
+            :placeholder="t('pages.system.departments.dialogs.addMembersSearchPlaceholder')"
+            class="h-8 pl-8 text-xs"
+            @update:model-value="addSearch = String($event)"
+          />
+        </div>
+
+        <div
+          class="max-h-72 overflow-y-auto rounded-lg border border-border/60 p-1.5 [scrollbar-width:thin]"
+        >
+          <div v-if="candidatesQuery.isPending.value" class="space-y-2 p-2">
+            <Skeleton v-for="idx in 4" :key="idx" class="h-10 w-full rounded-md" />
+          </div>
+
+          <p
+            v-else-if="!candidateUsers.length"
+            class="py-8 text-center text-xs text-muted-foreground"
+          >
+            {{ t('pages.system.departments.dialogs.addMembersEmpty') }}
+          </p>
+
+          <ul v-else class="space-y-1">
+            <li
+              v-for="candidate in candidateUsers"
+              :key="candidate.id"
+              class="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-xs transition-colors hover:bg-muted/60"
+              @click="toggleCandidate(candidate.id)"
+            >
+              <Checkbox
+                :model-value="selectedAddIds.has(candidate.id)"
+                @click.stop
+                @update:model-value="toggleCandidate(candidate.id)"
+              />
+              <span
+                class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[11px] font-medium text-muted-foreground"
+              >
+                <img
+                  v-if="candidate.avatarUrl"
+                  :src="candidate.avatarUrl"
+                  :alt="candidate.displayName"
+                  class="size-full object-cover"
+                />
+                <span v-else>{{ getInitial(candidate.displayName) }}</span>
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-medium text-foreground">{{ candidate.displayName }}</p>
+                <p class="truncate font-mono text-[11px] text-muted-foreground">
+                  {{ candidate.username }}
+                </p>
+              </div>
+              <Badge variant="outline" class="shrink-0 text-[10px]">
+                {{
+                  candidate.departmentName
+                    ? t('pages.system.departments.dialogs.currentDeptTag', {
+                        name: candidate.departmentName,
+                      })
+                    : t('pages.system.departments.dialogs.unassignedTag')
+                }}
+              </Badge>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" :disabled="isAddingMembers" @click="emit('close-add')">
+          {{ t('common.cancel') }}
+        </Button>
+        <Button :disabled="!selectedAddIds.size || isAddingMembers" @click="submitAddMembers">
+          {{
+            t('pages.system.departments.dialogs.addMembersSubmit', {
+              count: selectedAddIds.size,
+            })
+          }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <!-- Transfer Members FormDialog -->
+  <FormDialog
+    :open="transferOpen"
+    :context="transferContext"
+    :title="t('pages.system.departments.dialogs.transferTitle')"
+    :description="
+      t('pages.system.departments.dialogs.transferDescription', {
+        count: transferUserIds.length,
+      })
+    "
+    :fields="transferFields"
+    :load="loadTransferForm"
+    :submit="submitTransferForm"
+    @update:open="(open) => !open && emit('close-transfer')"
+  />
+
+  <!-- Quick Move Department FormDialog -->
+  <FormDialog
+    :open="moveOpen"
+    :context="moveContext"
+    :title="
+      movingDepartment
+        ? t('pages.system.departments.dialogs.moveDeptTitle', { name: movingDepartment.name })
+        : ''
+    "
+    :description="t('pages.system.departments.dialogs.moveDeptDescription')"
+    :fields="moveFields"
+    :load="loadMoveForm"
+    :submit="submitMoveForm"
+    @update:open="(open) => !open && emit('close-move')"
+  />
+</template>

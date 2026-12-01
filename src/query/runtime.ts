@@ -12,6 +12,7 @@ export interface QueryIdentity {
 }
 export interface RuntimeOptions {
   identity: Readonly<Ref<QueryIdentity | null>>;
+  hasLeftSession?: Readonly<Ref<boolean>>;
   notify: (message: string, tone?: 'error' | 'success' | 'info') => void;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
@@ -34,6 +35,17 @@ export function createQueryRuntime(options: RuntimeOptions) {
       mutations: { retry: false, networkMode: 'always' },
     },
   });
+  // AI modified: recovery temporarily hides the identity; only a confirmed exit discards its write markers.
+  const stopExit =
+    options.hasLeftSession &&
+    watch(
+      options.hasLeftSession,
+      (left) => {
+        if (left) operations.clear();
+      },
+      { flush: 'sync', immediate: true },
+    );
+  let lastContext: string | undefined;
   const stop = watch(
     () => options.identity.value?.context,
     (_context, previous) => {
@@ -41,10 +53,13 @@ export function createQueryRuntime(options: RuntimeOptions) {
       if (previous !== undefined) {
         void client.cancelQueries();
         client.clear();
-        operations.clear();
       }
       const identity = options.identity.value;
-      if (identity) operations.restore(identity.accountId);
+      if (identity) {
+        if (lastContext !== undefined && lastContext !== identity.context) operations.clear();
+        operations.restore(identity.accountId);
+        lastContext = identity.context;
+      } else if (!options.hasLeftSession && previous !== undefined) operations.clear();
     },
     { immediate: true, flush: 'sync' },
   );
@@ -56,6 +71,7 @@ export function createQueryRuntime(options: RuntimeOptions) {
     notify: options.notify,
     dispose() {
       stop();
+      stopExit?.();
       client.clear();
     },
   };

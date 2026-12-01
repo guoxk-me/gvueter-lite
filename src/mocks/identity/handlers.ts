@@ -64,6 +64,16 @@ const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [
   },
 ];
 
+// AI modified: mock retries share the same receipt within the simulated login.
+const writeReceipts = new Map<string, { fingerprint: string; resourceId: string }>();
+function receiptKey(
+  request: Request,
+  operation: string,
+  id = request.headers.get('X-Operation-Id'),
+) {
+  return id ? JSON.stringify([request.headers.get('X-Auth-Context'), operation, id]) : '';
+}
+
 const nowIso = () => new Date().toISOString();
 
 const departmentsStore: DepartmentRecord[] = [
@@ -1263,6 +1273,11 @@ export const identityHandlers = [
     });
   }),
 
+  http.get('/api/auth/write-receipts/:operation/:id', ({ request, params }) =>
+    HttpResponse.json({
+      data: writeReceipts.has(receiptKey(request, String(params.operation), String(params.id))),
+    }),
+  ),
   http.post('/api/admin/announcements', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -1284,6 +1299,26 @@ export const identityHandlers = [
       return fail(400, 'VALIDATION_FAILED', '公告标题与内容不能为空');
     }
 
+    const key = receiptKey(request, 'publish-announcement');
+    const fingerprint = JSON.stringify([
+      title,
+      content,
+      category,
+      targetScope,
+      [...new Set(targetIds)].sort(),
+      linkUrl,
+    ]);
+    const receipt = writeReceipts.get(key);
+    if (receipt) {
+      if (receipt.fingerprint !== fingerprint)
+        return fail(409, 'OPERATION_CONTENT_CHANGED', '操作内容已变化');
+      const original = announcementsStore.find(
+        (announcement) => announcement.id === receipt.resourceId,
+      );
+      return original
+        ? HttpResponse.json({ data: original }, { status: 201 })
+        : fail(410, 'OPERATION_RESOURCE_REMOVED', '对应记录已删除');
+    }
     const deptSubtree =
       targetScope === 'departments' ? getMockDepartmentSubtreeIds(targetIds) : null;
     const recipients =
@@ -1317,6 +1352,7 @@ export const identityHandlers = [
       readCount: 0,
       createdAt,
     };
+    if (key) writeReceipts.set(key, { fingerprint, resourceId: id });
     announcementsStore.unshift(created);
     notificationsStore.unshift({
       id: `notif-${Date.now()}`,
@@ -1393,6 +1429,19 @@ export const identityHandlers = [
         : mimeType.startsWith('image/')
           ? 'image'
           : 'document';
+    const key = receiptKey(request, 'upload-file');
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    const sha256 = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const fingerprint = JSON.stringify([file.name, mimeType, category, sha256]);
+    const receipt = writeReceipts.get(key);
+    if (receipt) {
+      if (receipt.fingerprint !== fingerprint)
+        return fail(409, 'OPERATION_CONTENT_CHANGED', '操作内容已变化');
+      const original = filesStore.find((stored) => stored.id === receipt.resourceId);
+      return original
+        ? HttpResponse.json({ data: original }, { status: 201 })
+        : fail(410, 'OPERATION_RESOURCE_REMOVED', '对应记录已删除');
+    }
     const id = `file-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
     const record: StoredFile = {
       id,
@@ -1400,7 +1449,7 @@ export const identityHandlers = [
       originalName: file.name || 'untitled',
       mimeType,
       sizeBytes: file.size,
-      sha256: `${Date.now().toString(16).padEnd(64, 'a').slice(0, 64)}`,
+      sha256,
       category,
       uploaderId: 'admin',
       uploaderName: '系统管理员',
@@ -1408,6 +1457,7 @@ export const identityHandlers = [
       downloadUrl: `/api/files/${id}/content?download=1`,
       createdAt: nowIso(),
     };
+    if (key) writeReceipts.set(key, { fingerprint, resourceId: id });
     fileBlobsStore.set(id, file);
     filesStore.unshift(record);
     return HttpResponse.json({ data: record }, { status: 201 });

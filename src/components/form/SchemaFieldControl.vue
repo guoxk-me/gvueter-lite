@@ -59,6 +59,8 @@ export interface RuntimeFormField {
   readonly hidden?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
   readonly disabled?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
   readonly readonly?: boolean | ((row: Readonly<Record<string, unknown>>) => boolean);
+  readonly submitWhenHidden?: boolean;
+  readonly submitWhenDisabled?: boolean;
   readonly rule?: z.ZodType;
 }
 

@@ -61,8 +61,9 @@ const isUploadingAvatar = shallowRef(false);
 const revokingId = shallowRef<string | null>(null);
 const revokingOthers = shallowRef(false);
 
+// AI modified: revocations must invalidate the same list used by the dashboard and top bar.
 const sessionsQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'profile-own-sessions']),
+  queryKey: computed(() => [authContextKey.value, 'dashboard-sessions']),
   queryFn: ({ signal }) => listAuthSessions(signal),
   enabled: computed(() => Boolean(authContextKey.value) && activeTab.value === 'devices'),
 });
@@ -285,7 +286,7 @@ async function handleRevokeSession(id: string) {
     await revokeAuthSession(id);
     toast.success(t('pages.profile.deviceRevoked'));
     await queryClient.invalidateQueries({
-      queryKey: [authContextKey.value, 'profile-own-sessions'],
+      queryKey: [authContextKey.value, 'dashboard-sessions'],
     });
   } catch {
     toast.error(t('pages.profile.deviceRevokeFailed'));
@@ -301,7 +302,7 @@ async function handleRevokeOtherSessions() {
     await revokeOtherAuthSessions();
     toast.success(t('pages.profile.otherDevicesRevoked'));
     await queryClient.invalidateQueries({
-      queryKey: [authContextKey.value, 'profile-own-sessions'],
+      queryKey: [authContextKey.value, 'dashboard-sessions'],
     });
   } catch {
     toast.error(t('pages.profile.deviceRevokeFailed'));

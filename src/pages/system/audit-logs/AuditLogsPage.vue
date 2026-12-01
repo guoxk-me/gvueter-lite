@@ -139,11 +139,13 @@ const columns = computed<readonly DataTableColumn<AuditLogRecord>[]>(() => [
 ]);
 
 function parseDateRange(raw: string): { dateFrom?: string; dateTo?: string } {
-  if (!raw || !raw.includes('~')) return {};
-  const [start, end] = raw.split('~').map((part) => part.trim());
-  const dateFrom = start ? new Date(`${start}T00:00:00`).toISOString() : undefined;
-  const dateTo = end ? new Date(`${end}T23:59:59.999`).toISOString() : undefined;
-  return { dateFrom, dateTo };
+  // AI modified: the range picker submits calendar dates with the shared range separator.
+  const [start, end] = raw.split(' 至 ');
+  if (!start || !end) return {};
+  return {
+    dateFrom: new Date(`${start}T00:00:00`).toISOString(),
+    dateTo: new Date(`${end}T23:59:59.999`).toISOString(),
+  };
 }
 
 const query = (request: TableRequest<AuditLogSearch, undefined>): TableQuery<AuditLogRecord> => {

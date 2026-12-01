@@ -376,6 +376,12 @@ test('clearable inputs, searchable combobox select and number-range validation w
   expect(save).not.toHaveBeenCalled();
 
   await maxInput.setValue('9000');
+  await minInput.setValue('abc');
+  await minInput.trigger('blur');
+  expect((await handle.submit()).status).toBe('validation-failed');
+  expect((minInput.element as HTMLInputElement).value).toBe('abc');
+  expect(save).not.toHaveBeenCalled();
+  await minInput.setValue('6000');
   await flushPromises();
   const outcome = await handle.submit();
   expect(outcome.status).toBe('success');
@@ -783,7 +789,12 @@ test('async optionsSource supports lazy open, retry without clearing value, pagi
   });
   const save = vi.fn(async (values: unknown) => values);
   let shouldFail = true;
+  let shouldFailSecondPage = true;
   const fetchPage = vi.fn(async ({ pageParam }: { pageParam: number }) => {
+    if (pageParam === 2 && shouldFailSecondPage) {
+      shouldFailSecondPage = false;
+      throw new Error('second page unavailable');
+    }
     if (shouldFail) {
       shouldFail = false;
       throw new Error('options network error');
@@ -872,8 +883,68 @@ test('async optionsSource supports lazy open, retry without clearing value, pagi
   expect(loadMoreBtn).not.toBeNull();
   loadMoreBtn?.click();
   await flushPromises();
+  expect(document.body.textContent).toContain('second page unavailable');
+  document.querySelector<HTMLButtonElement>('[data-slot="select-append-error"] button')!.click();
+  await flushPromises();
+  expect(fetchPage.mock.calls.map(([request]) => request.pageParam)).toEqual([1, 1, 2, 2]);
   expect(document.body.textContent).toContain('项目三');
   expect(document.querySelector('[data-slot="select-load-more"]')).toBeNull();
 
   queryClient.clear();
+});
+
+test('array submissions evaluate hidden and disabled children against each row', async () => {
+  const submit = vi.fn();
+  const rows = [
+    { visible: false, profile: { note: 'private' }, code: 'locked', reference: 'kept' },
+    { visible: true, profile: { note: 'public' }, code: 'locked', reference: 'kept' },
+  ];
+  const wrapper = form({
+    initialValues: { rows },
+    fields: [
+      {
+        name: 'rows',
+        label: 'Rows',
+        control: 'field-array',
+        props: {
+          createItem: () => rows[0],
+          itemFields: [
+            {
+              name: 'profile.note',
+              label: 'Note',
+              control: 'input',
+              hidden: (row: { visible: boolean }) => !row.visible,
+            },
+            { name: 'code', label: 'Code', control: 'input', disabled: true },
+            {
+              name: 'reference',
+              label: 'Reference',
+              control: 'input',
+              disabled: true,
+              submitWhenDisabled: true,
+            },
+          ],
+        },
+      },
+    ],
+    submit,
+  });
+  expect((await (wrapper.vm as unknown as FormHandle).submit()).status).toBe('success');
+  expect(submit).toHaveBeenCalledWith({
+    rows: [
+      { visible: false, profile: {}, reference: 'kept' },
+      { visible: true, profile: { note: 'public' }, reference: 'kept' },
+    ],
+  });
+  expect(rows[0]?.profile.note).toBe('private');
+});
+
+test('removing an invalid field releases its validation error', async () => {
+  const submit = vi.fn();
+  const wrapper = form({ initialValues: { name: '', enabled: true }, fields, submit });
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect((await handle.submit()).status).toBe('validation-failed');
+  await wrapper.setProps({ fields: [fields[1]] });
+  expect((await handle.submit()).status).toBe('success');
+  expect(submit).toHaveBeenCalledOnce();
 });

@@ -162,6 +162,19 @@ test('super admin can inspect and filter audit logs and expand detail payload', 
 
   await failedRow.getByRole('button').first().click();
   await expect(page.getByText('INVALID_CREDENTIALS')).toBeVisible();
+  await page.locator('[data-date-trigger]').click();
+  await page.getByRole('button', { name: '最近 7 天' }).click();
+  const filtered = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname.endsWith('/audit-logs') &&
+      url.searchParams.has('dateFrom') &&
+      url.searchParams.has('dateTo')
+    );
+  });
+  await page.getByRole('button', { name: '查询', exact: true }).click();
+  const params = new URL((await filtered).url()).searchParams;
+  expect(Date.parse(params.get('dateFrom')!)).toBeLessThan(Date.parse(params.get('dateTo')!));
 });
 
 test('super admin can manage dictionary types and items in master-detail layout', async ({
@@ -314,6 +327,10 @@ test('super admin can upload, inspect, and delete files in file storage page', a
 
   const uploadedRow = page.locator('tbody tr', { hasText: 'release-notes.txt' });
   await expect(uploadedRow).toBeVisible();
+  const keyword = page.getByLabel('关键词', { exact: true });
+  await keyword.fill('release-notes');
+  await keyword.press('Enter');
+  await expect(completed).toHaveCount(0);
 
   await uploadedRow
     .getByRole('button', { name: /更多|删除/ })
@@ -325,6 +342,9 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   }
   await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
   await expect(page.locator('tbody tr', { hasText: 'release-notes.txt' })).toHaveCount(0);
+  await page.getByRole('button', { name: '重置', exact: true }).click();
+  await expect(completed).toBeVisible();
+  await expect(uploadedRow).toHaveCount(0);
 });
 
 test('super admin can manage department tree, leaders, members, and reorder', async ({ page }) => {
@@ -378,6 +398,37 @@ test('super admin can manage department tree, leaders, members, and reorder', as
   const chenRow = page.locator('tbody tr', { hasText: 'chen.mo' });
   await expect(chenRow).toBeVisible();
   const removeBtn = chenRow.getByRole('button', { name: /更多|移出部门/ }).last();
+  const memberCheckbox = chenRow.getByRole('checkbox');
+  await memberCheckbox.click();
+  await page.getByRole('button', { name: '批量调岗' }).click();
+  await expect(page.getByRole('dialog', { name: '调整所属部门' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(memberCheckbox).toBeChecked();
+  await page.getByRole('button', { name: '批量移出', exact: true }).click();
+  const removal = page.getByRole('dialog');
+  await page.evaluate(() => {
+    // AI modified: fail the next transfer before dispatch so the selected member can be retried.
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (
+      method,
+      url,
+      async: boolean = true,
+      username?: string | null,
+      password?: string | null,
+    ) {
+      if (String(url).endsWith('/departments/members/transfer')) {
+        XMLHttpRequest.prototype.open = open;
+        throw new Error('transfer unavailable');
+      }
+      return open.call(this, method, url, async, username, password);
+    };
+  });
+  await removal.getByRole('button', { name: /确认.*批量移出/ }).click();
+  await expect(removal.getByRole('alert')).toBeVisible();
+  await removal.getByRole('button', { name: '取消' }).click();
+  await expect(memberCheckbox).toBeChecked();
+  await memberCheckbox.click();
   await removeBtn.click();
   const menuRemove = page.getByRole('menuitem', { name: '移出部门' });
   if ((await menuRemove.count()) > 0) {

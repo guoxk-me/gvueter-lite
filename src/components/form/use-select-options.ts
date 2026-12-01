@@ -450,7 +450,10 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
 
   async function retry() {
     if (infiniteObserver) {
-      await infiniteObserver.refetch();
+      // AI modified: an append failure leaves earlier pages cached; retry the missing page.
+      if (infiniteObserver.getCurrentResult().isFetchNextPageError)
+        await infiniteObserver.fetchNextPage();
+      else await infiniteObserver.refetch();
       return;
     }
     if (listObserver) {

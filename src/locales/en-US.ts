@@ -266,6 +266,8 @@ export const enUS: LocaleMessages<MessageSchema> = {
     stillUncertain: 'Write outcome is still uncertain. Related writes remain protected.',
     verifyFailed: 'Verification failed. Related writes remain protected.',
     cannotSend: 'Cannot send request right now. Check your session and network.',
+    retryWithReceipt:
+      'The write is unconfirmed. Retrying the same content will reuse the original operation ID.',
     pendingConflict: 'Previous operation outcome is pending confirmation. Please verify first.',
     identityInvalidated: 'The account session for this operation is no longer active.',
     outcomeUncertain:

@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createMemoryHistory } from 'vue-router';
-import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { beforeEach, afterEach, expect, test, vi } from 'vite-plus/test';
 import { createAppRouter } from './router';
 import App from './App.vue';
+import { apiClient } from './api/auth';
 import { createSession, sessionKey } from './auth/session';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
 import { installSessionNavigation } from './router/session-navigation';
@@ -14,6 +15,30 @@ import {
 import { i18n, setAppLocale } from './locales';
 
 const cleanups: Array<() => void> = [];
+// AI modified: mount the real shell while keeping every API read inside the test.
+beforeEach(() => {
+  const requests: Record<string, unknown> = {
+    '/auth/sessions': { records: [], total: 0 },
+    '/users': { records: [], total: 0 },
+    '/roles': { records: [], total: 0 },
+    '/departments/tree': [],
+    '/dicts/options/notice_type': [],
+    '/notifications/unread-count': { unreadCount: 0 },
+  };
+  const unexpected: string[] = [];
+  const interceptor = apiClient.interceptors.request.use((config) => {
+    config.adapter = async () => {
+      const path = config.url ?? '';
+      if (!(path in requests)) unexpected.push(path);
+      return { config, status: 200, statusText: 'OK', headers: {}, data: { data: requests[path] } };
+    };
+    return config;
+  });
+  cleanups.push(() => {
+    apiClient.interceptors.request.eject(interceptor);
+    expect(unexpected).toEqual([]);
+  });
+});
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   setAppLocale('zh-CN');

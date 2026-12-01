@@ -378,7 +378,7 @@ function openEdit(node: DepartmentTreeNode) {
   drawerOpen.value = true;
 }
 
-async function invalidateDepartmentData() {
+async function invalidateDepartmentData(clearSelection = true) {
   await queryClient.invalidateQueries({
     predicate: (entry) =>
       Array.isArray(entry.queryKey) &&
@@ -388,7 +388,7 @@ async function invalidateDepartmentData() {
         entry.queryKey.includes('department-member-candidates') ||
         entry.queryKey.includes('department-leader-options')),
   });
-  membersTableRef.value?.clearSelection();
+  if (clearSelection) membersTableRef.value?.clearSelection();
   await membersTableRef.value?.refresh();
 }
 
@@ -458,24 +458,18 @@ async function confirmDeleteDepartment() {
   }
 }
 
-async function removeMembersFromDepartment(userIds: readonly string[]) {
+async function removeMembersFromDepartment(userIds: readonly string[], isBatch = false) {
   if (!userIds.length) return;
-  try {
-    const result = await transferDepartmentMembers({
-      userIds,
-      targetDepartmentId: null,
-    });
+  // AI modified: let the action owner keep its confirmation and selection on failure.
+  const result = await transferDepartmentMembers({
+    userIds,
+    targetDepartmentId: null,
+  });
+  if (!isBatch)
     toast.success(
       t('pages.system.departments.messages.membersRemoved', { count: result.updatedCount }),
     );
-    await invalidateDepartmentData();
-  } catch (error) {
-    toast.error(
-      error instanceof Error
-        ? error.message
-        : t('pages.system.departments.messages.memberActionFailed'),
-    );
-  }
+  await invalidateDepartmentData(!isBatch);
 }
 
 const searchDefaults: MemberSearch = { keyword: '' };
@@ -578,15 +572,7 @@ const membersQuery = (
 
 const batchActions = computed<readonly TableBatchAction<AdminUser>[]>(() => {
   if (!canManageDepartments.value) return [];
-  const actions: TableBatchAction<AdminUser>[] = [
-    {
-      id: 'batch-transfer',
-      label: t('pages.system.departments.actions.batchTransfer'),
-      execute: async (ids) => {
-        transferUserIds.value = ids.map(String);
-      },
-    },
-  ];
+  const actions: TableBatchAction<AdminUser>[] = [];
   if (selectedView.value !== 'unassigned') {
     actions.push({
       id: 'batch-remove',
@@ -594,7 +580,7 @@ const batchActions = computed<readonly TableBatchAction<AdminUser>[]>(() => {
       variant: 'destructive',
       eligible: (row) => Boolean(row.departmentId),
       execute: async (ids) => {
-        await removeMembersFromDepartment(ids.map(String));
+        await removeMembersFromDepartment(ids.map(String), true);
       },
     });
   }
@@ -967,13 +953,22 @@ function getInitial(name: string): string {
         :page-size="20"
         :page-size-options="[10, 20, 50]"
       >
-        <template #toolbar>
+        <template #toolbar="{ selectedIds }">
           <div
             class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 max-md:basis-full"
           >
             <p class="shrink-0 text-sm font-semibold">
               {{ tableHeading }}
             </p>
+            <!-- AI modified: the destination editor owns confirmation and clears selection only after saving. -->
+            <Button
+              v-if="canManageDepartments && selectedIds.length"
+              size="sm"
+              variant="outline"
+              @click="transferUserIds = selectedIds.map(String)"
+            >
+              {{ t('pages.system.departments.actions.batchTransfer') }}
+            </Button>
             <Label
               v-if="selectedDepartment"
               class="flex cursor-pointer items-center gap-2 text-xs font-normal text-muted-foreground"

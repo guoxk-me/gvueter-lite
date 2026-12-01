@@ -3,6 +3,59 @@ import { createSession, logoutPendingKey, type Session } from './session';
 import { sessionSchema, type AccountSession, type SessionGateway } from '../api/auth/contracts';
 import { ApiError } from '../http';
 import { createQueryRuntime } from '../query/runtime';
+import { AxiosError } from 'axios';
+import { apiClient, configureApiAuthBridge, listAuthSessions } from '../api/auth';
+
+test('only the current request context can invalidate a session or refresh its permissions', async () => {
+  const mismatch = vi.fn();
+  const denied = vi.fn();
+  let current = 'first';
+  let status = 409;
+  let dispatch!: () => void;
+  let deliver!: () => void;
+  const dispatched = new Promise<void>((resolve) => {
+    dispatch = resolve;
+  });
+  const response = new Promise<void>((resolve) => {
+    deliver = resolve;
+  });
+  configureApiAuthBridge({
+    getAuthContext: () => current,
+    onAuthContextMismatch: mismatch,
+    onAccessDenied: denied,
+  });
+  const interceptor = apiClient.interceptors.request.use((config) => {
+    config.adapter = async () => {
+      dispatch();
+      await response;
+      const code = status === 409 ? 'AUTH_CONTEXT_MISMATCH' : 'FORBIDDEN';
+      throw new AxiosError(code, undefined, config, undefined, {
+        config,
+        status,
+        statusText: code,
+        headers: {},
+        data: { code },
+      });
+    };
+    return config;
+  });
+  try {
+    const previous = listAuthSessions();
+    await dispatched;
+    current = 'second';
+    deliver();
+    await expect(previous).rejects.toMatchObject({ status: 409 });
+    expect(mismatch).not.toHaveBeenCalled();
+    await expect(listAuthSessions()).rejects.toMatchObject({ status: 409 });
+    expect(mismatch).toHaveBeenCalledOnce();
+    status = 403;
+    await expect(listAuthSessions()).rejects.toMatchObject({ status: 403 });
+    expect(denied).toHaveBeenCalledOnce();
+  } finally {
+    apiClient.interceptors.request.eject(interceptor);
+    configureApiAuthBridge(null);
+  }
+});
 
 const sessions: Session[] = [];
 afterEach(() => {

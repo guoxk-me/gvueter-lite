@@ -610,22 +610,27 @@ type DisabledOmission<F> = F extends { disabled: false | undefined }
       : true
     : false;
 type OmittedPath<F> = F extends { name: infer P extends string }
-  ? true extends HiddenOmission<F> | DisabledOmission<F>
-    ? P
-    : never
+  ?
+      | (true extends HiddenOmission<F> | DisabledOmission<F> ? P : never)
+      | (F extends {
+          control: 'field-array';
+          props: { itemFields: readonly [infer First, ...infer Rest] };
+        }
+          ? `${P}.${OmittedPath<First | Rest[number]>}`
+          : never)
   : never;
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;
+// AI modified: array rows use the same submission contract as their declared child fields.
+type SubmittedChild<V, P> = [P] extends [never]
+  ? V
+  : V extends readonly unknown[]
+    ? { [I in keyof V]: OptionalPaths<V[I], P> }
+    : V extends object
+      ? OptionalPaths<V, P>
+      : V;
 type OptionalPaths<T, P> = {
-  [K in keyof T as K extends P ? never : K]: K extends string
-    ? [T[K]] extends [readonly (string | number | object)[] | NumberRangeValue]
-      ? T[K]
-      : [T[K]] extends [string | boolean | number | null]
-        ? T[K]
-        : T[K] extends object
-          ? OptionalPaths<T[K], ChildPaths<P, K>>
-          : T[K]
-    : T[K];
-} & { [K in keyof T as K extends P ? K : never]?: T[K] };
+  [K in keyof T as K extends P ? never : K]: SubmittedChild<T[K], ChildPaths<P, K & string>>;
+} & { [K in keyof T as K extends P ? K : never]?: SubmittedChild<T[K], ChildPaths<P, K & string>> };
 // AI modified: only conditionally omitted paths become optional, including nested leaves.
 export type SubmitValues<T, F extends readonly FormField<T>[]> = OptionalPaths<
   T,

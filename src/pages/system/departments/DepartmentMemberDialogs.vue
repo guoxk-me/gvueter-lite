@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
+import { useInfiniteQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
 import { Search } from '@lucide/vue';
@@ -67,18 +67,22 @@ watch(addOpen, (open) => {
   }
 });
 
-const candidatesQuery = useQuery({
+// AI modified: keep searching beyond a first page that contains only current members.
+const candidatesQuery = useInfiniteQuery({
   queryKey: computed(() => [
     props.authContextKey,
     'department-member-candidates',
     addSearch.value.trim(),
   ]),
-  queryFn: ({ signal }) =>
+  initialPageParam: 1,
+  getNextPageParam: (last: Awaited<ReturnType<typeof listDepartmentMembers>>, pages) =>
+    last.records.length > 0 && pages.length * 100 < last.total ? pages.length + 1 : undefined,
+  queryFn: ({ signal, pageParam }) =>
     listDepartmentMembers(
       'all',
       {
         keyword: addSearch.value.trim() || undefined,
-        page: 1,
+        page: pageParam,
         pageSize: 100,
       },
       signal,
@@ -89,7 +93,7 @@ const candidatesQuery = useQuery({
 const candidateUsers = computed(() => {
   const targetId = props.addTargetDepartment?.id;
   if (!targetId) return [];
-  return (candidatesQuery.data.value?.records ?? []).filter(
+  return (candidatesQuery.data.value?.pages.flatMap((page) => page.records) ?? []).filter(
     (user) => user.departmentId !== targetId,
   );
 });
@@ -280,7 +284,11 @@ function getInitial(name: string): string {
           </div>
 
           <p
-            v-else-if="!candidateUsers.length"
+            v-else-if="
+              !candidateUsers.length &&
+              !candidatesQuery.hasNextPage.value &&
+              !candidatesQuery.isError.value
+            "
             class="py-8 text-center text-xs text-muted-foreground"
           >
             {{ t('pages.system.departments.dialogs.addMembersEmpty') }}
@@ -326,6 +334,20 @@ function getInitial(name: string): string {
               </Badge>
             </li>
           </ul>
+          <Button
+            v-if="candidatesQuery.hasNextPage.value || candidatesQuery.isError.value"
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="candidatesQuery.isFetching.value"
+            @click="
+              candidatesQuery.hasNextPage.value
+                ? candidatesQuery.fetchNextPage()
+                : candidatesQuery.refetch()
+            "
+          >
+            {{ candidatesQuery.isError.value ? t('common.retry') : t('form.select.loadMore') }}
+          </Button>
         </div>
       </div>
 

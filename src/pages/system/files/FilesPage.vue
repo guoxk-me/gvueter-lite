@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { Copy, Download, Eye, FileText, Image as ImageIcon, Upload } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { Badge } from '@/components/ui/badge';
@@ -17,13 +17,14 @@ import {
   DataTable,
   TableRowActions,
   type DataTableColumn,
-  type DataTableHandle,
   type TableQuery,
   type TableRequest,
   type TableRowAction,
 } from '@/components/table';
 import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
+import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
+import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
 import { deleteStoredFile, listStoredFiles, uploadStoredFile, type StoredFile } from '@/api/files';
 
@@ -34,7 +35,6 @@ interface FileSearch {
 
 const { t } = useAppI18n();
 const runtime = useQueryRuntime();
-const tableRef = useTemplateRef<DataTableHandle<StoredFile>>('tableRef');
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const uploadDialogOpen = shallowRef(false);
@@ -203,16 +203,25 @@ async function handleFilesSelected(files: File[]) {
   try {
     for (const file of files) {
       batch.signal.throwIfAborted();
-      await uploadStoredFile(file, {
-        authContext,
-        signal: batch.signal,
-        onProgress: (percent) => {
-          if (!batch.signal.aborted)
-            uploadProgress.value = Math.round(
-              ((uploadedCount + percent / 100) / files.length) * 100,
-            );
-        },
-      });
+      await confirmWrite(
+        runtime,
+        'upload-file',
+        async () =>
+          writeFingerprint(JSON.stringify([file.name, file.type, await writeFingerprint(file)])),
+        (operationId) =>
+          uploadStoredFile(file, {
+            operationId,
+            authContext,
+            signal: batch.signal,
+            onProgress: (percent) => {
+              if (!batch.signal.aborted)
+                uploadProgress.value = Math.round(
+                  ((uploadedCount + percent / 100) / files.length) * 100,
+                );
+            },
+          }),
+        (id, context) => hasWriteReceipt('upload-file', id, context),
+      );
       uploadedCount++;
     }
   } catch (error) {
@@ -253,10 +262,14 @@ function downloadFile(row: StoredFile) {
 }
 
 async function handleDelete(row: StoredFile) {
+  const queryKey = [authContextKey.value, 'system-files'];
   try {
     await deleteStoredFile(row.id);
+    if (queryKey[0] !== authContextKey.value) return;
     toast.success(t('pages.system.files.deleteSuccess'));
-    await tableRef.value?.refresh();
+    // AI modified: revisiting a cached filter must not briefly display the deleted file.
+    runtime.client.removeQueries({ queryKey, type: 'inactive' });
+    await runtime.client.invalidateQueries({ queryKey });
   } catch {
     toast.error(t('pages.system.files.deleteFailed'));
   }
@@ -305,7 +318,6 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
 <template>
   <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
     <DataTable
-      ref="tableRef"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="system-files"

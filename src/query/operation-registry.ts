@@ -58,6 +58,14 @@ export function createOperationRegistry(
     }
   }
   function restore(accountId: string) {
+    // AI modified: a failed storage write must not erase newer in-memory recovery markers.
+    if (pending.value.length) {
+      pending.value = pending.value
+        .filter((op) => op.accountId === accountId)
+        .map((op) => ({ ...op, status: 'unknown' }));
+      persist();
+      return;
+    }
     let raw: string | null | undefined;
     try {
       raw = storage?.getItem(operationStorageKey);

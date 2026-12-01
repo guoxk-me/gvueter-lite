@@ -30,6 +30,8 @@ import {
   type SelectPaginatedOptionsSource,
 } from '@/components/form';
 import { useAppI18n } from '@/locales';
+import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
+import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
 import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
 import { listDictOptions, type DictOption } from '@/api/dicts';
@@ -427,14 +429,21 @@ async function handleSubmit(values: AnnouncementFormValues) {
     toast.error(t('pages.system.announcements.validation.usersRequired'));
     throw new Error(t('pages.system.announcements.validation.usersRequired'));
   }
-  await publishAnnouncement({
+  const announcement = {
     title: values.title.trim(),
     category: values.category.trim(),
     targetScope: values.targetScope,
-    targetIds,
+    targetIds: [...new Set(targetIds)].sort(),
     linkUrl: values.linkUrl.trim() || null,
     content: values.content.trim(),
-  });
+  };
+  await confirmWrite(
+    runtime,
+    'publish-announcement',
+    () => writeFingerprint(JSON.stringify(announcement)),
+    (id, context) => publishAnnouncement(announcement, id, context),
+    (id, context) => hasWriteReceipt('publish-announcement', id, context),
+  );
   toast.success(t('pages.system.announcements.publishSuccess'));
   await invalidateNotificationQueries();
   await tableRef.value?.refresh();

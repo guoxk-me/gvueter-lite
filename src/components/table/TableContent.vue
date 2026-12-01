@@ -965,11 +965,13 @@ function nextSortLabel(column: DataTableColumn<T>) {
                         :title="column.title"
                         :has-explicit-width="Boolean(column.width || tableWidth)"
                       />
-                      <span
+                      <!-- AI modified: the copy action supports native keyboard activation. -->
+                      <Button
                         v-if="column.copyable && cellText(column, row.record)"
                         data-slot="cell-copy-trigger"
-                        role="button"
-                        tabindex="-1"
+                        type="button"
+                        variant="ghost"
+                        size="icon"
                         :aria-label="
                           copiedCellKey === `${row.id}:${column.id}`
                             ? t('table.content.copiedCell', { title: column.title })
@@ -990,7 +992,7 @@ function nextSortLabel(column: DataTableColumn<T>) {
                           aria-hidden="true"
                         />
                         <Copy v-else class="size-3" aria-hidden="true" />
-                      </span>
+                      </Button>
                       <span
                         v-if="
                           isTree &&
@@ -1364,7 +1366,8 @@ th[data-fixed='right'] > .column-resizer::after {
     background-color 150ms ease,
     color 150ms ease;
 }
-td:hover .cell-copy-trigger {
+td:hover .cell-copy-trigger,
+.cell-copy-trigger:focus-visible {
   opacity: 0.75;
 }
 .cell-copy-trigger:hover {

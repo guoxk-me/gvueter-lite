@@ -74,25 +74,16 @@ function syncPendingFlag() {
 }
 
 watch(
-  () => [props.context.value.min, props.context.value.max] as const,
-  ([nextMin, nextMax]) => {
-    const parsedMin = parseDraft(minText.value);
-    if (
-      parsedMin.kind !== 'partial' &&
-      (parsedMin.kind === 'valid' ? parsedMin.value : null) !== nextMin
-    ) {
-      minText.value = formatNumber(nextMin);
-      minPending.value = false;
-    }
-    const parsedMax = parseDraft(maxText.value);
-    if (
-      parsedMax.kind !== 'partial' &&
-      (parsedMax.kind === 'valid' ? parsedMax.value : null) !== nextMax
-    ) {
-      maxText.value = formatNumber(nextMax);
-      maxPending.value = false;
-    }
-    syncPendingFlag();
+  () => [props.context.value.min, props.context.value.max, props.context.draftPending] as const,
+  ([min, max, pending]) => {
+    // AI modified: retain each invalid bound until the user corrects it or the form resets the draft.
+    if (!pending) minPending.value = maxPending.value = false;
+    if (!minPending.value && parseDraft(minText.value).value !== (min ?? undefined))
+      minText.value = formatNumber(min);
+    if (!maxPending.value && parseDraft(maxText.value).value !== (max ?? undefined))
+      maxText.value = formatNumber(max);
+    if (!pending && min === null) minText.value = '';
+    if (!pending && max === null) maxText.value = '';
   },
 );
 
@@ -124,22 +115,6 @@ function handleInput(bound: 'min' | 'max', nextRaw: string) {
   if (bound === 'min') minPending.value = true;
   else maxPending.value = true;
   syncPendingFlag();
-}
-
-function handleBlur(bound: 'min' | 'max') {
-  const currentText = bound === 'min' ? minText.value : maxText.value;
-  const parsed = parseDraft(currentText);
-  if (parsed.kind === 'partial' || parsed.kind === 'invalid') {
-    if (bound === 'min') {
-      minText.value = formatNumber(props.context.value.min);
-      minPending.value = false;
-    } else {
-      maxText.value = formatNumber(props.context.value.max);
-      maxPending.value = false;
-    }
-    syncPendingFlag();
-  }
-  props.context.blur();
 }
 
 function clearRange() {
@@ -176,7 +151,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :aria-describedby="describedBy"
       class="min-w-0 flex-1 tabular-nums"
       @update:model-value="(next) => handleInput('min', String(next))"
-      @blur="handleBlur('min')"
+      @blur="context.blur()"
     />
     <span aria-hidden="true" class="shrink-0 text-xs text-muted-foreground">{{
       t('form.numberRange.separator')
@@ -194,7 +169,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :aria-describedby="describedBy"
       class="min-w-0 flex-1 tabular-nums"
       @update:model-value="(next) => handleInput('max', String(next))"
-      @blur="handleBlur('max')"
+      @blur="context.blur()"
     />
     <span v-if="suffix" aria-hidden="true" class="shrink-0 text-xs text-muted-foreground">{{
       suffix

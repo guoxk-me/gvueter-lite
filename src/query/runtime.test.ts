@@ -2,7 +2,37 @@ import { expect, test, vi } from 'vite-plus/test';
 import { QueryObserver } from '@tanstack/vue-query';
 import { shallowRef } from 'vue';
 import { createQueryRuntime, type QueryIdentity } from './runtime';
+import { confirmWrite } from './confirmed-write';
 import { ApiError } from '@/http/api-error';
+
+test('a retry after session recovery and reload reuses the original write receipt', async () => {
+  const account = { accountId: 'a', context: 'a1' };
+  const identity = shallowRef<QueryIdentity | null>(account);
+  const hasLeftSession = shallowRef(false);
+  const options = { identity, hasLeftSession, storage: sessionStorage, notify: vi.fn() };
+  sessionStorage.clear();
+  const first = createQueryRuntime(options);
+  const write = vi
+    .fn<(id: string, context: string) => Promise<void>>()
+    .mockRejectedValue(new Error('lost response'));
+  const verify = vi.fn().mockResolvedValue(false);
+  const fingerprint = async () => 'same-content';
+  await expect(
+    confirmWrite(first, 'upload-file', fingerprint, write, verify),
+  ).rejects.toMatchObject({ code: 'WRITE_RECEIPT_PENDING' });
+  const original = write.mock.calls[0]!;
+  identity.value = null;
+  identity.value = account;
+  expect(first.operations.pending.value[0]?.operationId).toBe(original[0]);
+  first.dispose();
+  const resumed = createQueryRuntime(options);
+  verify.mockResolvedValue(true);
+  await confirmWrite(resumed, 'upload-file', fingerprint, write, verify);
+  expect(write.mock.calls).toEqual([original, original]);
+  expect(verify).toHaveBeenLastCalledWith(original[0], 'a1');
+  expect(resumed.operations.pending.value).toHaveLength(0);
+  resumed.dispose();
+});
 
 test('two observers share one terminal error and exactly one retry', async () => {
   const notify = vi.fn();

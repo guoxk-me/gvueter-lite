@@ -1,5 +1,5 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { createApp } from 'vue';
+import { computed, createApp } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
@@ -49,7 +49,7 @@ async function start() {
   configureApiAuthBridge({
     getAuthContext: () => session.account.value?.authContext ?? null,
     onAuthContextMismatch: () => session.changedElsewhere(),
-    onUnauthorized: () => {
+    onAccessDenied: () => {
       if (session.status.value === 'authenticated') {
         void session.restore(true);
       }
@@ -57,6 +57,9 @@ async function start() {
   });
   const runtime = createQueryRuntime({
     identity: session.identity,
+    hasLeftSession: computed(() =>
+      ['anonymous', 'signing-out', 'logout-pending', 'changed'].includes(session.status.value),
+    ),
     storage,
     notify: (message, tone = 'error') => toast[tone](message),
   });

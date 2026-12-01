@@ -101,13 +101,11 @@ const form = useForm({
       return;
     }
     const snapshot = copySnapshot(values.value);
-    for (const field of props.fields) {
-      if (
-        (state(field.hidden) && !field.submitWhenHidden) ||
-        (state(field.disabled) && !field.submitWhenDisabled)
-      )
-        omitField(snapshot, field.name);
-    }
+    omitInactiveFields(
+      values.value,
+      snapshot,
+      props.fields as unknown as readonly RuntimeFormField[],
+    );
     const saved = await props.submit(snapshot as SubmitValues<T, F>);
     outcome = { status: 'success', saved };
   },
@@ -127,6 +125,33 @@ const dirtyFieldNames = computed<readonly string[]>(() =>
 const isDirty = computed(
   () => drafts.value.size > 0 || snapshotKey(values.value) !== snapshotKey(baseline.value),
 );
+// AI modified: evaluate submission rules against the intact row before omitting fields from its copy.
+function omitInactiveFields(
+  model: object,
+  submission: object,
+  fields: readonly RuntimeFormField[],
+) {
+  const row = model as Readonly<Record<string, unknown>>;
+  for (const field of fields) {
+    const hidden = typeof field.hidden === 'function' ? field.hidden(row) : field.hidden;
+    const disabled = typeof field.disabled === 'function' ? field.disabled(row) : field.disabled;
+    if ((hidden && !field.submitWhenHidden) || (disabled && !field.submitWhenDisabled)) {
+      omitField(submission, field.name);
+    } else if (field.control === 'field-array') {
+      const rows = readField(model, field.name);
+      const submittedRows = readField(submission, field.name);
+      if (isObjectArray(rows) && isObjectArray(submittedRows)) {
+        rows.forEach((child, index) =>
+          omitInactiveFields(
+            child,
+            submittedRows[index]!,
+            field.props?.itemFields as readonly RuntimeFormField[],
+          ),
+        );
+      }
+    }
+  }
+}
 function state(condition?: FieldState<T>): boolean {
   return typeof condition === 'function' ? condition(values.value) : Boolean(condition);
 }
@@ -249,7 +274,10 @@ async function checkField(field: FormField<T>) {
   const before = revision;
   const currentValue = readField(values.value, field.name);
   const builtInErrors: string[] = [];
-  if (field.control === 'number' && drafts.value.has(field.name)) {
+  if (
+    (field.control === 'number' || field.control === 'number-range') &&
+    drafts.value.has(field.name)
+  ) {
     builtInErrors.push(t('form.number.invalid'));
   }
   if (field.control === 'pin-input' && drafts.value.has(field.name)) {
@@ -298,7 +326,8 @@ async function validate() {
   if (!alive || !props.active) return false;
   await Promise.all([Promise.all(props.fields.map(checkField)), checkCrossRules()]);
   return (
-    Object.values(errors.value).every((messages) => !messages.length) &&
+    // AI modified: errors belonging to removed schema fields cannot block a valid submission.
+    props.fields.every((field) => !errors.value[field.name]?.length) &&
     Object.values(crossErrors.value).every((messages) => !messages.length) &&
     !props.fields.some((field) => participates(field) && drafts.value.has(field.name))
   );
@@ -365,7 +394,9 @@ async function submit(): Promise<SubmitOutcome<R>> {
         fieldErrors[name] = text;
       else unlocated.push(text);
     }
-    if (failure.kind === 'unknown') hasUnknownOutcome.value = true;
+    // AI modified: only a write protected by a durable server receipt can safely retry an unknown result.
+    if (failure.kind === 'unknown' && failure.code !== 'WRITE_RECEIPT_PENDING')
+      hasUnknownOutcome.value = true;
     serverErrors.value = fieldErrors;
     message.value = unlocated.length
       ? unlocated.join('；')

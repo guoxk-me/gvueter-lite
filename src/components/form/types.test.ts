@@ -107,6 +107,24 @@ const crossRules = [
 ] as const satisfies readonly FormCrossRule<Profile>[];
 void crossRules;
 
+test('conditional array children become optional in the submitted row type', () => {
+  type Roster = { members: { email: string; name: string }[] };
+  const memberFields = [
+    {
+      name: 'members',
+      label: 'Members',
+      control: 'field-array',
+      props: {
+        createItem: () => ({ email: '', name: '' }),
+        itemFields: [{ name: 'email', label: 'Email', control: 'input', disabled: true }],
+      },
+    },
+  ] as const satisfies readonly FormField<Roster>[];
+  type Member = SubmitValues<Roster, typeof memberFields>['members'][number];
+  expectTypeOf<Member['email']>().toEqualTypeOf<string | undefined>();
+  expectTypeOf<Member['name']>().toEqualTypeOf<string>();
+});
+
 test('conditional submission preserves required siblings and nested path types', () => {
   type Submitted = SubmitValues<Profile, typeof fields>;
   expectTypeOf<Submitted['name']>().toEqualTypeOf<string>();

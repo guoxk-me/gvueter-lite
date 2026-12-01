@@ -241,14 +241,21 @@ for (const width of [320, 390]) {
 
 test('plain cells stay out of Tab order while clipped text supports keyboard, touch and Escape', async ({
   page,
+  context,
 }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openScene(page, 'fixed-table');
   const first = rows(page).first();
-  await expect(first.locator('td[data-column="id"] button')).toHaveCount(0);
+  const copy = first.locator('td[data-column="id"] [data-slot="cell-copy-trigger"]');
   await expect(first.locator('td[data-column="owner"] button')).toHaveCount(0);
   await expect(page.locator('tbody span[tabindex="0"]')).toHaveCount(0);
   const lastHeaderButton = page.locator('thead').getByRole('button').last();
   await lastHeaderButton.focus();
+  await page.keyboard.press('Tab');
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(copy).toHaveClass(/is-copied/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('ORD-001');
   await page.keyboard.press('Tab');
   const remark = first.getByRole('button', { name: /^备注：/ });
   await expect(remark).toBeFocused();

@@ -256,6 +256,7 @@ export const zhCN = {
     stillUncertain: '尚无法确认写入结果，相关写入继续受保护。',
     verifyFailed: '核实失败，相关写入继续受保护。',
     cannotSend: '当前无法发送，请检查身份和网络。',
+    retryWithReceipt: '写入结果待确认。重试相同内容将沿用原操作编号。',
     pendingConflict: '先前操作结果待确认，请先核实。',
     identityInvalidated: '操作所属身份已失效。',
     outcomeUncertain: '保存结果待确认。可以关闭窗口，请先核实后再进行相关操作。',

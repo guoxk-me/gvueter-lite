@@ -44,14 +44,20 @@ test('zh-CN and en-US dictionaries declare the exact same leaf keys', () => {
   expect(collectKeys(enUS)).toEqual(collectKeys(zhCN));
 });
 
-test('setAppLocale switches runtime translations and updates document lang', () => {
+test('setAppLocale switches runtime translations and updates document lang', async () => {
   setAppLocale('zh-CN');
   expect(getCurrentLocale()).toBe('zh-CN');
   expect(document.documentElement.lang).toBe('zh-CN');
   expect(t('nav.pages.home')).toBe('首页');
 
-  setAppLocale('en-US');
+  await setAppLocale('en-US');
   expect(getCurrentLocale()).toBe('en-US');
   expect(document.documentElement.lang).toBe('en-US');
   expect(t('nav.pages.home')).toBe('Home');
+});
+
+test('the latest language selection wins concurrent loads', async () => {
+  await Promise.all([setAppLocale('en-US'), setAppLocale('zh-CN')]);
+  expect(getCurrentLocale()).toBe('zh-CN');
+  expect(t('nav.pages.home')).toBe('首页');
 });

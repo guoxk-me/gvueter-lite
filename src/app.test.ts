@@ -117,6 +117,7 @@ async function openApp(path = '/') {
     },
   });
   cleanups.push(() => wrapper.unmount());
+  await vi.dynamicImportSettled();
   await flushPromises();
   async function revokePagePermissions() {
     account = { ...account, user: { ...account.user, isSuperAdmin: false, permissions: [] } };
@@ -133,6 +134,7 @@ test('login has a standalone layout and returning home restores the existing she
   expect(document.title).toBe(`登录 · ${brand.name} ${brand.edition}`);
   await session.login({ username: 'demo-user', password: 'demo-only', remember: false });
   await router.replace('/');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(wrapper.get('h1').text()).toBe('首页');
   expect(wrapper.find('aside').exists()).toBe(true);

@@ -1,8 +1,7 @@
 import { getCurrentInstance } from 'vue';
 import { createI18n, useI18n } from 'vue-i18n';
 import { supportedLocales, type AppLocale, type LocalePreference } from './types.ts';
-import { zhCN, type MessageSchema } from './zh-CN.ts';
-import { enUS } from './en-US.ts';
+import type { MessageSchema } from './zh-CN.ts';
 
 export { supportedLocales, type AppLocale, type LocalePreference, type MessageSchema };
 
@@ -36,10 +35,6 @@ export const i18n = createI18n<[MessageSchema], AppLocale, false>({
   legacy: false,
   locale: 'zh-CN',
   fallbackLocale: 'zh-CN',
-  messages: {
-    'zh-CN': zhCN,
-    'en-US': enUS,
-  },
 });
 
 type GlobalComposer = typeof i18n.global;
@@ -48,7 +43,18 @@ export function getCurrentLocale(): AppLocale {
   return i18n.global.locale.value;
 }
 
-export function setAppLocale(locale: AppLocale) {
+let requestedLocale: AppLocale = 'zh-CN';
+const installedLocales = new Set<AppLocale>();
+export async function setAppLocale(locale: AppLocale) {
+  requestedLocale = locale;
+  if (!installedLocales.has(locale)) {
+    const messages =
+      locale === 'zh-CN' ? (await import('./zh-CN.ts')).zhCN : (await import('./en-US.ts')).enUS;
+    i18n.global.setLocaleMessage(locale, messages);
+    installedLocales.add(locale);
+  }
+  // AI modified: a slower download must never overwrite a newer language choice.
+  if (locale !== requestedLocale) return;
   i18n.global.locale.value = locale;
   if (typeof document !== 'undefined') {
     document.documentElement.lang = locale;

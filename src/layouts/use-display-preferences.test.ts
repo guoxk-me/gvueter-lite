@@ -58,6 +58,30 @@ afterEach(() => {
   setAppLocale('zh-CN');
 });
 
+test('startup waits for the latest language if a superseded dictionary fails to load', async () => {
+  let failChinese!: (error: Error) => void;
+  let finishEnglish!: () => void;
+  const chinese = new Promise<void>((_, reject) => {
+    failChinese = reject;
+  });
+  const english = new Promise<void>((resolve) => {
+    finishEnglish = resolve;
+  });
+  const preferences = openPreferences({
+    applyLocale: (locale) => (locale === 'zh-CN' ? chinese : english),
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const ready = vi.fn();
+  const startup = preferences.waitForLocale().then(ready);
+  preferences.setLocale('en-US');
+  failChinese(new Error('interrupted download'));
+  await Promise.resolve();
+  expect(ready).not.toHaveBeenCalled();
+  finishEnglish();
+  await startup;
+  expect(ready).toHaveBeenCalledOnce();
+});
+
 test('persists only explicit overrides and resets by deleting the preference key', () => {
   localStorage.setItem(
     displayPreferencesKey,

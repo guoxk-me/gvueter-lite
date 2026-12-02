@@ -1,13 +1,10 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, inject, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { z } from 'zod';
-import { toast } from 'vue-sonner';
 
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
-import { FormDialog, type FormCrossRule, type FormField } from '@/components/form';
 
 import {
   ChevronsUpDown,
@@ -21,13 +18,11 @@ import {
 import { useSession } from '../auth/session';
 import { useAppI18n } from '../locales';
 import { requestScreenLockKey, requestWorkspaceLogoutKey } from './use-shell-navigation';
-import MySessionsDialog from './MySessionsDialog.vue';
-
-interface PasswordFormValues {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}
+// AI modified: keep a dialog mounted after its first use so its exit animation can finish.
+const ChangePasswordDialog = defineAsyncComponent(() => import('./ChangePasswordDialog.vue'));
+const MySessionsDialog = defineAsyncComponent(() => import('./MySessionsDialog.vue'));
+const hasOpenedPassword = shallowRef(false);
+const hasOpenedSessions = shallowRef(false);
 
 const props = defineProps<{ isModalOpen: boolean; collapsed?: boolean }>();
 const router = useRouter();
@@ -67,108 +62,18 @@ async function leaveWorkspace() {
 }
 const user = computed(() => session.account.value?.user);
 
-const passwordContext = computed(() => ({
-  mode: 'edit' as const,
-  id: user.value?.id ?? 'password',
-}));
-
-const passwordSchema = computed(() =>
-  z
-    .string()
-    .min(8, t('auth.changePassword.passwordRule'))
-    .max(64, t('auth.changePassword.passwordRule'))
-    .refine(
-      (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
-      t('auth.changePassword.passwordRule'),
-    ),
-);
-
-const passwordFields = computed(
-  () =>
-    [
-      {
-        name: 'currentPassword',
-        label: t('auth.changePassword.currentPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.currentPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.currentPasswordPlaceholder'),
-          autocomplete: 'current-password',
-        },
-      },
-      {
-        name: 'newPassword',
-        label: t('auth.changePassword.newPassword'),
-        control: 'password',
-        description: t('auth.changePassword.passwordRule'),
-        rule: passwordSchema.value,
-        props: {
-          placeholder: t('auth.changePassword.newPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-      {
-        name: 'confirmPassword',
-        label: t('auth.changePassword.confirmPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.confirmPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.confirmPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-    ] as const satisfies readonly FormField<PasswordFormValues>[],
-);
-
-const passwordRules = computed<readonly FormCrossRule<PasswordFormValues>[]>(() => [
-  {
-    id: 'confirmPasswordMatch',
-    dependencies: ['newPassword', 'confirmPassword'],
-    target: 'confirmPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.confirmPassword && values.newPassword !== values.confirmPassword
-        ? t('auth.changePassword.confirmPasswordMismatch')
-        : undefined,
-  },
-  {
-    id: 'newPasswordDifferent',
-    dependencies: ['currentPassword', 'newPassword'],
-    target: 'newPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.currentPassword && values.newPassword && values.currentPassword === values.newPassword
-        ? t('auth.changePassword.sameAsCurrent')
-        : undefined,
-  },
-]);
-
 function openPasswordDialog() {
   isHandingOffFocus = true;
   isOpen.value = false;
+  hasOpenedPassword.value = true;
   passwordOpen.value = true;
 }
 
 function openSessionsDialog() {
   isHandingOffFocus = true;
   isOpen.value = false;
+  hasOpenedSessions.value = true;
   sessionsOpen.value = true;
-}
-
-function loadPassword(): PasswordFormValues {
-  return {
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  };
-}
-
-async function submitPassword(values: PasswordFormValues) {
-  await session.changePassword({
-    currentPassword: values.currentPassword,
-    newPassword: values.newPassword,
-  });
-  toast.success(t('auth.changePassword.success'));
 }
 </script>
 
@@ -292,16 +197,6 @@ async function submitPassword(values: PasswordFormValues) {
     </PopoverContent>
   </Popover>
 
-  <FormDialog
-    v-model:open="passwordOpen"
-    :context="passwordContext"
-    :title="t('auth.changePassword.title')"
-    :description="t('auth.changePassword.description')"
-    :fields="passwordFields"
-    :rules="passwordRules"
-    :load="loadPassword"
-    :submit="submitPassword"
-  />
-
-  <MySessionsDialog v-model:open="sessionsOpen" />
+  <ChangePasswordDialog v-if="hasOpenedPassword" v-model:open="passwordOpen" />
+  <MySessionsDialog v-if="hasOpenedSessions" v-model:open="sessionsOpen" />
 </template>

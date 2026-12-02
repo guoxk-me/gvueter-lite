@@ -1,19 +1,17 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, inject, provide } from 'vue';
+import { computed, defineAsyncComponent, inject, provide } from 'vue';
 
 import { Toaster, toast } from 'vue-sonner';
 import { useIntervalFn, useNow } from '@vueuse/core';
 import { appBrand } from './config/brand';
 import { useSiteBrand } from './layouts/use-site-brand';
 import { AppWatermark } from './components/watermark';
-import ScreenLockOverlay from './layouts/ScreenLockOverlay.vue';
 import { useOverlayFocus } from './layouts/use-overlay-focus';
 import { screenLockKey } from './layouts/use-screen-lock';
 import { useAppI18n } from './locales';
 import { RouterView, useRoute } from 'vue-router';
 import ErrorBoundary from './components/error/ErrorBoundary.vue';
-import AdminLayout from './layouts/AdminLayout.vue';
 import SessionStatus from './pages/auth/login/SessionStatus.vue';
 import { useSession } from './auth/session';
 import {
@@ -21,6 +19,8 @@ import {
   displayPreferencesKeySymbol,
 } from './composables/use-display-preferences';
 // AI modified: standalone entry pages share notifications and preferences without mounting admin navigation.
+const AdminLayout = defineAsyncComponent(() => import('./layouts/AdminLayout.vue'));
+const ScreenLockOverlay = defineAsyncComponent(() => import('./layouts/ScreenLockOverlay.vue'));
 const route = useRoute();
 const session = useSession();
 const props = defineProps<{ hasPublicSettings?: boolean }>();

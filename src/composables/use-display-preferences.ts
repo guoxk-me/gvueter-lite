@@ -61,7 +61,7 @@ export interface DisplayPreferencesEnvironment {
   getBrowserLanguages?: () => readonly string[];
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null;
   doc?: Document | null;
-  applyLocale?: (locale: AppLocale) => void;
+  applyLocale?: (locale: AppLocale) => void | Promise<void>;
 }
 
 function isColorMode(value: unknown): value is ColorMode {
@@ -216,9 +216,25 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     }
   }
 
+  let localeReady: Promise<void>;
   function syncLocale() {
-    applyLocale(resolvedLocale.value);
-    if (doc) doc.documentElement.lang = resolvedLocale.value;
+    localeReady = Promise.resolve(applyLocale(resolvedLocale.value));
+    void localeReady.catch((error: unknown) =>
+      console.error('Language pack could not be loaded', error),
+    );
+  }
+
+  // AI modified: another tab can select a new language while the first dictionary is loading.
+  async function waitForLocale(): Promise<void> {
+    let pending: Promise<void>;
+    do {
+      pending = localeReady;
+      try {
+        await pending;
+      } catch (error) {
+        if (pending === localeReady) throw error;
+      }
+    } while (pending !== localeReady);
   }
 
   // AI modified: write each explicit appearance choice while applying external changes without echoing them.
@@ -470,6 +486,7 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     localePreference,
     browserLocale: readonly(browserLocale),
     resolvedLocale,
+    waitForLocale,
     canRememberPreferences: readonly(canRememberPreferences),
     setColorMode,
     setLocale,

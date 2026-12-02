@@ -42,6 +42,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
   return {
     // AI modified: browser tests keep their dependency cache separate from an active dev server.
+    build: { manifest: true },
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
     server: useRealApi
       ? {
@@ -144,6 +145,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
     },
     test: {
       environment: 'happy-dom',
+      setupFiles: ['./src/locales/test-setup.ts'],
       include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     },
   };

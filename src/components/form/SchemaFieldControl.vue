@@ -13,19 +13,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAppI18n } from '@/locales';
 import FormArrayField from './FormArrayField.vue';
 import FormCheckboxGroupField from './FormCheckboxGroupField.vue';
-import FormDateField from './FormDateField.vue';
-import FormDateTimeField from './FormDateTimeField.vue';
 import FormNumberField from './FormNumberField.vue';
 import FormNumberRangeField from './FormNumberRangeField.vue';
 import FormPasswordField from './FormPasswordField.vue';
-import FormPinInputField from './FormPinInputField.vue';
 import FormRadioGroupField from './FormRadioGroupField.vue';
 import FormSelectField from './FormSelectField.vue';
-import FormSliderField from './FormSliderField.vue';
-import FormTagsInputField from './FormTagsInputField.vue';
-import FormTimeField from './FormTimeField.vue';
-import FormTreeSelectField from './FormTreeSelectField.vue';
-import FormUploadField from './FormUploadField.vue';
 import type {
   ArrayFieldProps,
   CheckboxGroupFieldProps,
@@ -70,6 +62,14 @@ export interface FieldControlContext<V> extends FieldContext<V> {
   draftRevision: () => number;
 }
 
+const FormDateField = defineAsyncComponent(() => import('./FormDateField.vue'));
+const FormDateTimeField = defineAsyncComponent(() => import('./FormDateTimeField.vue'));
+const FormTimeField = defineAsyncComponent(() => import('./FormTimeField.vue'));
+const FormTreeSelectField = defineAsyncComponent(() => import('./FormTreeSelectField.vue'));
+const FormUploadField = defineAsyncComponent(() => import('./FormUploadField.vue'));
+const FormSliderField = defineAsyncComponent(() => import('./FormSliderField.vue'));
+const FormTagsInputField = defineAsyncComponent(() => import('./FormTagsInputField.vue'));
+const FormPinInputField = defineAsyncComponent(() => import('./FormPinInputField.vue'));
 const FormRichTextField = defineAsyncComponent(() => import('./FormRichTextField.vue'));
 
 const { t } = useAppI18n();

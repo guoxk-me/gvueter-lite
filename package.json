@@ -22,7 +22,7 @@
     "test:e2e": "playwright test",
     "verify": "vp run type-check && vp run lint && vp run format:check && vp run check:boundaries && vp run check:contract",
     "verify:all": "vp run verify && vp run test && vp run build && vp run check:production && vp run test:e2e",
-    "check:production": "node scripts/check-production.mjs",
+    "check:production": "node scripts/check-production.mjs && node scripts/check-bundle-budget.mjs",
     "test:e2e:fullstack": "node scripts/test-fullstack.mjs",
     "prepare": "node -e \"if (!process.env.CI && process.env.NODE_ENV !== 'production' && process.env.HUSKY !== '0' && require('node:fs').existsSync('.git') && require('node:fs').existsSync('node_modules/husky/bin.js')) require('node:child_process').execFileSync(process.execPath, ['node_modules/husky/bin.js'], {stdio: 'inherit'})\"",
     "check:contract": "node scripts/check-api-contract.mjs"

@@ -28,6 +28,7 @@ const preferences = createDisplayPreferences();
 
 // AI modified: only development and the explicitly selected static demo load the mock gateway.
 async function start() {
+  await preferences.waitForLocale();
   const apiMode = import.meta.env.VITE_API_MODE;
   let gateway = unavailableSessionGateway;
   if (import.meta.env.MODE === 'mock-demo' || (import.meta.env.DEV && apiMode !== 'real')) {
@@ -115,8 +116,10 @@ void start().catch((error) => {
   const root = document.getElementById('app');
   if (root) {
     root.setAttribute('role', 'alert');
-    root.textContent = t('http.bootstrapFailed', {
-      message: error instanceof Error ? error.message : t('common.unknownError'),
-    });
+    root.textContent = i18n.global.te('http.bootstrapFailed')
+      ? t('http.bootstrapFailed', {
+          message: error instanceof Error ? error.message : t('common.unknownError'),
+        })
+      : '页面加载失败，请刷新重试。 / Unable to load the page. Please refresh.';
   }
 });

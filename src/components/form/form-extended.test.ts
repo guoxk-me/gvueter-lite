@@ -74,6 +74,7 @@ test('radio-group, checkbox-group, slider, tags-input, and pin-input preserve ex
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
 
   // Select second radio (numeric 2).
@@ -136,6 +137,7 @@ test('time, datetime, and tree-select preserve string/number types and support o
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
 
   expect(wrapper.get('[data-datetime-trigger]').text()).toContain('2026-12-01 10:30');
@@ -175,6 +177,7 @@ test('upload blocks submission while uploading and appends uploaded files', asyn
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
 
   // Trigger file selection via FileUploadTrigger.
@@ -211,6 +214,7 @@ test('upload keeps same-tick completions and discards an in-flight upload on res
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
   const input = wrapper.get('input[type="file"]').element as HTMLInputElement;
   function selectFiles(...names: string[]) {
@@ -326,6 +330,7 @@ test('field-array keeps an invalid number with its row and blocks stale submissi
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
   expect(wrapper.findAll('[role="slider"]')).toHaveLength(2);
   await wrapper.findAll<HTMLInputElement>('input[role="spinbutton"]')[0]!.setValue('12.');

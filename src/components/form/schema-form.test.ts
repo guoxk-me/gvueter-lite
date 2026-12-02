@@ -68,6 +68,7 @@ test('PIN and checkbox groups only validate after focus leaves the whole field',
     ],
     submit: vi.fn(),
   });
+  await vi.dynamicImportSettled();
   const pins = wrapper.findAll<HTMLInputElement>('[data-slot="field-pin-input-wrap"] input');
   const channels = wrapper.findAll<HTMLElement>('[role="checkbox"]');
   pins[0]!.element.focus();
@@ -360,6 +361,7 @@ test('built-in select, array multi-select and date controls render, sync, restor
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
   expect(wrapper.findAll('[role="combobox"]')).toHaveLength(2);
   expect(wrapper.findAll('[data-date-trigger]')).toHaveLength(2);
@@ -645,6 +647,7 @@ test('numeric select, multi-select, and nullable date preserve exact types and n
     protectReset: false,
     submit: save,
   });
+  await vi.dynamicImportSettled();
   const handle = wrapper.vm as unknown as FormHandle;
 
   // String value must be rejected for numeric select; number and null succeed.

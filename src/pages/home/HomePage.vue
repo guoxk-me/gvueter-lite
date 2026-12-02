@@ -263,8 +263,8 @@ async function confirmRevokeOthers() {
           </h2>
           <Badge :variant="isSuperAdmin ? 'default' : 'secondary'" class="gap-1">
             <ShieldCheck v-if="isSuperAdmin" :size="12" aria-hidden="true" />
-            {{ user?.roleName }}
-          </Badge>
+            {{ user?.roleName }} </Badge
+          ><Badge variant="outline">{{ t('scope.' + (user?.dataScope ?? 'all')) }}</Badge>
         </div>
         <p class="text-[13px] leading-5 text-muted-foreground">
           {{ t('pages.home.subtitle') }}

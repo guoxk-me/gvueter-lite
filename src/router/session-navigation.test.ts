@@ -21,8 +21,8 @@ test.each([
   expect(safeReturnPath(target)).toBe('/');
 });
 test('safe return targets keep query and fragment', () => {
-  expect(safeReturnPath('/components/forms?mode=first#details')).toBe(
-    '/components/forms?mode=first#details',
+  expect(safeReturnPath('/system/departments?mode=first#details')).toBe(
+    '/system/departments?mode=first#details',
   );
 });
 test('anonymous deep links keep their destination and authenticated login visits return there', async () => {
@@ -54,13 +54,13 @@ test('anonymous deep links keep their destination and authenticated login visits
   sessions.push(session);
   const router = createAppRouter(createMemoryHistory());
   installSessionNavigation(router, session);
-  await router.push('/components/forms?mode=first#details');
+  await router.push('/system/departments?mode=first#details');
   expect(router.currentRoute.value.name).toBe('login');
-  expect(router.currentRoute.value.query.redirect).toBe('/components/forms?mode=first#details');
+  expect(router.currentRoute.value.query.redirect).toBe('/system/departments?mode=first#details');
   await session.login({ username: 'test', password: 'test', remember: false });
   await router.replace('/');
-  await router.push('/login?redirect=%2Fcomponents%2Fforms%3Fmode%3Dfirst%23details');
-  expect(router.currentRoute.value.fullPath).toBe('/components/forms?mode=first#details');
+  await router.push('/login?redirect=%2Fsystem%2Fdepartments%3Fmode%3Dfirst%23details');
+  expect(router.currentRoute.value.fullPath).toBe('/system/departments?mode=first#details');
 });
 
 test('mustChangePassword redirects authenticated users to /change-password until cleared', async () => {
@@ -115,7 +115,7 @@ test('non-super-admin users are redirected to /forbidden when visiting super-adm
       roleCode: 'member',
       roleName: '普通成员',
       isSuperAdmin: false,
-      permissions: [{ action: 'read', subject: 'Components' }],
+      permissions: [{ action: 'read', subject: 'Department' }],
     },
   };
   const session = createSession({
@@ -126,8 +126,8 @@ test('non-super-admin users are redirected to /forbidden when visiting super-adm
   sessions.push(session);
   const router = createAppRouter(createMemoryHistory());
   installSessionNavigation(router, session);
-  await router.push('/components/forms');
-  expect(router.currentRoute.value.name).toBe('forms');
+  await router.push('/system/departments');
+  expect(router.currentRoute.value.name).toBe('departments');
   await router.push('/system/users');
   expect(router.currentRoute.value.name).toBe('forbidden');
   await router.push('/system/roles');

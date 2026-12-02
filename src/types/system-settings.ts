@@ -14,6 +14,12 @@ export const siteSchema = z.strictObject({
     ),
   footerText: z.string().max(160),
 });
+const uploadPolicySchema = z.strictObject({
+  maxFileSizeMb: z.number().positive().max(100),
+  allowedMimeTypes: z.array(z.string()).min(1),
+});
+// AI modified: branding and upload limits are public while security policy stays private.
+export const publicSettingsSchema = siteSchema.extend({ upload: uploadPolicySchema });
 export const settingsSchema = z.strictObject({
   site: siteSchema,
   security: z.strictObject({
@@ -22,10 +28,7 @@ export const settingsSchema = z.strictObject({
     passwordMinLength: z.int().min(8).max(64),
     maxLoginFailures: z.int().min(1).max(50),
   }),
-  upload: z.strictObject({
-    maxFileSizeMb: z.number().positive().max(100),
-    allowedMimeTypes: z.array(z.string()).min(1),
-  }),
+  upload: uploadPolicySchema,
 });
 export const settingsResponseSchema = z.object({
   settings: settingsSchema,

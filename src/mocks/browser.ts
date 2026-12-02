@@ -3,8 +3,9 @@ export async function startMocks() {
   const { network } = await import('virtual:msw');
   const { handlers } = await import('./contacts/handlers');
   const { authHandlers } = await import('./auth/handlers');
-  const { identityHandlers } = await import('./identity/handlers');
+  const { identityHandlers, restoreDemoDirectory } = await import('./identity/handlers');
   const { createMockSessionGateway } = await import('./auth/client');
+  await restoreDemoDirectory();
   network.configure({
     handlers: [...authHandlers, ...identityHandlers, ...handlers],
     onUnhandledFrame: 'bypass',

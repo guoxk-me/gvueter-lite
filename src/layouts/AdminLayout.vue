@@ -3,6 +3,7 @@
 import { computed, defineComponent, h, shallowRef, useTemplateRef, watch } from 'vue';
 
 import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
+import ErrorBoundary from '@/components/error/ErrorBoundary.vue';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import { pageRoutes } from '../router/routes';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,9 @@ function pageWrapper(name: string) {
     setup(_, { slots }) {
       providePageTab(name);
       return () =>
-        h('div', { class: 'shell-page flex min-h-0 min-w-0 flex-1 flex-col' }, slots.default?.());
+        h('div', { class: 'shell-page flex min-h-0 min-w-0 flex-1 flex-col' }, [
+          h(ErrorBoundary, {}, slots),
+        ]);
     },
   });
 }

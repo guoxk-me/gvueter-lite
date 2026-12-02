@@ -1,3 +1,4 @@
+import { dataScopeSchema, type DataScope } from '@/types/data-scope';
 import { z } from 'zod';
 import { permissionGrantSchema } from '../auth/contracts';
 
@@ -17,6 +18,8 @@ export const roleRecordSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   isSystem: z.boolean(),
+  dataScope: dataScopeSchema.optional(),
+  customDeptIds: z.array(z.string()).optional(),
   permissions: z.array(permissionGrantSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -38,6 +41,8 @@ export interface RoleListQuery {
 }
 
 export interface CreateRoleInput {
+  dataScope?: DataScope;
+  customDeptIds?: readonly string[];
   code: string;
   name: string;
   description: string;
@@ -45,6 +50,8 @@ export interface CreateRoleInput {
 }
 
 export interface UpdateRoleInput {
+  dataScope?: DataScope;
+  customDeptIds?: readonly string[];
   name: string;
   description: string;
   permissions: readonly string[];

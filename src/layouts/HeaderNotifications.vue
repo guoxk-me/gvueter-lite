@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAppI18n } from '@/locales';
+import { useNotificationStream } from '@/features/notifications/use-notification-stream';
 import { useQueryRuntime } from '@/query/runtime';
 import { listDictOptions, type DictOption } from '@/api/dicts';
 import {
@@ -40,11 +41,15 @@ const activeTab = shallowRef<'all' | 'unread'>('all');
 const markingAll = shallowRef(false);
 const activeDetail = shallowRef<NotificationItem | null>(null);
 
+const isStreamConnected = useNotificationStream(
+  runtime,
+  import.meta.env.VITE_API_MODE === 'real' && import.meta.env.MODE !== 'mock-demo',
+);
 const unreadQuery = useQuery({
   queryKey: computed(() => [authContextKey.value, ...notificationQueryKeys.unreadCount]),
   queryFn: ({ signal }) => getUnreadNotificationCount(signal),
   enabled: computed(() => Boolean(authContextKey.value)),
-  refetchInterval: 60_000,
+  refetchInterval: computed(() => (isStreamConnected.value ? false : 60_000)),
   refetchOnWindowFocus: true,
   staleTime: 15_000,
 });

@@ -2,6 +2,12 @@ import type { LocaleMessages } from './types.ts';
 import type { MessageSchema } from './zh-CN.ts';
 
 export const enUS: LocaleMessages<MessageSchema> = {
+  moduleActions: {
+    create: 'Create',
+    edit: 'Edit',
+    remove: 'Delete',
+    confirm: 'Delete this record?',
+  },
   common: {
     confirm: 'Confirm',
     cancel: 'Cancel',
@@ -118,6 +124,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
       roles: 'Roles',
       departments: 'Departments',
       sessions: 'Sessions',
+      'login-security': 'Login security',
       'audit-logs': 'Audit logs',
       dicts: 'Dictionaries',
       announcements: 'Announcements',
@@ -621,6 +628,45 @@ export const enUS: LocaleMessages<MessageSchema> = {
     limit: 'A maximum of 500 rows is supported',
     duplicate: 'Duplicate in file',
     empty: 'No rows to import',
+  },
+  scope: {
+    hint: 'Choose all records, the member’s department with or without its subdepartments, the member’s own records, or selected departments.',
+    title: 'Data scope',
+    all: 'All data',
+    dept_and_sub: 'Department and descendants',
+    dept: 'Department only',
+    self: 'Own data',
+    custom: 'Selected departments',
+    departments: 'Departments',
+    required: 'Select a department',
+  },
+  security: {
+    username: 'Account',
+    failures: 'Failures / limit',
+    status: 'Status',
+    unlocksAt: 'Automatic unlock',
+    ip: 'Latest IP',
+    unlock: 'Unlock account',
+    locked: 'Locked',
+    observed: 'Below threshold',
+    empty: 'No recent failed accounts',
+    lockedAccounts: 'Locked accounts',
+    failedAttempts: 'Failed logins (24h)',
+    sourceIps: 'Distinct IPs (24h)',
+    detail: 'Failed login history',
+    confirm: 'Allow {name} to attempt login again?',
+    unlocked: 'Account unlocked',
+  },
+  clientError: {
+    title: 'Page could not be displayed',
+    hint: 'Retry this page or return to the dashboard.',
+    retry: 'Retry',
+    home: 'Dashboard',
+    copy: 'Copy diagnostics',
+    copied: 'Copied',
+    details: 'Technical details',
+    navigation: 'Page could not be loaded. Refresh to retry.',
+    reload: 'Refresh',
   },
   charts: {
     activity: 'System activity',
@@ -1205,6 +1251,10 @@ export const enUS: LocaleMessages<MessageSchema> = {
       },
       auditLogs: {
         title: 'Audit logs',
+        exportCsv: 'Export filtered results (CSV)',
+        exportTruncated:
+          'Exported the first 5,000 matches. Narrow the filters to export the remaining records.',
+        exportFailed: 'Failed to export audit logs.',
         statusSuccess: 'Success',
         statusFailure: 'Failed',
         search: {
@@ -1225,6 +1275,10 @@ export const enUS: LocaleMessages<MessageSchema> = {
           ipAddress: 'IP address',
         },
         actions: {
+          audit: { exported: 'Export audit logs' },
+          settings: { update: 'Update settings' },
+          users: { batch_import: 'Import users' },
+          dicts: { batch_import: 'Import dictionary items' },
           auth: {
             login: 'Sign in',
             logout: 'Sign out',
@@ -1232,6 +1286,7 @@ export const enUS: LocaleMessages<MessageSchema> = {
             profile_updated: 'Update profile',
           },
           admin: {
+            login_unlocked: 'Unlock account',
             user_created: 'Create user',
             user_updated: 'Update user',
             user_deleted: 'Delete user',
@@ -1416,13 +1471,22 @@ export const enUS: LocaleMessages<MessageSchema> = {
         uploadButton: 'Upload file',
         uploadDialogTitle: 'Upload files',
         uploadDialogDescription:
-          'Supports images, PDF, Office documents, TXT/CSV/JSON, and ZIP archives up to 10 MB per file.',
+          'Files may be up to {limit} MiB each. The picker shows allowed file types.',
+        uploadPolicy: 'Loading upload settings.',
+        policyFailed: 'Could not load upload settings.',
+        typeNotAllowed: 'The file type of “{name}” is not allowed.',
+        noPreview: 'Download this file to view it.',
+        previewFailed: 'Could not load the file preview.',
+        openPdf: 'Open PDF in a new window',
+        copyContent: 'Copy content',
+        contentCopied: 'Content copied.',
+        contentCopyFailed: 'Could not copy. Select the text and copy it manually.',
         dropzoneLabel: 'Click to select or drag files here',
         dropzoneHint:
           'Multiple files supported; MIME type and SHA-256 digest are verified automatically',
         uploading: 'Uploading…',
         uploadSuccess: 'Uploaded {count} file(s).',
-        fileTooLarge: '“{name}” exceeds the 10 MiB limit. Please select the files again.',
+        fileTooLarge: '“{name}” exceeds the {limit} MiB limit. Please select the files again.',
         uploadIncomplete:
           'Confirmed {count} of {total} uploads. Check the list for “{name}” before retrying the remaining files. {reason}',
         uploadFailed: 'Upload failed. Please check file type or size.',

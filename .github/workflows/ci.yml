@@ -44,3 +44,47 @@ jobs:
 
       - name: Playwright E2E tests
         run: pnpm exec playwright test --workers=2
+
+  paired:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.6-bookworm
+        env:
+          POSTGRES_USER: gnester_lite
+          POSTGRES_PASSWORD: gnester_lite_local
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd="pg_isready -U gnester_lite"
+          --health-interval=3s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: gvueter-lite
+      - uses: actions/checkout@v4
+        with:
+          repository: guoxk-me/gnester-lite
+          path: gnester-lite
+          token: ${{ secrets.GNESTER_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - name: Install the backend
+        working-directory: gnester-lite
+        run: pnpm install --frozen-lockfile
+      - name: Install the frontend
+        working-directory: gvueter-lite
+        run: pnpm install --frozen-lockfile
+      - name: Module scaffold and demo cleanup
+        working-directory: gvueter-lite
+        run: pnpm exec node --test scripts/scaffold.test.mjs
+      - name: Full-stack browser smoke
+        working-directory: gvueter-lite
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm run test:e2e:fullstack

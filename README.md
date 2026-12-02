@@ -4,10 +4,41 @@
 
 在线体验可使用账号 `admin`、密码 `123456` 登录。[打开 Vercel Mock 演示站](https://gvueter-lite-mock.vercel.app/)
 
+## 登录安全与数据范围
+
+在「系统管理 → 登录安全」查看近 24 小时的登录失败次数、来源 IP 和当前锁定账号。具有审计读取权限的用户可以查看其数据范围内的记录。超级管理员可确认解锁，系统保留失败历史并记录操作人。
+
+角色抽屉可配置五档数据范围。超级管理员拥有全部数据权限，用户、角色与全局会话管理归超级管理员。部门、文件、公告、审计与登录安全接口同时检查功能权限和数据范围。
+
+| 范围           | 可见记录                         |
+| -------------- | -------------------------------- |
+| 全部           | 该功能内的全部记录               |
+| 本部门及子部门 | 本部门、下级部门成员及本人的记录 |
+| 本部门         | 本部门成员及本人的记录           |
+| 仅本人         | 本人记录，可查看本人所在部门     |
+| 自定义部门     | 所选部门成员及本人的记录         |
+
+未分配部门或自定义部门全失效时，相应范围收缩为仅本人。首页和个人中心显示生效范围。本地 Mock 可用 `lin.wei` / `demo-only` 验证业务专员角色。
+
+页面发生异常后可在当前标签重试，或返回首页。监控集成可使用 `src/composables/use-error-reporter.ts` 的 `setClientErrorReporter` 注册回调，内存保留最近 20 条诊断。
+
+## 生成模块与清理示例
+
+在前端项目根目录预览文件清单。
+
+```sh
+pnpm run gen:module -- --name projects --label 项目管理 --group system --subject Project --fields 'code:string:required,name:string:required,status:enum(draft|active|archived),budget:number,enabled:boolean' --with-backend --apply-backend-wiring --dry-run
+pnpm run clean:demo -- --dry-run
+```
+
+生成模块时移除 `--dry-run` 即可写入 CRUD 页面、接口、实体与迁移。默认配套后端路径是 `../gnester-lite`，可用 `--backend-dir` 覆盖。`--apply-backend-wiring` 同时登记模块、权限和实体，省略时打印手工接入位置。生成的接口使用 `manage:<Subject>` 功能权限，可按业务模型补充所有者或部门字段以接入行级数据范围。
+
+`clean:demo` 默认预览，加 `--apply` 后清理示例。加 `--keep-contacts` 可保留联系人夹具。`node --test scripts/scaffold.test.mjs` 在临时副本中生成和清理后，检查两个项目的类型与依赖边界，并运行清理后的前端单元测试。完整模板中的部分 Playwright 外壳测试使用表单和表格示例作为导航目标，移除示例后，需将这些用例的目标替换为业务页面。
+
 ## 已交付能力
 
 - **应用外壳**：响应式侧栏/折叠浮层、顶栏面包屑、多标签（最多 20 个，按账号在当前浏览器标签内恢复）、显式页面缓存、标签刷新和未保存编辑保护、菜单搜索（`Cmd/Ctrl + K`）、中英文切换、亮/暗/跟随系统主题与显示偏好持久化。
-- **首页仪表盘 (`/`)**：用户、角色与会话指标卡、按角色权限过滤的快捷入口、个人在线设备/会话管理、账号与生效权限概览。支持最近 7 天或 30 天的活跃趋势与分布统计（UTC）。具有审计读取权限的用户查看全局数据，其他用户查看个人数据。
+- **首页仪表盘 (`/`)**：用户、角色与会话指标卡、按角色权限过滤的快捷入口、个人在线设备/会话管理、账号与生效权限概览。支持最近 7 天或 30 天的活跃趋势与分布统计（UTC）。同时具备审计读取权限和全部数据范围的账号查看全局统计。其余账号查看个人统计。
 - **组件中心**：
   - 表单体系（`/components/forms`、`/components/extended-forms`、`/components/complex-forms`）：`SchemaForm`、`FormDialog`、`FormDrawer`，内置 `NumberField`、Tiptap 富文本、树形选择、上传、数组字段、范围输入、异步选项源、级联联动与跨字段校验规则。
   - 表格体系（`/components/tables`、`/components/tree-table`、`/components/grouped-table`、`/components/fixed-table`、`/components/expandable-table`）：`DataTable`、`TableRowActions`、URL 同步、列设置、批量操作、行拖拽与 CSV 导出。
@@ -16,9 +47,20 @@
   - 超级管理员可管理用户（`/system/users`）、角色（`/system/roles`）和全局在线会话（`/system/sessions`）。
   - `/system/settings` 按 `manage:Setting` 控制访问。站点品牌、安全策略和上传限制在服务端保存，临时密码强制改密规则为只读。
   - `/components/charts` 提供折线、面积、柱状和环形图示例。基础表格、用户管理和字典项支持 CSV / Excel 模板下载、逐行校验、错误报告与批量导入。单次最多 500 行、文件最大 5 MB。
-  - 具备相应权限的账号可维护部门及成员（`/system/departments`）、字典类型与字典项（`/system/dicts`），以及查看操作审计日志（`/system/audit-logs`）。
-  - 公告管理（`/system/announcements`）支持按角色或用户定向发布。文件管理（`/system/files`）支持上传、下载、复制链接和删除。
-- **个人工作区**：顶栏显示未读通知数，通知中心（`/notifications`）支持查看详情和标记已读。个人中心（`/profile`）支持编辑资料、上传头像、修改密码、管理在线设备，以及查看生效权限与个人操作记录。
+  - 具备相应权限的账号可维护部门及成员（`/system/departments`）、字典类型与字典项（`/system/dicts`），以及查看操作审计日志（`/system/audit-logs`）。导出 CSV 会应用当前筛选条件和账号的数据范围，最多导出 5,000 条，超过上限时页面会提示。
+  - 公告管理（`/system/announcements`）支持按角色或用户定向发布。文件管理（`/system/files`）按公开上传策略限制文件大小和类型。图片、PDF 和 1 MiB 以内的文本、CSV、JSON 支持预览，其他文件可查看元信息并下载。
+- **个人工作区**：顶栏通过 SSE 更新当前账号的未读通知数，断线和 Mock 模式使用 60 秒轮询。通知中心（`/notifications`）支持查看详情和标记已读。个人中心（`/profile`）支持编辑资料、上传头像、修改密码、管理在线设备，以及查看生效权限与个人操作记录。
+
+## 真实全栈冒烟
+
+在同级的 `gnester-lite` 安装依赖并启动本机 PostgreSQL 后，执行：
+
+```sh
+pnpm exec playwright install chromium
+pnpm run test:e2e:fullstack
+```
+
+命令会创建随机命名的测试库，执行迁移、初始化临时管理员，启动真实 API 与前端。浏览器覆盖强制改密、管理页、文件预览、第二个会话接收公告、审计 CSV 下载和退出。测试结束会清理本次数据库和上传目录。数据库地址固定为本机，可用 `TEST_DATABASE_PORT`、`TEST_DATABASE_USERNAME`、`TEST_DATABASE_PASSWORD` 指定具备建库权限的测试账号。非同级检出可设置 `GNESTER_ROOT`。CI 的 paired 任务检出后端默认分支。若后端为私有仓库，`GNESTER_READ_TOKEN` 须具备该仓库的只读权限。
 
 ## 开发与联调
 

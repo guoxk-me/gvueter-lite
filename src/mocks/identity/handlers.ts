@@ -1,6 +1,11 @@
+import { dataScopeSchema, type DataScope } from '../../types/data-scope';
+import { demoSecurityOverview, loginEvents, unlockDemoLogin } from './login-security';
 import { userImportSchema, dictImportSchema, type BatchReport } from '@/types/table-import';
 import { accessSessionServer } from '../auth/mock-store';
-import { mockAccess, settingsHandlers } from './settings';
+import samplePdf from './fixtures/architecture.pdf?url';
+import sampleImage from './fixtures/brand-banner.png?url';
+import { csvCell } from '@/components/table/table-csv';
+import { mockAccess, readMockSettings, settingsHandlers } from './settings';
 import { http, HttpResponse } from 'msw/http';
 import type { AuditLogRecord } from '@/api/audit-logs/contracts';
 import type { DepartmentRecord, DepartmentTreeNode } from '@/api/departments/contracts';
@@ -163,9 +168,12 @@ function resolveMockLeader(leaderUserId: string | null | undefined) {
   };
 }
 
-function buildMockDepartmentTree(includeDisabled: boolean): DepartmentTreeNode[] {
+function buildMockDepartmentTree(
+  includeDisabled: boolean,
+  scope: Awaited<ReturnType<typeof scopeForSession>>,
+): DepartmentTreeNode[] {
   const rows = departmentsStore
-    .filter((d) => includeDisabled || d.enabled)
+    .filter((d) => scope.inDept(d.id) && (includeDisabled || d.enabled))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
   const idSet = new Set(rows.map((r) => r.id));
   const build = (parentId: string | null): DepartmentTreeNode[] =>
@@ -173,14 +181,18 @@ function buildMockDepartmentTree(includeDisabled: boolean): DepartmentTreeNode[]
       .filter((r) => (r.parentId && idSet.has(r.parentId) ? r.parentId : null) === parentId)
       .map((r) => {
         const children = build(r.id);
-        const userCount = usersStore.filter((u) => u.departmentId === r.id).length;
+        const userCount = usersStore.filter(
+          (u) => scope.owns(u.id) && u.departmentId === r.id,
+        ).length;
         const totalUserCount =
           userCount +
           children.reduce((sum, child) => sum + (child.totalUserCount ?? child.userCount), 0);
         return {
           ...r,
-          leaderUserId: r.leaderUserId ?? null,
-          leader: resolveMockLeader(r.leaderUserId),
+          parentId: r.parentId && scope.inDept(r.parentId) ? r.parentId : null,
+          leaderUserId: scope.owns(r.leaderUserId) ? (r.leaderUserId ?? null) : null,
+          leader: scope.owns(r.leaderUserId) ? resolveMockLeader(r.leaderUserId) : null,
+          leaderName: scope.owns(r.leaderUserId) ? r.leaderName : '',
           userCount,
           totalUserCount,
           children,
@@ -197,8 +209,8 @@ const filesStore: StoredFile[] = [
     storageDriver: 'local',
     originalName: '系统架构说明.pdf',
     mimeType: 'application/pdf',
-    sizeBytes: 248_320,
-    sha256: '4f3c2a1b9e8d7c6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a',
+    sizeBytes: 673,
+    sha256: '2f0188c7de4466480c27cfd761a1dc28a74147e9fb4909590bf2121e2ac7f89f',
     category: 'document',
     uploaderId: 'admin',
     uploaderName: '系统管理员',
@@ -211,8 +223,8 @@ const filesStore: StoredFile[] = [
     storageDriver: 'local',
     originalName: 'brand-banner.png',
     mimeType: 'image/png',
-    sizeBytes: 42_180,
-    sha256: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b',
+    sizeBytes: 379,
+    sha256: '447ba6de97af95b1c6a938934588400e20f02f568c101c6294ae32ad47756b97',
     category: 'image',
     uploaderId: 'admin',
     uploaderName: '系统管理员',
@@ -240,7 +252,7 @@ const announcementsStore: AnnouncementItem[] = [
   },
 ];
 
-const notificationsStore: NotificationItem[] = [
+const welcomeNotifications: NotificationItem[] = [
   {
     id: 'notif-welcome',
     announcementId: 'announcement-welcome',
@@ -268,6 +280,20 @@ const notificationsStore: NotificationItem[] = [
   },
 ];
 
+// AI modified: delivery and read state belong to each recipient, including in demo mode.
+const mailboxes = new Map<string, NotificationItem[]>();
+function mailbox(userId: string) {
+  let messages = mailboxes.get(userId);
+  if (!messages) {
+    messages = structuredClone(welcomeNotifications);
+    mailboxes.set(userId, messages);
+  }
+  return messages;
+}
+async function currentMailbox() {
+  const userId = await accessSessionServer((state) => state.session?.user.id);
+  return userId ? mailbox(userId) : [];
+}
 const sessionsStore: AdminSession[] = [
   {
     id: 'session-current',
@@ -675,7 +701,119 @@ async function mockBatch(request: Request, typeId?: string) {
   }
   return HttpResponse.json({ data: report }, { status: 201 });
 }
+// AI modified: preserve role assignments and scopes in the isolated demo browser.
+export async function restoreDemoDirectory() {
+  const saved = await accessSessionServer((state) => state.directory);
+  if (saved) {
+    if (saved.departments)
+      departmentsStore.splice(0, departmentsStore.length, ...saved.departments);
+    rolesStore.splice(0, rolesStore.length, ...saved.roles);
+    usersStore.splice(0, usersStore.length, ...saved.users);
+  }
+}
+function saveDirectory() {
+  return accessSessionServer((state) => {
+    state.directory = { roles: rolesStore, users: usersStore, departments: departmentsStore };
+  });
+}
+function roleScopeEdit(body: Record<string, unknown>) {
+  if (body.dataScope === undefined && body.customDeptIds === undefined) return {};
+  const parsed = dataScopeSchema.safeParse(body.dataScope);
+  if (!parsed.success) return null;
+  if (parsed.data !== 'custom') return { dataScope: parsed.data, customDeptIds: [] };
+  const ids = body.customDeptIds;
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    !ids.every(
+      (id): id is string =>
+        typeof id === 'string' && departmentsStore.some((dept) => dept.id === id),
+    )
+  )
+    return null;
+  return { dataScope: parsed.data, customDeptIds: [...new Set<string>(ids)] };
+}
+export function demoDirectoryUser(name: string) {
+  const user = usersStore.find((u) => u.username === name),
+    role = rolesStore.find((r) => r.id === user?.roleId);
+  if (!user || !role) return undefined;
+  const selected = departmentsStore
+    .filter((d) => role.customDeptIds?.includes(d.id))
+    .map((d) => d.id);
+  const mode = role.dataScope ?? 'all';
+  const hasNoDepartments =
+    (mode === 'custom' && !selected.length) ||
+    ((mode === 'dept' || mode === 'dept_and_sub') && !user.departmentId);
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    email: user.email,
+    enabled: user.enabled,
+    departmentId: user.departmentId,
+    departmentName: user.departmentName,
+    roleId: role.id,
+    roleName: role.name,
+    roleCode: role.code,
+    permissions: role.permissions,
+    isSuperAdmin: role.isSystem,
+    dataScope: hasNoDepartments ? ('self' as const) : mode,
+    customDeptIds: mode === 'custom' ? selected : [],
+  };
+}
+async function scopeForSession() {
+  const session = await accessSessionServer((state) => state.session);
+  const user = session?.user;
+  const role = rolesStore.find((r) => r.id === user?.roleId),
+    mode: DataScope = user ? (role?.dataScope ?? user.dataScope ?? 'all') : 'self';
+  const own = user?.departmentId;
+  const departments =
+    mode === 'custom'
+      ? departmentsStore
+          .filter((d) => (role?.customDeptIds ?? user?.customDeptIds ?? []).includes(d.id))
+          .map((d) => d.id)
+      : mode === 'dept_and_sub' && own
+        ? [...getMockDepartmentSubtreeIds([own])]
+        : mode === 'dept' && own
+          ? [own]
+          : [];
+  const all = !!user && (user.isSuperAdmin || mode === 'all'),
+    self = !all && !departments.length;
+  const userIds = all
+    ? undefined
+    : new Set([
+        user?.id ?? '',
+        ...usersStore.filter((u) => departments.includes(u.departmentId ?? '')).map((u) => u.id),
+      ]);
+  const deptIds = all ? undefined : new Set(self && own ? [own] : departments);
+  return {
+    session,
+    user,
+    userIds,
+    deptIds,
+    self,
+    owns: (id: string | null | undefined) => !userIds || userIds.has(id ?? ''),
+    inDept: (id: unknown) => !deptIds || (typeof id === 'string' && deptIds.has(id)),
+  };
+}
+const scopeDenied = () => fail(403, 'DATA_SCOPE_DENIED', '当前数据范围不允许访问该记录');
 export const identityHandlers = [
+  http.get(
+    '/api/security/login-overview',
+    async ({ request }) =>
+      (await mockAccess(request, 'AuditLog', 'read')) ??
+      HttpResponse.json({ data: await demoSecurityOverview((await scopeForSession()).userIds) }),
+  ),
+  http.post('/api/security/login-locks/:id/unlock', async ({ request, params }) => {
+    const denied = await mockAccess(request);
+    if (denied) return denied;
+    const { user } = await scopeForSession();
+    if (!user?.isSuperAdmin) return fail(403, 'FORBIDDEN', '权限不足');
+    if (!usersStore.some((u) => u.id === params.id) && params.id !== 'other-user')
+      return fail(404, 'USER_NOT_FOUND', '账号不存在');
+    await unlockDemoLogin(String(params.id), user.id);
+    return HttpResponse.json({ data: { unlocked: true } });
+  }),
   http.post('/api/users/import', ({ request }) => mockBatch(request)),
   http.post('/api/dicts/types/:typeId/items/import', ({ request, params }) =>
     mockBatch(request, String(params.typeId)),
@@ -903,7 +1041,10 @@ export const identityHandlers = [
     dictItemsStore.splice(index, 1);
     return HttpResponse.json({ data: { deleted: true } });
   }),
-  http.get('/api/audit-logs', ({ request }) => {
+  http.get(/\/api\/(audit-logs(?:\/export)?|security\/failed-logins)$/, async ({ request }) => {
+    const denial = await mockAccess(request, 'AuditLog', 'read');
+    if (denial) return denial;
+    const scope = await scopeForSession();
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const action = url.searchParams.get('action')?.trim() ?? '';
@@ -915,7 +1056,17 @@ export const identityHandlers = [
       100,
       Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20),
     );
-    const filtered = auditLogsStore.filter((item) => {
+    const failuresOnly = url.pathname.endsWith('/failed-logins');
+    const filtered = [...(await loginEvents()), ...auditLogsStore].filter((item) => {
+      if (
+        !scope.owns(item.actorUserId) ||
+        (failuresOnly && (item.action !== 'auth.login' || item.status !== 'failure'))
+      )
+        return false;
+      if (url.searchParams.get('reason') && item.detail.reason !== url.searchParams.get('reason'))
+        return false;
+      if (url.searchParams.get('ipAddress') && item.ipAddress !== url.searchParams.get('ipAddress'))
+        return false;
       if (action && item.action !== action) return false;
       if (status && item.status !== status) return false;
       if (dateFrom && new Date(item.createdAt).getTime() < new Date(dateFrom).getTime())
@@ -928,6 +1079,59 @@ export const identityHandlers = [
       }
       return true;
     });
+    filtered.sort(
+      (left, right) =>
+        right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
+    );
+    if (url.pathname.endsWith('/export')) {
+      // AI modified: share the permission, data scope and submitted filters with the list.
+      const columns = [
+        'id',
+        'createdAt',
+        'action',
+        'status',
+        'actorUserId',
+        'actorUsername',
+        'actorDisplayName',
+        'targetType',
+        'targetId',
+        'targetLabel',
+        'ipAddress',
+        'userAgent',
+        'detail',
+      ] as const;
+      const records = filtered.slice(0, 5000);
+      const lines = [
+        columns.join(','),
+        ...records.map((row) =>
+          columns
+            .map((key) => csvCell(key === 'detail' ? JSON.stringify(row.detail) : row[key]))
+            .join(','),
+        ),
+      ];
+      auditLogsStore.unshift({
+        id: crypto.randomUUID(),
+        createdAt: nowIso(),
+        action: 'audit.exported',
+        status: 'success',
+        actorUserId: scope.user?.id ?? null,
+        actorUsername: scope.user?.username ?? '',
+        actorDisplayName: scope.user?.displayName ?? '',
+        targetType: 'audit_log',
+        targetId: null,
+        targetLabel: '',
+        ipAddress: '',
+        userAgent: request.headers.get('user-agent') ?? '',
+        detail: { records: records.length, truncated: filtered.length > records.length },
+      });
+      return new HttpResponse('\uFEFF' + lines.join('\r\n') + '\r\n', {
+        headers: {
+          'Content-Type': 'text/csv;charset=utf-8',
+          'Content-Disposition': 'attachment; filename="audit-logs.csv"',
+          'X-Export-Truncated': String(filtered.length > records.length),
+        },
+      });
+    }
     const start = (page - 1) * pageSize;
     return HttpResponse.json({
       data: {
@@ -1050,17 +1254,21 @@ export const identityHandlers = [
     if (rolesStore.some((item) => item.code === code)) {
       return fail(409, 'ROLE_CODE_EXISTS', '角色编码已存在', { code: '角色编码已存在' });
     }
+    const roleScope = roleScopeEdit(body);
+    if (!roleScope) return fail(400, 'VALIDATION_FAILED', '请选择有效数据范围和部门');
     const created: RoleRecord = {
       id: `role-${crypto.randomUUID().slice(0, 8)}`,
       code,
       name,
       description,
       isSystem: false,
+      ...roleScope,
       permissions,
       createdAt: nowIso(),
       updatedAt: nowIso(),
     };
     rolesStore.push(created);
+    await saveDirectory();
     return HttpResponse.json({ data: created }, { status: 201 });
   }),
 
@@ -1076,14 +1284,18 @@ export const identityHandlers = [
     const description =
       typeof body.description === 'string' ? body.description.trim() : current.description;
     const permissions = parsePermissionList(body.permissions);
+    const roleScope = roleScopeEdit(body);
+    if (!roleScope) return fail(400, 'VALIDATION_FAILED', '请选择有效数据范围和部门');
     const updated: RoleRecord = {
       ...current,
+      ...roleScope,
       name,
       description,
       permissions,
       updatedAt: nowIso(),
     };
     rolesStore[index] = updated;
+    await saveDirectory();
     for (let i = 0; i < usersStore.length; i++) {
       if (usersStore[i]!.roleId === updated.id) {
         usersStore[i] = { ...usersStore[i]!, roleName: updated.name };
@@ -1092,7 +1304,7 @@ export const identityHandlers = [
     return HttpResponse.json({ data: updated });
   }),
 
-  http.delete('/api/roles/:id', ({ params }) => {
+  http.delete('/api/roles/:id', async ({ params }) => {
     const index = rolesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'ROLE_NOT_FOUND', '角色不存在');
     const role = rolesStore[index]!;
@@ -1103,6 +1315,7 @@ export const identityHandlers = [
       return fail(409, 'ROLE_IN_USE', '该角色下仍有用户，无法删除');
     }
     rolesStore.splice(index, 1);
+    await saveDirectory();
     return HttpResponse.json({ data: { deleted: true } });
   }),
 
@@ -1182,6 +1395,7 @@ export const identityHandlers = [
       updatedAt: nowIso(),
     };
     usersStore.unshift(user);
+    await saveDirectory();
     return HttpResponse.json(
       { data: { user, temporaryPassword: generateTempPassword() } },
       { status: 201 },
@@ -1233,6 +1447,7 @@ export const identityHandlers = [
       updatedAt: nowIso(),
     };
     usersStore[index] = updated;
+    await saveDirectory();
     return HttpResponse.json({ data: updated });
   }),
 
@@ -1258,7 +1473,7 @@ export const identityHandlers = [
     });
   }),
 
-  http.delete('/api/users/:id', ({ params }) => {
+  http.delete('/api/users/:id', async ({ params }) => {
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
     const target = usersStore[index]!;
@@ -1270,17 +1485,20 @@ export const identityHandlers = [
       return fail(409, 'LAST_SUPER_ADMIN', '系统至少需要保留一名启用中的超级管理员');
     }
     usersStore.splice(index, 1);
+    await saveDirectory();
     return HttpResponse.json({ data: { deleted: true } });
   }),
 
   // --- Notifications & Announcements ---
 
-  http.get('/api/notifications/unread-count', () => {
+  http.get('/api/notifications/unread-count', async () => {
+    const notificationsStore = await currentMailbox();
     const unreadCount = notificationsStore.filter((item) => !item.isRead).length;
     return HttpResponse.json({ data: { unreadCount } });
   }),
 
-  http.get('/api/notifications', ({ request }) => {
+  http.get('/api/notifications', async ({ request }) => {
+    const notificationsStore = await currentMailbox();
     const url = new URL(request.url);
     const status = url.searchParams.get('status') ?? 'all';
     const category = url.searchParams.get('category')?.trim() ?? '';
@@ -1318,7 +1536,8 @@ export const identityHandlers = [
     });
   }),
 
-  http.post('/api/notifications/read-all', () => {
+  http.post('/api/notifications/read-all', async () => {
+    const notificationsStore = await currentMailbox();
     let updated = 0;
     const timestamp = nowIso();
     for (const item of notificationsStore) {
@@ -1331,7 +1550,8 @@ export const identityHandlers = [
     return HttpResponse.json({ data: { updated } });
   }),
 
-  http.post('/api/notifications/:id/read', ({ params }) => {
+  http.post('/api/notifications/:id/read', async ({ params }) => {
+    const notificationsStore = await currentMailbox();
     const target = notificationsStore.find((item) => item.id === params.id);
     if (!target) return fail(404, 'NOTIFICATION_NOT_FOUND', '通知不存在');
     if (!target.isRead) {
@@ -1341,14 +1561,18 @@ export const identityHandlers = [
     return HttpResponse.json({ data: target });
   }),
 
-  http.delete('/api/notifications/:id', ({ params }) => {
+  http.delete('/api/notifications/:id', async ({ params }) => {
+    const notificationsStore = await currentMailbox();
     const index = notificationsStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'NOTIFICATION_NOT_FOUND', '通知不存在');
     notificationsStore.splice(index, 1);
     return HttpResponse.json({ data: { deleted: true } });
   }),
 
-  http.get('/api/admin/announcements/recipients/:scope', ({ request, params }) => {
+  http.get('/api/admin/announcements/recipients/:scope', async ({ request, params }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Announcement', 'manage');
+    if (denial) return denial;
     const search = new URL(request.url).searchParams;
     const keyword = search.get('keyword')?.trim().toLowerCase() ?? '';
     const pageSize = Math.min(100, Math.max(1, Number(search.get('pageSize')) || 20));
@@ -1357,7 +1581,7 @@ export const identityHandlers = [
       params.scope === 'roles'
         ? rolesStore.map((role) => ({ value: role.id, label: role.name }))
         : usersStore
-            .filter((user) => user.enabled)
+            .filter((user) => user.enabled && scope.owns(user.id))
             .map((user) => ({ value: user.id, label: `${user.displayName} (${user.username})` }));
     const matches = options.filter((option) => option.label.toLowerCase().includes(keyword));
     return HttpResponse.json({
@@ -1365,7 +1589,10 @@ export const identityHandlers = [
     });
   }),
 
-  http.get('/api/admin/announcements', ({ request }) => {
+  http.get('/api/admin/announcements', async ({ request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Announcement', 'manage');
+    if (denial) return denial;
     const url = new URL(request.url);
     const category = url.searchParams.get('category')?.trim() ?? '';
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
@@ -1374,6 +1601,7 @@ export const identityHandlers = [
 
     const filtered = announcementsStore
       .filter((item) => {
+        if (!scope.owns(item.senderId)) return false;
         if (category && item.category !== category) return false;
         if (
           keyword &&
@@ -1386,8 +1614,9 @@ export const identityHandlers = [
       })
       .map((item) => ({
         ...item,
-        readCount: notificationsStore.filter((n) => n.announcementId === item.id && n.isRead)
-          .length,
+        readCount: [...mailboxes.values()]
+          .flat()
+          .filter((n) => n.announcementId === item.id && n.isRead).length,
       }));
 
     const start = (page - 1) * pageSize;
@@ -1405,6 +1634,9 @@ export const identityHandlers = [
     }),
   ),
   http.post('/api/admin/announcements', async ({ request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Announcement', 'manage');
+    if (denial) return denial;
     const body = (await request.json()) as Record<string, unknown>;
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const content = typeof body.content === 'string' ? body.content.trim() : '';
@@ -1447,7 +1679,10 @@ export const identityHandlers = [
     }
     const deptSubtree =
       targetScope === 'departments' ? getMockDepartmentSubtreeIds(targetIds) : null;
-    const recipients =
+    if (targetScope === 'users' && targetIds.some((id) => !scope.owns(id))) return scopeDenied();
+    if (targetScope === 'departments' && targetIds.some((id) => !scope.inDept(id)))
+      return scopeDenied();
+    const recipients = (
       targetScope === 'all'
         ? usersStore.filter((u) => u.enabled)
         : targetScope === 'roles'
@@ -1456,7 +1691,8 @@ export const identityHandlers = [
             ? usersStore.filter(
                 (u) => u.enabled && u.departmentId && deptSubtree!.has(u.departmentId),
               )
-            : usersStore.filter((u) => u.enabled && targetIds.includes(u.id));
+            : usersStore.filter((u) => u.enabled && targetIds.includes(u.id))
+    ).filter((u) => scope.owns(u.id));
 
     if (!recipients.length) {
       return fail(400, 'ANNOUNCEMENT_NO_RECIPIENTS', '未匹配到可接收该公告的活跃用户');
@@ -1472,44 +1708,54 @@ export const identityHandlers = [
       targetScope,
       targetIds,
       linkUrl,
-      senderId: 'admin',
-      senderName: '系统管理员',
+      senderId: scope.user?.id ?? null,
+      senderName: scope.user?.displayName ?? '',
       recipientCount: recipients.length,
       readCount: 0,
       createdAt,
     };
     if (key) writeReceipts.set(key, { fingerprint, resourceId: id });
     announcementsStore.unshift(created);
-    notificationsStore.unshift({
-      id: `notif-${Date.now()}`,
-      announcementId: id,
-      category,
-      title,
-      content,
-      linkUrl,
-      senderName: '系统管理员',
-      isRead: false,
-      readAt: null,
-      createdAt,
-    });
+    for (const recipient of recipients)
+      mailbox(recipient.id).unshift({
+        id: `notif-${Date.now()}`,
+        announcementId: id,
+        category,
+        title,
+        content,
+        linkUrl,
+        senderName: created.senderName,
+        isRead: false,
+        readAt: null,
+        createdAt,
+      });
     return HttpResponse.json({ data: created }, { status: 201 });
   }),
 
-  http.delete('/api/admin/announcements/:id', ({ params }) => {
+  http.delete('/api/admin/announcements/:id', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    if (!scope.owns(announcementsStore.find((post) => post.id === params.id)?.senderId))
+      return scopeDenied();
+    const denial = await mockAccess(request, 'Announcement', 'manage');
+    if (denial) return denial;
     const index = announcementsStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'ANNOUNCEMENT_NOT_FOUND', '公告不存在');
     const [removed] = announcementsStore.splice(index, 1);
-    for (let i = notificationsStore.length - 1; i >= 0; i -= 1) {
-      if (notificationsStore[i]?.announcementId === removed!.id) {
-        notificationsStore.splice(i, 1);
+    for (const notificationsStore of mailboxes.values())
+      for (let i = notificationsStore.length - 1; i >= 0; i -= 1) {
+        if (notificationsStore[i]?.announcementId === removed!.id) {
+          notificationsStore.splice(i, 1);
+        }
       }
-    }
     return HttpResponse.json({ data: { deleted: true } });
   }),
 
   // --- Files Storage ---
 
-  http.get('/api/files', ({ request }) => {
+  http.get('/api/files', async ({ request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'File', 'manage');
+    if (denial) return denial;
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const category = url.searchParams.get('category')?.trim() ?? '';
@@ -1517,6 +1763,7 @@ export const identityHandlers = [
     const pageSize = Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20);
 
     const filtered = filesStore.filter((item) => {
+      if (!scope.owns(item.uploaderId)) return false;
       if (category && item.category !== category) return false;
       if (
         keyword &&
@@ -1539,13 +1786,17 @@ export const identityHandlers = [
   }),
 
   http.post('/api/files/upload', async ({ request }) => {
+    const scope = await scopeForSession();
     const formData = await request.formData();
     const file = formData.get('file');
     if (!(file instanceof File)) {
       return fail(400, 'FILE_REQUIRED', '请选择需要上传的文件');
     }
     const mimeType = (file.type || 'application/octet-stream').toLowerCase();
-    if (mimeType === 'image/svg+xml') {
+    const policy = readMockSettings().upload;
+    if (file.size > policy.maxFileSizeMb * 1024 * 1024)
+      return fail(413, 'FILE_TOO_LARGE', '文件超过上传上限');
+    if (!policy.allowedMimeTypes.includes(mimeType)) {
       return fail(400, 'FILE_TYPE_NOT_ALLOWED', `不支持的文件类型：${mimeType}`);
     }
     const rawCategory = formData.get('category');
@@ -1577,8 +1828,8 @@ export const identityHandlers = [
       sizeBytes: file.size,
       sha256,
       category,
-      uploaderId: 'admin',
-      uploaderName: '系统管理员',
+      uploaderId: scope.user?.id ?? null,
+      uploaderName: scope.user?.displayName ?? '',
       url: `/api/files/${id}/content`,
       downloadUrl: `/api/files/${id}/content?download=1`,
       createdAt: nowIso(),
@@ -1589,11 +1840,21 @@ export const identityHandlers = [
     return HttpResponse.json({ data: record }, { status: 201 });
   }),
 
-  http.get('/api/files/:id/content', ({ params }) => {
+  http.get('/api/files/:id/content', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    if (!scope.session || scope.session.expiresAt <= Date.now())
+      return fail(401, 'UNAUTHORIZED', '登录状态已失效');
+    // AI modified: browser navigation can omit the context, while a fetched preview belongs to its requesting tab.
+    const supplied = request.headers.get('X-Auth-Context');
+    if (supplied !== null && supplied.trim() !== scope.session.authContext)
+      return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化');
+    if (!scope.owns(filesStore.find((file) => file.id === params.id)?.uploaderId))
+      return scopeDenied();
     const record = filesStore.find((item) => item.id === params.id);
     if (!record) return fail(404, 'FILE_NOT_FOUND', '文件不存在');
-    const blob =
-      fileBlobsStore.get(record.id) ?? new Blob([record.originalName], { type: record.mimeType });
+    // AI modified: starter records serve real contents so desktop and mobile previews can open them.
+    const fixture = record.id === 'file-starter-image' ? sampleImage : samplePdf;
+    const blob = fileBlobsStore.get(record.id) ?? (await (await fetch(fixture)).blob());
     return new HttpResponse(blob, {
       status: 200,
       headers: {
@@ -1603,7 +1864,12 @@ export const identityHandlers = [
     });
   }),
 
-  http.delete('/api/files/:id', ({ params }) => {
+  http.delete('/api/files/:id', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    if (!scope.owns(filesStore.find((file) => file.id === params.id)?.uploaderId))
+      return scopeDenied();
+    const denial = await mockAccess(request, 'File', 'manage');
+    if (denial) return denial;
     const index = filesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'FILE_NOT_FOUND', '文件不存在');
     filesStore.splice(index, 1);
@@ -1613,15 +1879,19 @@ export const identityHandlers = [
 
   // --- Departments ---
 
-  http.get('/api/departments/tree', ({ request }) => {
+  http.get('/api/departments/tree', async ({ request }) => {
+    const scope = await scopeForSession();
     const url = new URL(request.url);
     const includeDisabled =
       url.searchParams.get('includeDisabled') === '1' ||
       url.searchParams.get('includeDisabled') === 'true';
-    return HttpResponse.json({ data: buildMockDepartmentTree(includeDisabled) });
+    return HttpResponse.json({ data: buildMockDepartmentTree(includeDisabled, scope) });
   }),
 
-  http.get('/api/departments/:id/users', ({ params, request }) => {
+  http.get('/api/departments/:id/users', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'read');
+    if (denial) return denial;
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -1638,7 +1908,9 @@ export const identityHandlers = [
           ? getMockDepartmentSubtreeIds([deptId])
           : new Set([deptId]);
 
+    if (!isAll && !isUnassigned && !scope.inDept(deptId)) return scopeDenied();
     const filtered = usersStore.filter((user) => {
+      if (!scope.owns(user.id)) return false;
       if (isUnassigned && user.departmentId !== null) return false;
       if (allowedDeptIds && (!user.departmentId || !allowedDeptIds.has(user.departmentId))) {
         return false;
@@ -1660,6 +1932,9 @@ export const identityHandlers = [
   }),
 
   http.post('/api/departments/members/transfer', async ({ request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'manage');
+    if (denial) return denial;
     const body = (await request.json()) as Record<string, unknown>;
     const userIds = Array.isArray(body.userIds)
       ? Array.from(new Set(body.userIds.filter((item): item is string => typeof item === 'string')))
@@ -1671,6 +1946,8 @@ export const identityHandlers = [
       typeof body.targetDepartmentId === 'string' && body.targetDepartmentId.trim()
         ? body.targetDepartmentId.trim()
         : null;
+    if (scope.self || !scope.inDept(targetDepartmentId) || userIds.some((id) => !scope.owns(id)))
+      return scopeDenied();
     const targetDept = targetDepartmentId
       ? departmentsStore.find((d) => d.id === targetDepartmentId)
       : null;
@@ -1690,6 +1967,7 @@ export const identityHandlers = [
         updatedCount += 1;
       }
     }
+    await saveDirectory();
     return HttpResponse.json(
       {
         data: {
@@ -1703,6 +1981,9 @@ export const identityHandlers = [
   }),
 
   http.post('/api/departments', async ({ request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'manage');
+    if (denial) return denial;
     const body = (await request.json()) as Record<string, unknown>;
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -1712,6 +1993,8 @@ export const identityHandlers = [
       typeof body.leaderUserId === 'string' && body.leaderUserId.trim()
         ? body.leaderUserId.trim()
         : null;
+    if (scope.self || !scope.inDept(parentId) || (leaderUserId && !scope.owns(leaderUserId)))
+      return scopeDenied();
     const leader = resolveMockLeader(leaderUserId);
     const leaderName = leader
       ? leader.displayName
@@ -1742,10 +2025,14 @@ export const identityHandlers = [
       updatedAt: nowIso(),
     };
     departmentsStore.push(created);
+    await saveDirectory();
     return HttpResponse.json({ data: created }, { status: 201 });
   }),
 
   http.patch('/api/departments/:id/reorder', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'manage');
+    if (denial) return denial;
     const target = departmentsStore.find((d) => d.id === params.id);
     if (!target) return fail(404, 'DEPARTMENT_NOT_FOUND', '部门不存在');
     const body = (await request.json()) as Record<string, unknown>;
@@ -1756,6 +2043,8 @@ export const identityHandlers = [
     const siblings = departmentsStore
       .filter((d) => d.parentId === target.parentId)
       .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+    if (scope.self || !scope.inDept(target.id) || siblings.some((d) => !scope.inDept(d.id)))
+      return scopeDenied();
     const idx = siblings.findIndex((d) => d.id === target.id);
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (idx !== -1 && swapIdx >= 0 && swapIdx < siblings.length) {
@@ -1773,6 +2062,7 @@ export const identityHandlers = [
         }
       });
     }
+    await saveDirectory();
     const refreshed = departmentsStore.find((d) => d.id === target.id)!;
     return HttpResponse.json({
       data: { ...refreshed, leader: resolveMockLeader(refreshed.leaderUserId) },
@@ -1780,6 +2070,9 @@ export const identityHandlers = [
   }),
 
   http.patch('/api/departments/:id', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'manage');
+    if (denial) return denial;
     const index = departmentsStore.findIndex((d) => d.id === params.id);
     if (index === -1) return fail(404, 'DEPARTMENT_NOT_FOUND', '部门不存在');
     const current = departmentsStore[index]!;
@@ -1802,6 +2095,15 @@ export const identityHandlers = [
         ? body.leaderUserId.trim()
         : null
       : (current.leaderUserId ?? null);
+    if (
+      scope.self ||
+      !scope.inDept(current.id) ||
+      (leaderUserId && !scope.owns(leaderUserId)) ||
+      (parentId !== current.parentId &&
+        (!scope.inDept(parentId) ||
+          [...getMockDepartmentSubtreeIds([current.id])].some((id) => !scope.inDept(id))))
+    )
+      return scopeDenied();
     const leader = resolveMockLeader(leaderUserId);
     const leaderName = hasLeaderUserId
       ? (leader?.displayName ?? '')
@@ -1830,13 +2132,18 @@ export const identityHandlers = [
         usersStore[i] = { ...usersStore[i]!, departmentName: updated.name };
       }
     }
+    await saveDirectory();
     return HttpResponse.json({ data: updated });
   }),
 
-  http.delete('/api/departments/:id', ({ params }) => {
+  http.delete('/api/departments/:id', async ({ params, request }) => {
+    const scope = await scopeForSession();
+    const denial = await mockAccess(request, 'Department', 'manage');
+    if (denial) return denial;
     const index = departmentsStore.findIndex((d) => d.id === params.id);
     if (index === -1) return fail(404, 'DEPARTMENT_NOT_FOUND', '部门不存在');
     const target = departmentsStore[index]!;
+    if (scope.self || !scope.inDept(target.id)) return scopeDenied();
     if (departmentsStore.some((d) => d.parentId === target.id)) {
       return fail(409, 'DEPARTMENT_HAS_CHILDREN', '该部门下仍有子部门，请先移除子部门后再删除');
     }
@@ -1844,6 +2151,7 @@ export const identityHandlers = [
       return fail(409, 'DEPARTMENT_IN_USE', '该部门仍有关联用户，请先调整用户部门后再删除');
     }
     departmentsStore.splice(index, 1);
+    await saveDirectory();
     return HttpResponse.json({ data: { deleted: true } });
   }),
 

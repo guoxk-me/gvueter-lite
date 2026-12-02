@@ -1,6 +1,7 @@
 import type { LocaleMessages } from './types.ts';
 
 export const zhCN = {
+  moduleActions: { create: '新增', edit: '编辑', remove: '删除', confirm: '确认删除这条记录？' },
   common: {
     confirm: '确认',
     cancel: '取消',
@@ -115,6 +116,7 @@ export const zhCN = {
       roles: '角色管理',
       departments: '组织架构',
       sessions: '在线会话',
+      'login-security': '登录安全',
       'audit-logs': '审计日志',
       dicts: '数据字典',
       announcements: '公告管理',
@@ -602,6 +604,45 @@ export const zhCN = {
     limit: '每次最多导入 500 行',
     duplicate: '文件内重复',
     empty: '没有可导入的行',
+  },
+  scope: {
+    hint: '可查看全部记录、本部门及子部门、本部门、仅本人或指定部门的记录。自定义部门需逐个选择。',
+    title: '数据范围',
+    all: '全部数据',
+    dept_and_sub: '本部门及子部门',
+    dept: '本部门',
+    self: '仅本人',
+    custom: '自定义部门',
+    departments: '所选部门',
+    required: '请至少选择一个部门',
+  },
+  security: {
+    username: '账号',
+    failures: '失败次数 / 阈值',
+    status: '状态',
+    unlocksAt: '自动解锁时间',
+    ip: '最近 IP',
+    unlock: '立即解锁',
+    locked: '已锁定',
+    observed: '未达阈值',
+    empty: '最近没有失败账号',
+    lockedAccounts: '当前锁定账号',
+    failedAttempts: '24 小时登录失败',
+    sourceIps: '24 小时异常来源 IP',
+    detail: '失败登录明细',
+    confirm: '允许 {name} 立即再次尝试登录？',
+    unlocked: '账号已解锁',
+  },
+  clientError: {
+    title: '页面显示异常',
+    hint: '可以重新加载这个页面，或返回首页继续操作。',
+    retry: '重试加载',
+    home: '返回首页',
+    copy: '复制诊断信息',
+    copied: '已复制',
+    details: '技术详情',
+    navigation: '页面加载失败，请刷新后重试。',
+    reload: '刷新',
   },
   charts: {
     activity: '系统活跃度',
@@ -1173,6 +1214,9 @@ export const zhCN = {
       },
       auditLogs: {
         title: '审计日志',
+        exportCsv: '导出筛选结果 (CSV)',
+        exportTruncated: '已导出前 5,000 条匹配记录。请缩小筛选范围以导出其余记录。',
+        exportFailed: '导出审计日志失败。',
         statusSuccess: '成功',
         statusFailure: '失败',
         search: {
@@ -1193,6 +1237,10 @@ export const zhCN = {
           ipAddress: 'IP 地址',
         },
         actions: {
+          audit: { exported: '导出审计日志' },
+          settings: { update: '保存系统设置' },
+          users: { batch_import: '批量导入用户' },
+          dicts: { batch_import: '批量导入字典项' },
           auth: {
             login: '账号登录',
             logout: '退出登录',
@@ -1200,6 +1248,7 @@ export const zhCN = {
             profile_updated: '更新资料',
           },
           admin: {
+            login_unlocked: '解除登录锁定',
             user_created: '新增用户',
             user_updated: '编辑用户',
             user_deleted: '删除用户',
@@ -1379,13 +1428,21 @@ export const zhCN = {
       files: {
         uploadButton: '上传文件',
         uploadDialogTitle: '上传文件',
-        uploadDialogDescription:
-          '支持图片、PDF、Office 文档、TXT/CSV/JSON 与 ZIP 压缩包，单文件上限 10 MB。',
+        uploadDialogDescription: '单文件上限 {limit} MiB。文件选择器仅显示允许的类型。',
+        uploadPolicy: '正在读取上传设置。',
+        policyFailed: '读取上传设置失败。',
+        typeNotAllowed: '「{name}」的文件类型不在允许范围内。',
+        noPreview: '当前文件可下载后查看。',
+        previewFailed: '无法加载文件预览。',
+        openPdf: '在新窗口打开 PDF',
+        copyContent: '复制内容',
+        contentCopied: '内容已复制。',
+        contentCopyFailed: '复制失败，请手动选择并复制内容。',
         dropzoneLabel: '点击选择或拖拽文件到此处上传',
         dropzoneHint: '支持多选上传，文件将自动校验类型并计算 SHA-256 摘要',
         uploading: '正在上传…',
         uploadSuccess: '成功上传 {count} 个文件。',
-        fileTooLarge: '「{name}」超过单文件 10 MiB 上限，请重新选择文件。',
+        fileTooLarge: '「{name}」超过单文件 {limit} MiB 上限，请重新选择文件。',
         uploadIncomplete:
           '已确认上传 {count}/{total} 个文件。“{name}”未确认成功，请核对列表后重试剩余文件。{reason}',
         uploadFailed: '上传失败，请检查文件类型或大小。',

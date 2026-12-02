@@ -1,4 +1,5 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
+import { reportClientError } from './composables/use-error-reporter';
 import { computed, createApp } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
@@ -82,6 +83,21 @@ async function start() {
     .use(VueQueryPlugin, { queryClient: runtime.client })
     .use(router);
   // Mount the restoration gate immediately; the guard still waits before mounting protected pages.
+  app.config.errorHandler = (error, component, source) => {
+    reportClientError(error, source, component?.$options.name);
+  };
+  router.onError((error) => {
+    reportClientError(error, 'router');
+    toast.error(t('clientError.navigation'), {
+      action: { label: t('clientError.reload'), onClick: () => location.reload() },
+    });
+  });
+  window.addEventListener('error', (event) =>
+    reportClientError(event.error ?? event.message, 'window'),
+  );
+  window.addEventListener('unhandledrejection', (event) =>
+    reportClientError(event.reason, 'promise'),
+  );
   app.mount('#app');
   window.addEventListener('storage', (event) => {
     if (event.key === sessionEventKey) session.changedElsewhere();

@@ -21,3 +21,11 @@ export async function listAuditLogs(
     signal,
   });
 }
+
+// AI modified: the export accepts the submitted filters and spans every matching page.
+export function exportAuditLogs(
+  filters: Omit<AuditLogListQuery, 'page' | 'pageSize'>,
+  signal: AbortSignal,
+) {
+  return apiClient.download('/audit-logs/export', { params: { ...filters }, signal });
+}

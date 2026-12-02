@@ -34,14 +34,14 @@ const defaults: SystemSettings = {
   },
 };
 const storageKey = 'gvueter-demo-system-settings';
-function read() {
+export function readMockSettings() {
   try {
     return settingsSchema.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'));
   } catch {
     return defaults;
   }
 }
-export async function mockAccess(request: Request, subject?: string) {
+export async function mockAccess(request: Request, subject?: string, action = 'manage') {
   const session = await accessSessionServer((state) => state.session);
   if (!session || session.expiresAt <= Date.now())
     return HttpResponse.json({ code: 'UNAUTHORIZED', message: '请先登录' }, { status: 401 });
@@ -54,17 +54,22 @@ export async function mockAccess(request: Request, subject?: string) {
     session.mustChangePassword ||
     (subject &&
       !session.user.isSuperAdmin &&
-      !session.user.permissions.some((p) => p.action === 'manage' && p.subject === subject))
+      !session.user.permissions.some(
+        (p) => (p.action === 'manage' || p.action === action) && p.subject === subject,
+      ))
   )
     return HttpResponse.json({ code: 'FORBIDDEN', message: '权限不足' }, { status: 403 });
 }
 export const settingsHandlers = [
-  http.get('/api/settings/public', () => HttpResponse.json({ data: read().site })),
+  http.get('/api/settings/public', () => {
+    const { site, upload } = readMockSettings();
+    return HttpResponse.json({ data: { ...site, upload } });
+  }),
   http.get(
     '/api/settings',
     async ({ request }) =>
       (await mockAccess(request, 'Setting')) ??
-      HttpResponse.json({ data: { settings: read(), defaults } }),
+      HttpResponse.json({ data: { settings: readMockSettings(), defaults } }),
   ),
   http.put('/api/settings', async ({ request }) => {
     const denied = await mockAccess(request, 'Setting');

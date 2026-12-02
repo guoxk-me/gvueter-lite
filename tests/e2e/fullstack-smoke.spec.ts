@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Page } from '@playwright/test';
+
+async function login(page: Page, password: string) {
+  await page.goto('/login');
+  await page.getByLabel('用户名', { exact: true }).fill('smoke-admin');
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+}
+
+test('first login, admin operations, realtime delivery, audit download and logout', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const temporaryPassword = process.env.FULLSTACK_TEMP_PASSWORD!;
+  const password = 'Smoke-' + randomUUID();
+  await login(page, temporaryPassword);
+  await page.getByLabel('当前密码', { exact: true }).fill(temporaryPassword);
+  await page.getByLabel('新密码', { exact: true }).fill(password);
+  await page.getByLabel('确认新密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '确认修改' }).click();
+  await expect(page.locator('header h1')).toHaveText('首页');
+  await expect(page.locator('[data-chart="activity"]')).toBeVisible();
+
+  await page.goto('/system/users');
+  await expect(page.getByRole('row').filter({ hasText: 'smoke-admin' })).toBeVisible();
+  await page.goto('/system/roles');
+  await page.getByRole('button', { name: /新增角色|新建角色/ }).click();
+  await page.getByRole('combobox', { name: '数据范围' }).click();
+  await expect(page.getByRole('option')).toHaveCount(5);
+  for (const scope of ['全部数据', '本部门及子部门', '本部门', '仅本人', '自定义部门']) {
+    await expect(page.getByRole('option', { name: scope, exact: true })).toBeVisible();
+  }
+  await page.getByRole('option', { name: '仅本人', exact: true }).click();
+  await page.keyboard.press('Escape');
+
+  await page.goto('/system/files');
+  await page.getByRole('button', { name: '上传文件' }).click();
+  const uploadInput = page.getByRole('dialog').locator('input[type="file"]');
+  // Playwright can assign files to a disabled input before the effective upload policy arrives.
+  await expect(uploadInput).toBeEnabled();
+  await uploadInput.setInputFiles([
+    { name: 'smoke.txt', mimeType: 'text/plain', buffer: Buffer.from('已验证真实文件内容') },
+    {
+      name: 'smoke.png',
+      mimeType: 'image/png',
+      buffer: await readFile('src/mocks/identity/fixtures/brand-banner.png'),
+    },
+    {
+      name: 'smoke.pdf',
+      mimeType: 'application/pdf',
+      buffer: await readFile('src/mocks/identity/fixtures/architecture.pdf'),
+    },
+  ]);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const file = page.getByRole('row').filter({ hasText: 'smoke.txt' });
+  await expect(file).toBeVisible();
+  await file.getByRole('button', { name: /预览/ }).click();
+  await expect(page.getByRole('dialog').locator('pre')).toHaveText('已验证真实文件内容');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: '预览 smoke.png' }).click();
+  const image = page.getByRole('img', { name: 'smoke.png' });
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '预览 smoke.pdf' }).click();
+  await expect(page.getByRole('dialog').locator('iframe')).toHaveAttribute('src', /^blob:/);
+  await expect(page.getByRole('link', { name: '在新窗口打开 PDF' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // AI modified: an independent browser session must receive the event before the 60-second polling interval.
+  const recipient = await browser.newContext({ baseURL, locale: 'zh-CN' });
+  try {
+    const inbox = await recipient.newPage();
+    const connected = inbox.waitForResponse(
+      (r) => r.url().includes('/api/notifications/stream?') && r.status() === 200,
+    );
+    await login(inbox, password);
+    await connected;
+    const badge = inbox.getByTestId('notifications-badge');
+    const initialCount = (await badge.count()) ? Number(await badge.textContent()) : 0;
+    await page.goto('/system/announcements');
+    await page.getByRole('button', { name: '发布公告' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('公告标题').fill('全栈验收公告');
+    await form.getByLabel('公告内容').fill('验证第二个会话即时收到公告。');
+    await form.getByRole('button', { name: '保存' }).click();
+    await expect(form).toBeHidden();
+    await expect(badge).toHaveText(String(initialCount + 1), { timeout: 10000 });
+  } finally {
+    await recipient.close();
+  }
+  await page.goto('/system/audit-logs');
+  await page.getByPlaceholder('搜索操作人、目标对象或 IP').fill('全栈验收公告');
+  await page.getByRole('button', { name: /^查询$|^搜索$/ }).click();
+  await expect(page.locator('tbody tr').filter({ hasText: '全栈验收公告' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出筛选结果 (CSV)' }).click();
+  const csv = await readFile((await (await download).path())!, 'utf8');
+  expect(csv).toContain('全栈验收公告');
+  expect(csv).not.toContain('auth.login');
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await expect(page).toHaveURL(/\/login/);
+});

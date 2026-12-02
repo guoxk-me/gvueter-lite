@@ -48,6 +48,7 @@ const props = withDefaults(
     multiple?: boolean;
     searchable?: boolean;
     nullable?: boolean;
+    clearable?: boolean;
     searchPlaceholder?: string;
     emptyText?: string;
     maxDisplayCount?: number;
@@ -58,6 +59,7 @@ const props = withDefaults(
   }>(),
   {
     multiple: false,
+    clearable: true,
     searchable: false,
     maxDisplayCount: 1,
     separator: '、',
@@ -210,6 +212,7 @@ const filteredOptions = computed(() => {
 
 const showAllOption = computed(
   () =>
+    props.clearable &&
     !props.multiple &&
     !isLoading.value &&
     !isError.value &&
@@ -270,7 +273,7 @@ function chooseValues(next: unknown) {
   }
   if (typeof next === 'string') {
     if (next === allChoice) {
-      props.context.update(useNullEmpty.value ? null : '');
+      if (props.clearable) props.context.update(useNullEmpty.value ? null : '');
       return;
     }
     const found = optionByKey.value.get(next);
@@ -555,7 +558,9 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         </div>
         <template v-else>
           <SelectGroup>
-            <SelectItem v-if="!multiple" :value="allChoice">{{ resolvedAllLabel }}</SelectItem>
+            <SelectItem v-if="!multiple && clearable" :value="allChoice">{{
+              resolvedAllLabel
+            }}</SelectItem>
             <SelectItem
               v-for="option in normalizedOptions"
               :key="option.key"

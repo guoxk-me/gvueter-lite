@@ -28,8 +28,10 @@ beforeEach(() => {
       deviceDistribution: [],
       actionBreakdown: [],
     },
+    '/sessions': { records: [], total: 0 },
     '/auth/sessions': { records: [], total: 0 },
     '/users': { records: [], total: 0 },
+    '/roles/permissions': [],
     '/roles': { records: [], total: 0 },
     '/departments/tree': [],
     '/dicts/options/notice_type': [],
@@ -126,41 +128,38 @@ test('login has a standalone layout and returning home restores the existing she
   expect(document.title).toBe('首页 · Gvueter Lite');
 });
 test('direct links render the page and equivalent addresses reuse its tab and instance', async () => {
-  const { wrapper, router } = await openApp('/components/forms?mode=first');
+  const { wrapper, router } = await openApp('/system/sessions?mode=first');
   // AI modified: a single header title identifies the main content without a duplicate body heading.
   expect(wrapper.findAll('h1')).toHaveLength(1);
-  expect(wrapper.get('header h1').text()).toBe('基础表单');
+  expect(wrapper.get('header h1').text()).toBe('在线会话');
   expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
-  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('组件中心');
-  expect(wrapper.find('main table').exists()).toBe(false);
+  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('系统管理');
   expect(wrapper.text()).not.toContain('新增联系人');
   const pageContent = wrapper.get('.shell-page').element;
-  await router.push('/components/forms?mode=second');
+  await router.push('/system/sessions?mode=second');
   await flushPromises();
   const tabs = wrapper.get('nav[aria-label="已打开的页面"]');
   expect(tabs.findAll('a')).toHaveLength(2);
-  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe(
-    '/components/forms?mode=second',
-  );
+  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/system/sessions?mode=second');
   expect(wrapper.get('.shell-page').element).toBe(pageContent);
-  await router.push('/components/forms/?mode=second');
+  await router.push('/system/sessions/?mode=second');
   await flushPromises();
   expect(tabs.findAll('a')).toHaveLength(2);
   expect(wrapper.get('.shell-page').element).toBe(pageContent);
 });
 test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
   const { wrapper, router } = await openApp();
-  await router.push('/components/forms');
-  await router.push('/components/tables');
+  await router.push('/system/sessions');
+  await router.push('/system/roles');
   await router.push('/system/users');
   await flushPromises();
-  await wrapper.get('button[aria-label="关闭基础表单标签"]').trigger('click');
+  await wrapper.get('button[aria-label="关闭在线会话标签"]').trigger('click');
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/system/users');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
   await flushPromises();
-  expect(router.currentRoute.value.path).toBe('/components/tables');
-  expect(wrapper.get('h1').text()).toBe('基础表格');
+  expect(router.currentRoute.value.path).toBe('/system/roles');
+  expect(wrapper.get('h1').text()).toBe('角色管理');
   expect(wrapper.find('button[aria-label="关闭首页标签"]').exists()).toBe(false);
 });
 test('unknown routes keep the shell, create no error tab and can return home', async () => {
@@ -174,13 +173,13 @@ test('unknown routes keep the shell, create no error tab and can return home', a
 });
 
 test('a background role downgrade removes the active page and its tab', async () => {
-  const { wrapper, router, revokePagePermissions } = await openApp('/components/forms');
-  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).toContain('基础表单');
+  const { wrapper, router, revokePagePermissions } = await openApp('/system/sessions');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).toContain('在线会话');
   await revokePagePermissions();
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('forbidden'));
   await flushPromises();
   expect(wrapper.text()).toContain('没有权限访问此页面');
-  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).not.toContain('基础表单');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).not.toContain('在线会话');
 });
 
 // AI modified: exercise storage and query lifetime through the same router and account as the production shell.
@@ -194,35 +193,35 @@ test('restored tab addresses are deduplicated and invalid routes are discarded',
         '//outside.invalid',
         '/missing',
         '/login',
-        '/components/forms?q=first',
-        '/components/forms?q=second',
+        '/system/sessions?q=first',
+        '/system/sessions?q=second',
       ],
     }),
   );
   const { wrapper } = await openApp();
   const links = wrapper.get('nav[aria-label="已打开的页面"]').findAll('a');
-  expect(links.map((link) => link.attributes('href'))).toEqual(['/', '/components/forms?q=first']);
+  expect(links.map((link) => link.attributes('href'))).toEqual(['/', '/system/sessions?q=first']);
 });
 
 test.each([
   'invalid json',
-  JSON.stringify({ owner: sha256('someone-else'), paths: ['/components/forms'] }),
+  JSON.stringify({ owner: sha256('someone-else'), paths: ['/system/sessions'] }),
 ])('damaged or foreign storage falls back to the current route', async (saved) => {
   sessionStorage.setItem(`gvueter.tabs.v1:${sha256('demo-user')}`, saved);
-  const { wrapper } = await openApp('/components/tables');
+  const { wrapper } = await openApp('/system/roles');
   expect(
     wrapper
       .get('nav[aria-label="已打开的页面"]')
       .findAll('a')
       .map((link) => link.attributes('href')),
-  ).toEqual(['/', '/components/tables']);
+  ).toEqual(['/', '/system/roles']);
 });
 
 test('a full workspace refuses a new page and accepts it after an existing tab closes', async () => {
   const extraPages: ShellPage[] = Array.from({ length: 21 }, (_, index) => ({
     name: 'capacity-test-' + index,
     path: '/capacity-test-' + index,
-    meta: { titleKey: 'nav.pages.forms', icon: 'form' },
+    meta: { titleKey: 'nav.pages.sessions', icon: 'sessions' },
   }));
   const routeCount = routes.length;
   const pageCount = pageRoutes.length;
@@ -239,11 +238,11 @@ test('a full workspace refuses a new page and accepts it after an existing tab c
     const { wrapper, router } = await openApp();
     const nav = wrapper.get('nav[aria-label="已打开的页面"]');
     expect(nav.findAll('a')).toHaveLength(20);
-    await router.push('/components/forms');
+    await router.push('/system/sessions');
     expect(router.currentRoute.value.path).toBe('/');
     await nav.get('[data-page-tab="capacity-test-0"] button').trigger('click');
-    await router.push('/components/forms');
-    expect(router.currentRoute.value.path).toBe('/components/forms');
+    await router.push('/system/sessions');
+    expect(router.currentRoute.value.path).toBe('/system/sessions');
     expect(nav.findAll('a')).toHaveLength(20);
   } finally {
     pageRoutes.splice(pageCount);
@@ -256,7 +255,7 @@ test('hidden user queries pause, resume stale reads and retain shared data when 
   const departmentKey = ['test-session', 'departments-tree', 'enabled'];
   const departments = runtime.client.getQueryCache().find({ queryKey: departmentKey, exact: true });
   expect(departments?.isActive()).toBe(true);
-  await router.push('/components/forms');
+  await router.push('/system/sessions');
   await flushPromises();
   expect(departments?.isActive()).toBe(false);
   const reads = departments!.state.dataUpdateCount;
@@ -264,7 +263,7 @@ test('hidden user queries pause, resume stale reads and retain shared data when 
   expect(departments!.state.dataUpdateCount).toBe(reads);
   await router.push('/system/users');
   await vi.waitFor(() => expect(departments!.state.dataUpdateCount).toBeGreaterThan(reads));
-  await router.push('/components/forms');
+  await router.push('/system/sessions');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
   await flushPromises();
   expect(departments!.getObserversCount()).toBe(0);

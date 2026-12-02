@@ -31,6 +31,11 @@ export const unreadCountSchema = z.object({
   unreadCount: z.number().int().nonnegative(),
 });
 
+export const unreadUpdateSchema = unreadCountSchema.extend({
+  type: z.literal('unread_updated'),
+  latest: z.object({ id: z.string(), title: z.string(), category: z.string() }).optional(),
+});
+
 export const announcementItemSchema = z.object({
   id: z.string().min(1),
   title: z.string(),

@@ -1,3 +1,4 @@
+import { dataScopeSchema } from '../../types/data-scope.js';
 import { z } from 'zod';
 
 export const permissionGrantSchema = z.object({
@@ -19,6 +20,8 @@ export const sessionSchema = z.object({
     avatarUrl: z.string().nullish(),
     departmentId: z.string().nullish(),
     departmentName: z.string().nullish(),
+    dataScope: dataScopeSchema.optional(),
+    customDeptIds: z.array(z.string()).optional(),
     roleId: z.string().min(1).default('role-preview'),
     roleCode: z.string().min(1).default('member'),
     roleName: z.string().min(1),

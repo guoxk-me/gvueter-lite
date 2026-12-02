@@ -29,6 +29,12 @@ export async function listStoredFiles(
   });
 }
 
+// AI modified: binary previews use the verified API client and a file ID from the scoped list.
+export async function getFileContent(id: string, signal: AbortSignal) {
+  const response = await apiClient.download(`/files/${encodeURIComponent(id)}/content`, { signal });
+  return response.data;
+}
+
 export async function uploadStoredFile(
   file: File,
   options: {

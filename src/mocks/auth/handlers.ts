@@ -1,3 +1,5 @@
+import { demoDirectoryUser } from '../identity/handlers';
+import { demoSecurityOverview, recordDemoLogin } from '../identity/login-security';
 import { http, HttpResponse } from 'msw/http';
 import { delay } from 'msw';
 import { z } from 'zod';
@@ -25,6 +27,11 @@ export const authHandlers = [
     const lang = resolveRequestLocale(request);
     const snapshot = await accessSessionServer((state) => {
       if (state.session && state.session.expiresAt <= Date.now()) state.session = null;
+      if (state.session?.user.username === 'lin.wei') {
+        const directory = demoDirectoryUser('lin.wei');
+        if (!directory?.enabled) state.session = null;
+        else Object.assign(state.session.user, directory);
+      }
       return state;
     });
     await delay(snapshot.scenario === 'slow-restore' ? 1500 : 200);
@@ -58,13 +65,24 @@ export const authHandlers = [
         ),
       );
     // AI modified: use the requested simple preview login while retaining the identity-switch test account.
+    const requested = credentials.success ? credentials.data.username : '';
+    const directory = demoDirectoryUser(requested);
+    const accountId = directory?.id ?? (requested === 'other-user' ? 'other-user' : null);
+    if (
+      accountId &&
+      (await demoSecurityOverview()).accounts.some((a) => a.userId === accountId && a.locked)
+    )
+      return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
     if (
       !credentials.success ||
       !(
         (credentials.data.username === 'admin' && credentials.data.password === '123456') ||
-        (credentials.data.username === 'other-user' && credentials.data.password === 'demo-only')
+        ((credentials.data.username === 'other-user' ||
+          (requested === 'lin.wei' && directory?.enabled)) &&
+          credentials.data.password === 'demo-only')
       )
-    )
+    ) {
+      await recordDemoLogin(accountId, requested, 'failure');
       return fail(
         401,
         'INVALID_CREDENTIALS',
@@ -74,6 +92,8 @@ export const authHandlers = [
           'Incorrect username or password. Please try again.',
         ),
       );
+    }
+    await recordDemoLogin(accountId, requested, 'success');
     const { username, remember } = credentials.data;
     const isSuperAdmin = username === 'admin';
     const session = await accessSessionServer((state) => {
@@ -94,6 +114,7 @@ export const authHandlers = [
           roleName: isSuperAdmin ? '预览账号' : '普通成员',
           isSuperAdmin,
           permissions: isSuperAdmin ? [] : [{ action: 'read', subject: 'Components' }],
+          ...(requested === 'lin.wei' ? directory : {}),
         },
       };
       return state.session;

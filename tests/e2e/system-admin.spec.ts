@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 async function signIn(page: Page, username: string, password: string) {
@@ -6,6 +7,7 @@ async function signIn(page: Page, username: string, password: string) {
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录' }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('header h1')).toHaveText('首页');
 }
 
 test('super admin can manage custom roles and system role stays protected', async ({ page }) => {
@@ -25,6 +27,19 @@ test('super admin can manage custom roles and system role stays protected', asyn
   await drawer.getByLabel('角色编码').fill('qa_auditor');
   await drawer.getByLabel('角色名称').fill('质量审计员');
   await drawer.getByLabel('说明').fill('负责核验联系人与组件质量');
+  const scope = drawer.getByLabel('数据范围', { exact: true });
+  await scope.focus();
+  await scope.press('Enter');
+  const choices = page.getByRole('listbox').getByRole('option');
+  await expect(choices).toHaveCount(5);
+  await expect(choices.first()).toHaveText('全部数据');
+  await expect(choices.first()).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(choices.last()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(choices.nth(3)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(scope).toHaveText('仅本人');
   await drawer.getByText('组件中心 · 访问组件中心').click();
   await drawer.getByRole('button', { name: '保存' }).click();
 
@@ -38,6 +53,28 @@ test('super admin can manage custom roles and system role stays protected', asyn
   await expect(confirmDialog).toBeVisible();
   await confirmDialog.getByRole('button', { name: '删除' }).click();
   await expect(page.locator('tbody tr', { hasText: 'qa_auditor' })).toHaveCount(0);
+});
+
+test.describe('role scope on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test('opens five touch-sized choices and applies the selected scope', async ({ page }) => {
+    await signIn(page, 'admin', '123456');
+    await page.goto('/system/roles');
+    await page.getByRole('button', { name: '新增角色' }).tap();
+    const scope = page.getByRole('dialog').getByLabel('数据范围', { exact: true });
+    await scope.tap();
+    const choices = page.getByRole('listbox').getByRole('option');
+    await expect(choices).toHaveCount(5);
+    await expect
+      .poll(() =>
+        choices.evaluateAll((options) =>
+          Math.min(...options.map((option) => option.getBoundingClientRect().height)),
+        ),
+      )
+      .toBeGreaterThanOrEqual(44);
+    await choices.getByText('仅本人', { exact: true }).tap();
+    await expect(scope).toHaveText('仅本人');
+  });
 });
 
 test('returning from a row editor restores focus and keeps the horizontal scroll position', async ({
@@ -235,6 +272,20 @@ test('super admin can inspect and filter audit logs and expand detail payload', 
   await page.getByRole('button', { name: '查询', exact: true }).click();
   const params = new URL((await filtered).url()).searchParams;
   expect(Date.parse(params.get('dateFrom')!)).toBeLessThan(Date.parse(params.get('dateTo')!));
+  const keyword = page.getByLabel('关键词', { exact: true });
+  await keyword.fill('unknown.guest');
+  await keyword.press('Enter');
+  await expect(page.locator('tbody tr').filter({ hasText: '系统管理员' })).toHaveCount(0);
+  // AI modified: editing the next search should not change which records this export downloads.
+  await keyword.fill('unsubmitted');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '导出筛选结果 (CSV)' }).click();
+  const csv = await download;
+  expect(csv.suggestedFilename()).toBe('audit-logs.csv');
+  const contents = await readFile((await csv.path())!, 'utf8');
+  expect(contents.charCodeAt(0)).toBe(0xfeff);
+  expect(contents).toContain('unknown.guest');
+  expect(contents).not.toContain('lin.wei');
 });
 
 test('super admin can manage dictionary types and items in master-detail layout', async ({
@@ -400,6 +451,34 @@ test('super admin can upload, inspect, and delete files in file storage page', a
 
   const uploadedRow = page.locator('tbody tr', { hasText: 'release-notes.txt' });
   await expect(uploadedRow).toBeVisible();
+  await uploadedRow.getByRole('button', { name: '预览 release-notes.txt' }).click();
+  const preview = page.getByRole('dialog');
+  await expect(preview.locator('pre')).toHaveText('Gvueter Lite release notes');
+  const fileContentEndpoint = await page.evaluate(async () => {
+    const url = '/api/files/file-starter-doc/content';
+    return [
+      (await fetch(url)).status,
+      (await fetch(url, { headers: { 'X-Auth-Context': 'prior-account' } })).status,
+    ];
+  });
+  expect(fileContentEndpoint).toEqual([200, 409]);
+  await preview.getByRole('button', { name: '关闭', exact: true }).last().click();
+  await page.getByRole('button', { name: '预览 系统架构说明.pdf' }).click();
+  await expect(preview.locator('iframe')).toHaveAttribute('src', /^blob:/);
+  await expect(preview.getByRole('link', { name: '在新窗口打开 PDF' })).toHaveAttribute(
+    'href',
+    /^blob:/,
+  );
+  await preview.getByRole('button', { name: '关闭', exact: true }).last().click();
+  await page.getByRole('button', { name: '预览 brand-banner.png' }).click();
+  await expect
+    .poll(() =>
+      preview
+        .getByRole('img', { name: 'brand-banner.png' })
+        .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await preview.getByRole('button', { name: '关闭', exact: true }).last().click();
   const keyword = page.getByLabel('关键词', { exact: true });
   await keyword.fill('release-notes');
   await keyword.press('Enter');
@@ -420,6 +499,37 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await expect(uploadedRow).toHaveCount(0);
 });
 
+test('file uploads follow the saved size and MIME policy', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/settings');
+  await page.getByRole('tab', { name: '上传与存储' }).click();
+  const limit = page.locator('#maxFileSizeMb');
+  await limit.fill('1');
+  await limit.press('Tab');
+  await page.getByRole('checkbox', { name: 'text/csv', exact: true }).uncheck();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByText('设置已保存')).toBeVisible();
+  await page.goto('/system/files');
+  await page.getByRole('button', { name: '上传文件' }).click();
+  const dialog = page.getByRole('dialog');
+  const fileInput = dialog.locator('input[type=file]');
+  await expect(fileInput).toBeEnabled();
+  await expect(dialog).toContainText('单文件上限 1 MiB');
+  await expect(fileInput).not.toHaveAttribute('accept', /text\/csv/);
+  await fileInput.setInputFiles({
+    name: 'big.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(1024 * 1024 + 1),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('1 MiB');
+  await fileInput.setInputFiles({
+    name: 'disallowed.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name'),
+  });
+  await expect(dialog.getByRole('alert')).toContainText('文件类型不在允许范围内');
+});
+
 test('moving departments and members preserves concurrent edits and refreshes the user directory', async ({
   page,
 }) => {
@@ -435,7 +545,10 @@ test('moving departments and members preserves concurrent edits and refreshes th
       (
         await fetch('/api/departments/dept-ops', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Auth-Context': (await (await fetch('/_mock/auth/session')).json()).data.authContext,
+          },
           body: JSON.stringify({
             parentId: 'dept-hq',
             name: '运营二部',

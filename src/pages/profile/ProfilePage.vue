@@ -345,7 +345,8 @@ async function handleRevokeOtherSessions() {
           <p class="font-mono text-xs text-muted-foreground">@{{ user?.username }}</p>
 
           <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-            <Badge variant="default">{{ user?.roleName }}</Badge>
+            <Badge variant="default">{{ user?.roleName }}</Badge
+            ><Badge variant="outline">{{ t('scope.' + (user?.dataScope ?? 'all')) }}</Badge>
             <Badge v-if="user?.departmentName" variant="secondary" class="gap-1">
               <Building2 class="size-3" aria-hidden="true" />
               <span>{{ user.departmentName }}</span>

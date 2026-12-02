@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
-import { Copy, Download, Eye, FileText, Image as ImageIcon, Upload } from '@lucide/vue';
+import { FileText, Image as ImageIcon, Upload } from '@lucide/vue';
 import { toast } from 'vue-sonner';
+import { useQuery } from '@tanstack/vue-query';
+import { getPublicSettings } from '@/api/settings';
+import { useTabModal } from '@/composables/use-tab-lifecycle';
+import FilePreviewDialog from './FilePreviewDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
@@ -39,6 +43,13 @@ const runtime = useQueryRuntime();
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const uploadDialogOpen = shallowRef(false);
 const activeUpload = shallowRef<AbortController | null>(null);
+const policyQuery = useQuery({
+  queryKey: computed(() => [authContextKey.value, 'public-settings']),
+  queryFn: ({ signal }) => getPublicSettings(signal),
+  enabled: computed(() => !!authContextKey.value && uploadDialogOpen.value),
+  staleTime: 0,
+});
+const policy = computed(() => policyQuery.data.value?.upload);
 const isUploading = computed(() => activeUpload.value !== null);
 const remainingFiles = shallowRef<File[]>([]);
 const uploadFailure = shallowRef('');
@@ -55,6 +66,15 @@ watch(runtime.generation, cancelUploads, { flush: 'sync' });
 const uploadProgress = shallowRef(0);
 const previewFile = shallowRef<StoredFile | null>(null);
 
+useTabModal(computed(() => uploadDialogOpen.value || !!previewFile.value));
+watch(
+  runtime.generation,
+  () => {
+    previewFile.value = null;
+    uploadDialogOpen.value = false;
+  },
+  { flush: 'sync' },
+);
 const categoryOptions = computed(() => [
   { label: t('pages.system.files.categories.image'), value: 'image' },
   { label: t('pages.system.files.categories.document'), value: 'document' },
@@ -193,12 +213,16 @@ function formatDateTime(iso: string): string {
 
 async function handleFilesSelected(files: File[]) {
   const authContext = authContextKey.value;
-  if (!authContext || !files.length || isUploading.value) return;
+  const uploadPolicy = policy.value;
+  if (!authContext || !files.length || isUploading.value || !uploadPolicy) return;
   // AI modified: reject the batch before hashing or uploading any files so it can be reselected safely.
-  const oversizedFile = files.find((file) => file.size > 10 * 1024 * 1024);
+  const oversizedFile = files.find((file) => file.size > uploadPolicy.maxFileSizeMb * 1024 * 1024);
   if (oversizedFile) {
     remainingFiles.value = [];
-    uploadFailure.value = t('pages.system.files.fileTooLarge', { name: oversizedFile.name });
+    uploadFailure.value = t('pages.system.files.fileTooLarge', {
+      name: oversizedFile.name,
+      limit: uploadPolicy.maxFileSizeMb,
+    });
     return;
   }
   const batch = new AbortController();
@@ -210,6 +234,9 @@ async function handleFilesSelected(files: File[]) {
   try {
     for (const file of files) {
       batch.signal.throwIfAborted();
+      if (!uploadPolicy.allowedMimeTypes.includes(file.type.toLowerCase())) {
+        throw new Error(t('pages.system.files.typeNotAllowed', { name: file.name }));
+      }
       await confirmWrite(
         runtime,
         'upload-file',
@@ -283,17 +310,14 @@ async function handleDelete(row: StoredFile) {
 }
 
 function getRowActions(row: StoredFile): readonly TableRowAction[] {
-  const actions: TableRowAction[] = [];
-  if (row.mimeType.startsWith('image/')) {
-    actions.push({
+  return [
+    {
       id: 'preview',
       label: t('pages.system.files.actions.preview'),
       onClick: () => {
         previewFile.value = row;
       },
-    });
-  }
-  actions.push(
+    },
     {
       id: 'download',
       label: t('pages.system.files.actions.download'),
@@ -317,8 +341,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       },
       onClick: () => handleDelete(row),
     },
-  );
-  return actions;
+  ];
 }
 </script>
 
@@ -401,18 +424,30 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
         <DialogHeader>
           <DialogTitle>{{ t('pages.system.files.uploadDialogTitle') }}</DialogTitle>
           <DialogDescription>
-            {{ t('pages.system.files.uploadDialogDescription') }}
+            {{
+              policy
+                ? t('pages.system.files.uploadDialogDescription', { limit: policy.maxFileSizeMb })
+                : t('pages.system.files.uploadPolicy')
+            }}
           </DialogDescription>
         </DialogHeader>
         <div class="space-y-3 py-2">
           <FileUploadTrigger
-            accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.csv,.json,.zip,.docx,.xlsx,.pptx"
+            :accept="policy?.allowedMimeTypes.join(',')"
             :multiple="true"
-            :disabled="isUploading"
+            :disabled="isUploading || !policy || policyQuery.isFetching.value"
             :label="t('pages.system.files.dropzoneLabel')"
             :hint="t('pages.system.files.dropzoneHint')"
             @files-selected="handleFilesSelected"
           />
+          <div v-if="policyQuery.isError.value" class="flex items-center justify-between gap-2">
+            <p role="alert" class="text-sm text-destructive">
+              {{ t('pages.system.files.policyFailed') }}
+            </p>
+            <Button variant="outline" size="sm" @click="policyQuery.refetch()">{{
+              t('common.retry')
+            }}</Button>
+          </div>
           <div v-if="uploadFailure" class="space-y-2">
             <p role="alert" class="text-sm text-destructive">{{ uploadFailure }}</p>
             <Button
@@ -446,38 +481,14 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       </DialogContent>
     </Dialog>
 
-    <Dialog :open="Boolean(previewFile)" @update:open="(open) => !open && (previewFile = null)">
-      <DialogContent v-if="previewFile" class="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle class="flex items-center gap-2">
-            <Eye class="size-4 text-muted-foreground" aria-hidden="true" />
-            <span class="truncate">{{ previewFile.originalName }}</span>
-          </DialogTitle>
-          <DialogDescription>
-            {{ previewFile.mimeType }} · {{ formatBytes(previewFile.sizeBytes) }}
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          class="flex max-h-[60vh] items-center justify-center overflow-auto rounded-lg bg-muted/40 p-4"
-        >
-          <img
-            :src="previewFile.url"
-            :alt="previewFile.originalName"
-            class="max-h-[55vh] max-w-full rounded-md object-contain"
-          />
-        </div>
-        <DialogFooter class="gap-2">
-          <Button variant="outline" class="gap-1.5" @click="copyFileUrl(previewFile)">
-            <Copy class="size-3.5" aria-hidden="true" />
-            <span>{{ t('pages.system.files.actions.copyUrl') }}</span>
-          </Button>
-          <Button variant="outline" class="gap-1.5" @click="downloadFile(previewFile)">
-            <Download class="size-3.5" aria-hidden="true" />
-            <span>{{ t('pages.system.files.actions.download') }}</span>
-          </Button>
-          <Button @click="previewFile = null">{{ t('common.close') }}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FilePreviewDialog
+      v-if="previewFile"
+      :key="previewFile.id"
+      :file="previewFile"
+      :size-label="formatBytes(previewFile.sizeBytes)"
+      @close="previewFile = null"
+      @copy-link="copyFileUrl(previewFile)"
+      @download="downloadFile(previewFile)"
+    />
   </div>
 </template>

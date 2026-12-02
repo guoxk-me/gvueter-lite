@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "gen:module": "node scripts/gen-module.mjs",
+    "clean:demo": "node scripts/clean-demo.mjs",
     "dev": "vp dev",
     "build": "vp build",
     "build:mock": "vp build --mode mock-demo --outDir build/mock-demo",
@@ -19,7 +21,8 @@
     "test:e2e": "playwright test",
     "verify": "vp run type-check && vp run lint && vp run format:check && vp run check:boundaries",
     "verify:all": "vp run verify && vp run test && vp run build && vp run check:production && vp run test:e2e",
-    "check:production": "node scripts/check-production.mjs"
+    "check:production": "node scripts/check-production.mjs",
+    "test:e2e:fullstack": "node scripts/test-fullstack.mjs"
   },
   "dependencies": {
     "@casl/ability": "catalog:",

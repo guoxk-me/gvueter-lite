@@ -131,7 +131,7 @@ const emit = defineEmits<{
   'update:currentRowId': [id: string | number | null];
 }>();
 defineSlots<{
-  toolbar?: (scope: DataTableHandle<T>) => VNodeChild;
+  toolbar?: (scope: DataTableHandle<T> & { search: S }) => VNodeChild;
   'header-tabs'?: () => VNodeChild;
   waiting?: () => VNodeChild;
   empty?: (scope: {
@@ -1058,6 +1058,7 @@ defineExpose({
         <div data-slot="table-toolbar-left" class="flex max-w-full flex-wrap items-center gap-2.5">
           <slot
             name="toolbar"
+            :search="request.search"
             :selected-ids="selectedIds"
             :selected-rows="selectedRows"
             :refresh="refresh"

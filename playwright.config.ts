@@ -17,6 +17,7 @@ export default defineConfig({
         'forms.spec.ts',
         'keep-alive-guard.spec.ts',
         'dashboard-import.spec.ts',
+        'advanced-template.spec.ts',
         'i18n-theme.spec.ts',
         'table-basic.spec.ts',
         'table-structures.spec.ts',

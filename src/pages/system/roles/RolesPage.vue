@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { toast } from 'vue-sonner';
 import { Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { dataScopes, dataScopeSchema, type DataScope } from '@/types/data-scope';
+import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
 import { Badge } from '@/components/ui/badge';
 import {
   DataTable,
@@ -33,6 +35,8 @@ interface RoleSearch {
 }
 
 interface RoleFormValues {
+  dataScope: DataScope;
+  customDeptIds: string[];
   code: string;
   name: string;
   description: string;
@@ -51,6 +55,11 @@ const catalogQuery = useQuery({
   queryFn: ({ signal }) => listPermissionCatalog(signal),
 });
 
+const departmentTree = useQuery({
+  queryKey: computed(() => [runtime.identity.value?.context, 'role-departments']),
+  enabled: drawerOpen,
+  queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
+});
 const permissionOptions = computed(() =>
   (catalogQuery.data.value ?? []).map((item) => ({
     label: `${item.group} · ${item.label}`,
@@ -90,6 +99,11 @@ const columns = computed<readonly DataTableColumn<RoleRecord>[]>(() => [
     field: 'name',
     minWidth: 190,
     exportValue: (row) => `${row.name} (${row.code})`,
+  },
+  {
+    id: 'dataScope',
+    title: t('scope.title'),
+    exportValue: (row) => t('scope.' + (row.dataScope ?? 'all')),
   },
   {
     id: 'description',
@@ -190,6 +204,26 @@ const formFields = computed(
         },
       },
       {
+        name: 'dataScope',
+        label: t('scope.title'),
+        description: t('scope.hint'),
+        control: 'select',
+        // AI modified: each role must retain one of the five data scopes.
+        rule: dataScopeSchema,
+        props: {
+          clearable: false,
+          options: dataScopes.map((value) => ({ value, label: t('scope.' + value) })),
+        },
+      },
+      {
+        name: 'customDeptIds',
+        label: t('scope.departments'),
+        control: 'tree-select',
+        hidden: (values) => values.dataScope !== 'custom',
+        rule: z.array(z.string()).min(1, t('scope.required')),
+        props: { nodes: toDepartmentTreeOptions(departmentTree.data.value ?? []), multiple: true },
+      },
+      {
         name: 'permissions',
         label: t('pages.system.roles.form.permissions'),
         control: 'checkbox-group',
@@ -228,6 +262,8 @@ function openEdit(role: RoleRecord) {
 async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   if (context.mode === 'create') {
     return {
+      dataScope: 'all',
+      customDeptIds: [],
       code: '',
       name: '',
       description: '',
@@ -236,6 +272,8 @@ async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   }
   const role = await getRole(String(context.id));
   return {
+    dataScope: role.dataScope ?? 'all',
+    customDeptIds: role.customDeptIds ?? [],
     code: role.code,
     name: role.name,
     description: role.description,
@@ -243,9 +281,14 @@ async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   };
 }
 
-async function submitRoleForm(values: RoleFormValues, context: EditorContext) {
+async function submitRoleForm(
+  values: Omit<RoleFormValues, 'customDeptIds'> & { customDeptIds?: string[] },
+  context: EditorContext,
+) {
   if (context.mode === 'create') {
     const created = await createRole({
+      dataScope: values.dataScope,
+      customDeptIds: values.dataScope === 'custom' ? values.customDeptIds : [],
       code: values.code.trim(),
       name: values.name.trim(),
       description: values.description.trim(),
@@ -256,6 +299,8 @@ async function submitRoleForm(values: RoleFormValues, context: EditorContext) {
     return created;
   }
   const updated = await updateRole(String(context.id), {
+    dataScope: values.dataScope,
+    customDeptIds: values.dataScope === 'custom' ? values.customDeptIds : [],
     name: values.name.trim(),
     description: values.description.trim(),
     permissions: values.permissions,
@@ -326,6 +371,14 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
         </div>
       </template>
 
+      <template #cell-dataScope="{ row }"
+        ><Badge variant="secondary"
+          >{{ t('scope.' + (row.dataScope ?? 'all'))
+          }}{{
+            row.dataScope === 'custom' ? ' (' + (row.customDeptIds?.length ?? 0) + ')' : ''
+          }}</Badge
+        ></template
+      >
       <template #cell-name="{ row }">
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">

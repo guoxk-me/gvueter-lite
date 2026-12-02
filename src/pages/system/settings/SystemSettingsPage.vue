@@ -89,6 +89,10 @@ async function save() {
     if (context !== runtime.identity.value?.context) return;
     accept(response.settings);
     runtime.client.setQueryData(queryKey.value, response);
+    runtime.client.setQueryData([context, 'public-settings'], {
+      ...response.settings.site,
+      upload: response.settings.upload,
+    });
     applySiteBrand(response.settings.site);
     toast.success(label('saved'));
   } catch (error) {

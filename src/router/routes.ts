@@ -35,6 +35,7 @@ export type PageTitleKey =
   | 'nav.pages.roles'
   | 'nav.pages.departments'
   | 'nav.pages.sessions'
+  | 'nav.pages.login-security'
   | 'nav.pages.audit-logs'
   | 'nav.pages.dicts'
   | 'nav.pages.announcements'
@@ -207,6 +208,17 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/system/login-security',
+    name: 'login-security',
+    meta: {
+      titleKey: 'nav.pages.login-security',
+      icon: 'audit-logs',
+      group: 'system',
+      permission: { action: 'read', subject: 'AuditLog' },
+      keepAlive: true,
+    },
+  },
+  {
     path: '/system/audit-logs',
     name: 'audit-logs',
     meta: {
@@ -276,6 +288,7 @@ const componentPages: Record<string, RouteRecordRaw['component']> = {
   roles: () => import('../pages/system/roles/RolesPage.vue'),
   departments: () => import('../pages/system/departments/DepartmentsPage.vue'),
   sessions: () => import('../pages/system/sessions/SessionsPage.vue'),
+  'login-security': () => import('../pages/system/login-security/LoginSecurityPage.vue'),
   'audit-logs': () => import('../pages/system/audit-logs/AuditLogsPage.vue'),
   dicts: () => import('../pages/system/dicts/DictsPage.vue'),
   announcements: () => import('../pages/system/announcements/AnnouncementsPage.vue'),

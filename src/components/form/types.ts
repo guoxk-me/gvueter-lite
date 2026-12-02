@@ -236,6 +236,7 @@ export interface SelectFieldProps<
   multiple?: boolean;
   searchable?: boolean;
   nullable?: boolean;
+  clearable?: boolean;
   searchPlaceholder?: string;
   emptyText?: string;
   maxDisplayCount?: number;

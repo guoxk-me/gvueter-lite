@@ -1,3 +1,7 @@
+import type { DepartmentRecord } from '../../api/departments/contracts';
+import type { AuditLogRecord } from '../../api/audit-logs/contracts';
+import type { RoleRecord } from '../../api/roles/contracts';
+import type { AdminUser } from '../../api/users/contracts';
 import type { AccountSession } from '../../api/auth/contracts';
 export type AuthScenario =
   | 'normal'
@@ -6,7 +10,9 @@ export type AuthScenario =
   | 'logout-failure'
   | 'logout-unknown'
   | 'slow-restore';
-interface MockSessionState {
+export interface MockSessionState {
+  loginEvents?: AuditLogRecord[];
+  directory?: { roles: RoleRecord[]; users: AdminUser[]; departments?: DepartmentRecord[] };
   session: AccountSession | null;
   scenario: AuthScenario;
 }

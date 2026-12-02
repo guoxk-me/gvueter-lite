@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { ERROR_CODES } from '../../common/error-codes.js';
 import { AppError } from '../../common/app-error.js';
 import { __MODEL__Entity } from './__NAME__.entity.js';
 import type { __MODEL__Input } from './__NAME__.types.js';
@@ -22,7 +23,7 @@ export class __MODEL__Service {
     if (!record)
       throw new AppError({
         status: 404,
-        code: 'RECORD_NOT_FOUND',
+        code: ERROR_CODES.RECORD_NOT_FOUND,
         message: '记录不存在',
       });
     return record;
@@ -35,7 +36,7 @@ export class __MODEL__Service {
     if (!result.affected)
       throw new AppError({
         status: 404,
-        code: 'RECORD_NOT_FOUND',
+        code: ERROR_CODES.RECORD_NOT_FOUND,
         message: '记录不存在',
       });
     return this.get(id);
@@ -45,7 +46,7 @@ export class __MODEL__Service {
     if (!result.affected)
       throw new AppError({
         status: 404,
-        code: 'RECORD_NOT_FOUND',
+        code: ERROR_CODES.RECORD_NOT_FOUND,
         message: '记录不存在',
       });
     return { deleted: true };

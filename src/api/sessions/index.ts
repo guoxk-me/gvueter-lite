@@ -30,3 +30,7 @@ export async function revokeAdminSession(id: string): Promise<{ revoked: boolean
     schema: revokeAdminSessionResultSchema,
   });
 }
+
+export const sessionsQueryKeys = {
+  list: (context: string | undefined) => [context ?? '', 'system-sessions'] as const,
+};

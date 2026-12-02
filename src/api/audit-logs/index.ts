@@ -29,3 +29,7 @@ export function exportAuditLogs(
 ) {
   return apiClient.download('/audit-logs/export', { params: { ...filters }, signal });
 }
+
+export const auditLogQueryKeys = {
+  list: (context: string | undefined) => [context ?? '', 'system-audit-logs'] as const,
+};

@@ -20,7 +20,7 @@ async function copy() {
     await navigator.clipboard.writeText(String(props.value));
     toast.success(t('clientError.copied'));
   } catch {
-    toast.error(t('detail.copyFailed'));
+    toast.error(t('pages.components.detail.copyFailed'));
   }
 }
 </script>
@@ -45,7 +45,7 @@ async function copy() {
         type="button"
         variant="ghost"
         size="icon-sm"
-        :aria-label="t('detail.copy', { label })"
+        :aria-label="t('pages.components.detail.copy', { label })"
         @click="copy"
         ><Copy aria-hidden="true"
       /></Button>

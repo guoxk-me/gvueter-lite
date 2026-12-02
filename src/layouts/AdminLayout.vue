@@ -223,8 +223,8 @@ useEventListener(document, 'keydown', (event) => {
           size="icon"
           variant="outline"
           class="absolute right-3 top-3 z-10 size-8 bg-card"
-          :aria-label="t('workspaceTools.restore')"
-          :title="t('workspaceTools.restore')"
+          :aria-label="t('shell.tools.restore')"
+          :title="t('shell.tools.restore')"
           @click="setContentFullscreen(false)"
           ><Shrink class="size-4" aria-hidden="true"
         /></Button>

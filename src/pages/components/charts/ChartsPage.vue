@@ -2,8 +2,8 @@
 import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/ui/chart';
 import { computed, ref } from 'vue';
 import { useAppI18n } from '@/locales';
-const { t } = useAppI18n(),
-  days = ref(7);
+const { t } = useAppI18n();
+const days = ref(7);
 // AI modified: illustrative data is local to the showcase; the home dashboard reads actual account-scoped activity.
 const samples = computed(() =>
   Array.from({ length: days.value }, (_, i) => ({
@@ -14,7 +14,7 @@ const samples = computed(() =>
 );
 const totals = computed(() =>
   ['logins', 'operations'].map((key) => ({
-    category: t('charts.' + key),
+    category: t('pages.components.charts.' + key),
     count: samples.value.reduce((sum, day) => sum + day[key as 'logins' | 'operations'], 0),
   })),
 );
@@ -28,8 +28,8 @@ const totals = computed(() =>
         :key="kind"
         :kind="kind"
         :days="samples"
-        :title="t('charts.' + kind)"
-      /><DistributionChart :entries="totals" :title="t('charts.donut')" />
+        :title="t('pages.components.charts.' + kind)"
+      /><DistributionChart :entries="totals" :title="t('pages.components.charts.donut')" />
     </div>
   </section>
 </template>

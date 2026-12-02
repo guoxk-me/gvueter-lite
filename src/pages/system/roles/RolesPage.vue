@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -6,7 +10,11 @@ import { toast } from 'vue-sonner';
 import { Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { dataScopes, dataScopeSchema, type DataScope } from '@/types/data-scope';
-import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
+import {
+  departmentsQueryKeys,
+  listDepartmentTree,
+  toDepartmentTreeOptions,
+} from '@/api/departments';
 import { Badge } from '@/components/ui/badge';
 import {
   DataTable,
@@ -21,6 +29,7 @@ import { FormDrawer, type EditorContext, type FormField } from '@/components/for
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
 import {
+  rolesQueryKeys,
   createRole,
   deleteRole,
   getRole,
@@ -51,12 +60,12 @@ const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 
 const catalogQuery = useQuery({
-  queryKey: computed(() => [runtime.identity.value?.context ?? '', 'permission-catalog']),
+  queryKey: computed(() => rolesQueryKeys.permissions(runtime.identity.value?.context ?? '')),
   queryFn: ({ signal }) => listPermissionCatalog(signal),
 });
 
 const departmentTree = useQuery({
-  queryKey: computed(() => [runtime.identity.value?.context, 'role-departments']),
+  queryKey: computed(() => departmentsQueryKeys.roleTree(runtime.identity.value?.context)),
   enabled: drawerOpen,
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
 });
@@ -102,8 +111,8 @@ const columns = computed<readonly DataTableColumn<RoleRecord>[]>(() => [
   },
   {
     id: 'dataScope',
-    title: t('scope.title'),
-    exportValue: (row) => t('scope.' + (row.dataScope ?? 'all')),
+    title: t('pages.system.scope.title'),
+    exportValue: (row) => t('pages.system.scope.' + (row.dataScope ?? 'all')),
   },
   {
     id: 'description',
@@ -139,8 +148,7 @@ const columns = computed<readonly DataTableColumn<RoleRecord>[]>(() => [
 
 const query = (request: TableRequest<RoleSearch, undefined>): TableQuery<RoleRecord> => ({
   queryKey: [
-    runtime.identity.value?.context ?? '',
-    'system-roles',
+    ...rolesQueryKeys.list(runtime.identity.value?.context ?? ''),
     request.search.keyword.trim(),
     request.page,
     request.pageSize,
@@ -205,22 +213,22 @@ const formFields = computed(
       },
       {
         name: 'dataScope',
-        label: t('scope.title'),
-        description: t('scope.hint'),
+        label: t('pages.system.scope.title'),
+        description: t('pages.system.scope.hint'),
         control: 'select',
         // AI modified: each role must retain one of the five data scopes.
         rule: dataScopeSchema,
         props: {
           clearable: false,
-          options: dataScopes.map((value) => ({ value, label: t('scope.' + value) })),
+          options: dataScopes.map((value) => ({ value, label: t('pages.system.scope.' + value) })),
         },
       },
       {
         name: 'customDeptIds',
-        label: t('scope.departments'),
+        label: t('pages.system.scope.departments'),
         control: 'tree-select',
         hidden: (values) => values.dataScope !== 'custom',
-        rule: z.array(z.string()).min(1, t('scope.required')),
+        rule: z.array(z.string()).min(1, t('pages.system.scope.required')),
         props: { nodes: toDepartmentTreeOptions(departmentTree.data.value ?? []), multiple: true },
       },
       {
@@ -236,18 +244,6 @@ const formFields = computed(
       },
     ] as const satisfies readonly FormField<RoleFormValues>[],
 );
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function openCreate() {
   drawerContext.value = { mode: 'create' };
@@ -312,8 +308,8 @@ async function submitRoleForm(
 
 async function invalidateRoles() {
   const ctx = runtime.identity.value?.context ?? '';
-  await runtime.client.invalidateQueries({ queryKey: [ctx, 'system-roles'] });
-  await runtime.client.invalidateQueries({ queryKey: [ctx, 'system-roles-options'] });
+  await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.list(ctx) });
+  await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.options(ctx) });
   await tableRef.value?.refresh();
 }
 
@@ -346,7 +342,7 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       ref="tableRef"
       fill-height
@@ -373,7 +369,7 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
 
       <template #cell-dataScope="{ row }"
         ><Badge variant="secondary"
-          >{{ t('scope.' + (row.dataScope ?? 'all'))
+          >{{ t('pages.system.scope.' + (row.dataScope ?? 'all'))
           }}{{
             row.dataScope === 'custom' ? ' (' + (row.customDeptIds?.length ?? 0) + ')' : ''
           }}</Badge
@@ -442,5 +438,5 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
       :load="loadRoleForm"
       :submit="submitRoleForm"
     />
-  </div>
+  </PageContainer>
 </template>

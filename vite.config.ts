@@ -124,7 +124,20 @@ export default defineConfig(({ mode, command, isPreview }) => {
     lint: {
       plugins: ['typescript', 'unicorn', 'oxc'],
       categories: { correctness: 'error' },
-      rules: { 'no-debugger': 'error', 'typescript/no-explicit-any': 'error' },
+      rules: {
+        'no-debugger': 'error',
+        'no-var': 'error',
+        'prefer-const': 'error',
+        eqeqeq: ['error', 'always', { null: 'ignore' }],
+        'typescript/no-explicit-any': 'error',
+        'no-console': ['error', { allow: ['warn', 'error'] }],
+      },
+      overrides: [
+        {
+          files: ['scripts/**'],
+          rules: { 'no-console': ['error', { allow: ['log', 'warn', 'error'] }] },
+        },
+      ],
       // AI modified: vue-tsc owns SFC types; lint never loads an ESLint compatibility plugin.
       options: { typeAware: false, typeCheck: false },
       ignorePatterns: ['dist/**', 'test-results/**', 'playwright-report/**'],

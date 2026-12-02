@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatBytes, formatDateTime } from '@/utils';
+
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { FileText, Image as ImageIcon, Upload } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { useQuery } from '@tanstack/vue-query';
-import { getPublicSettings } from '@/api/settings';
+import { settingsQueryKeys, getPublicSettings } from '@/api/settings';
 import { useTabModal } from '@/composables/use-tab-lifecycle';
 import FilePreviewDialog from './FilePreviewDialog.vue';
 import { Badge } from '@/components/ui/badge';
@@ -30,7 +34,13 @@ import { useAppI18n } from '@/locales';
 import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
 import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
-import { deleteStoredFile, listStoredFiles, uploadStoredFile, type StoredFile } from '@/api/files';
+import {
+  filesQueryKeys,
+  deleteStoredFile,
+  listStoredFiles,
+  uploadStoredFile,
+  type StoredFile,
+} from '@/api/files';
 
 interface FileSearch {
   keyword: string;
@@ -44,7 +54,7 @@ const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const uploadDialogOpen = shallowRef(false);
 const activeUpload = shallowRef<AbortController | null>(null);
 const policyQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'public-settings']),
+  queryKey: computed(() => settingsQueryKeys.publicSite(authContextKey.value)),
   queryFn: ({ signal }) => getPublicSettings(signal),
   enabled: computed(() => !!authContextKey.value && uploadDialogOpen.value),
   staleTime: 0,
@@ -171,8 +181,7 @@ const columns = computed<readonly DataTableColumn<StoredFile>[]>(() => [
 
 const query = (request: TableRequest<FileSearch, undefined>): TableQuery<StoredFile> => ({
   queryKey: [
-    authContextKey.value,
-    'system-files',
+    ...filesQueryKeys.list(authContextKey.value),
     request.search.keyword.trim(),
     request.search.category ?? '',
     request.page,
@@ -200,25 +209,6 @@ function getCategoryLabel(category: string): string {
   if (category === 'document') return t('pages.system.files.categories.document');
   if (category === 'general') return t('pages.system.files.categories.general');
   return category;
-}
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
 }
 
 async function handleFilesSelected(files: File[]) {
@@ -286,7 +276,7 @@ async function handleFilesSelected(files: File[]) {
   } finally {
     // AI modified: an interrupted request may have reached storage before its response was lost.
     await runtime.client.invalidateQueries({
-      queryKey: [authContext, 'system-files'],
+      queryKey: filesQueryKeys.list(authContext),
       refetchType: batch.signal.aborted ? 'none' : 'active',
     });
     if (activeUpload.value === batch) activeUpload.value = null;
@@ -311,7 +301,7 @@ function downloadFile(row: StoredFile) {
 }
 
 async function handleDelete(row: StoredFile) {
-  const queryKey = [authContextKey.value, 'system-files'];
+  const queryKey = filesQueryKeys.list(authContextKey.value);
   try {
     await deleteStoredFile(row.id);
     if (queryKey[0] !== authContextKey.value) return;
@@ -362,7 +352,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
@@ -522,5 +512,5 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       @copy-link="copyFileUrl(previewFile)"
       @download="downloadFile(previewFile)"
     />
-  </div>
+  </PageContainer>
 </template>

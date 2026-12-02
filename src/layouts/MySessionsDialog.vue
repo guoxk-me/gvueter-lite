@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime, summarizeUserAgent } from '@/utils';
+
 import { computed, useTemplateRef } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { Laptop, LogOut, RefreshCw, Smartphone } from '@lucide/vue';
@@ -16,7 +18,7 @@ import {
 import RevokeSessionsDialog from '@/features/sessions/RevokeSessionsDialog.vue';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { listAuthSessions } from '@/api/auth';
+import { authQueryKeys, listAuthSessions } from '@/api/auth';
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -26,7 +28,7 @@ const runtime = useQueryRuntime();
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 
 const sessionsQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-sessions']),
+  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
   queryFn: ({ signal }) => listAuthSessions(signal),
   enabled: computed(() => open.value && Boolean(authContextKey.value)),
 });
@@ -37,50 +39,13 @@ const otherSessionsCount = computed(() => sessions.value.filter((item) => !item.
 const revokeDialog = useTemplateRef<InstanceType<typeof RevokeSessionsDialog>>('revokeDialog');
 const isMutating = computed(() => revokeDialog.value?.isBusy ?? false);
 
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function isMobileAgent(ua: string): boolean {
   return /iphone|ipad|android|mobile/i.test(ua);
 }
 
-function summarizeUserAgent(ua: string): string {
-  if (!ua) return t('pages.home.sessions.unknownDevice');
-  const os = /mac os x/i.test(ua)
-    ? 'macOS'
-    : /windows/i.test(ua)
-      ? 'Windows'
-      : /iphone|ipad/i.test(ua)
-        ? 'iOS'
-        : /android/i.test(ua)
-          ? 'Android'
-          : /linux/i.test(ua)
-            ? 'Linux'
-            : '';
-  const browser = /edg\//i.test(ua)
-    ? 'Edge'
-    : /chrome\//i.test(ua)
-      ? 'Chrome'
-      : /firefox\//i.test(ua)
-        ? 'Firefox'
-        : /safari\//i.test(ua)
-          ? 'Safari'
-          : '';
-  const parts = [os, browser].filter(Boolean);
-  return parts.length ? parts.join(' · ') : ua.slice(0, 48);
-}
-
 async function invalidateSessions() {
   await runtime.client.invalidateQueries({
-    queryKey: [authContextKey.value, 'dashboard-sessions'],
+    queryKey: authQueryKeys.sessions(authContextKey.value),
   });
 }
 </script>
@@ -151,7 +116,7 @@ async function invalidateSessions() {
               <div class="min-w-0 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="truncate text-[13px] font-medium text-foreground">
-                    {{ summarizeUserAgent(item.userAgent) }}
+                    {{ summarizeUserAgent(item.userAgent, t('pages.home.sessions.unknownDevice')) }}
                   </span>
                   <Badge v-if="item.current" variant="default" class="text-[11px]">
                     {{ t('pages.home.sessions.currentBadge') }}
@@ -164,8 +129,8 @@ async function invalidateSessions() {
                   {{
                     t('auth.sessions.metaDetail', {
                       ip: item.ipAddress || '—',
-                      createdAt: formatDateTime(item.createdAt),
-                      lastActive: formatDateTime(item.lastActiveAt),
+                      createdAt: formatDateTime(item.createdAt, undefined, 'compact'),
+                      lastActive: formatDateTime(item.lastActiveAt, undefined, 'compact'),
                     })
                   }}
                 </p>

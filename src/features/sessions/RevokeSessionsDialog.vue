@@ -2,7 +2,12 @@
 import { computed, shallowRef } from 'vue';
 import { LoaderCircle } from '@lucide/vue';
 import { toast } from 'vue-sonner';
-import { revokeAuthSession, revokeOtherAuthSessions, revokeAllAuthSessions } from '@/api/auth';
+import {
+  authQueryKeys,
+  revokeAuthSession,
+  revokeOtherAuthSessions,
+  revokeAllAuthSessions,
+} from '@/api/auth';
 import { useSession } from '@/auth/session';
 import { Button } from '@/components/ui/button';
 import {
@@ -81,7 +86,7 @@ async function revoke() {
       toast.success(t('pages.home.sessions.revokedOthers', { count: revokedCount }));
     }
     isOpen.value = false;
-    await runtime.client.invalidateQueries({ queryKey: [context, 'dashboard-sessions'] });
+    await runtime.client.invalidateQueries({ queryKey: authQueryKeys.sessions(context) });
   } catch {
     if (generation === runtime.generation.value) toast.error(t('pages.profile.deviceRevokeFailed'));
   } finally {

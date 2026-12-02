@@ -34,7 +34,7 @@ export async function listDictOptions(code: string, signal?: AbortSignal): Promi
 // Reusable query descriptor compatible with TanStack Query & SchemaForm SelectListOptionsSource.
 export function createDictOptionsQuery(code: string, contextKey: string) {
   return {
-    queryKey: [contextKey, 'dict-options', code] as const,
+    queryKey: [...dictsQueryKeys.options(contextKey), code] as const,
     queryFn: ({ signal }: { signal?: AbortSignal }) => listDictOptions(code, signal),
     staleTime: 60_000,
   };
@@ -116,3 +116,9 @@ export async function deleteDictItem(
     { schema: deleteResultSchema },
   );
 }
+
+export const dictsQueryKeys = {
+  types: (context: string | undefined) => [context ?? '', 'system-dict-types'] as const,
+  items: (context: string | undefined) => [context ?? '', 'system-dict-items'] as const,
+  options: (context: string | undefined) => [context ?? '', 'dict-options'] as const,
+};

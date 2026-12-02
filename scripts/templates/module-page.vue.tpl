@@ -10,9 +10,10 @@ import {
   type DataTableHandle,
   type TableRequest,
 } from '@/components/table';
+import { PageContainer } from '@/components/layout';
 import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
-import { listRecords, createRecord, getRecord, updateRecord, deleteRecord } from '@/api/__NAME__';
+import { __QUERY_KEYS__, listRecords, createRecord, getRecord, updateRecord, deleteRecord } from '@/api/__NAME__';
 import { inputSchema, type RecordInput, type ModuleRecord } from '@/api/__NAME__/contracts';
 
 type EditorValues = {
@@ -34,7 +35,7 @@ __COLUMNS__
   { id: 'actions', title: t('pages.system.roles.columns.actions'), exportable: false },
 ]);
 const query = (request: TableRequest<Record<string, never>, undefined>) => ({
-  queryKey: [runtime.identity.value?.context, '__NAME__', request.page, request.pageSize],
+  queryKey: [...__QUERY_KEYS__.list(runtime.identity.value?.context ?? ''), request.page, request.pageSize],
   queryFn: ({ signal }: { signal: AbortSignal }) =>
     listRecords(request.page, request.pageSize, signal),
 });
@@ -61,21 +62,21 @@ async function remove(id: string) {
 }
 </script>
 <template>
-  <section class="flex min-h-0 flex-1 flex-col gap-3">
+  <PageContainer layout="table" class="gap-3">
     <DataTable ref="table" table-id="__NAME__" :label="title" :columns="columns" :query="query">
       <template #toolbar
-        ><Button @click="openEditor()">{{ t('moduleActions.create') }}</Button></template
+        ><Button @click="openEditor()">{{ t('common.moduleActions.create') }}</Button></template
       >
       <template #cell-actions="{ row }"
         ><TableRowActions
           :row-label="title"
           :actions="[
-            { id: 'edit', label: t('moduleActions.edit'), onClick: () => openEditor(row.id) },
+            { id: 'edit', label: t('common.moduleActions.edit'), onClick: () => openEditor(row.id) },
             {
               id: 'delete',
-              label: t('moduleActions.remove'),
+              label: t('common.moduleActions.remove'),
               variant: 'destructive',
-              confirm: { title: t('moduleActions.confirm') },
+              confirm: { title: t('common.moduleActions.confirm') },
               onClick: () => remove(row.id),
             },
           ]"
@@ -89,5 +90,5 @@ async function remove(id: string) {
       :load="load"
       :submit="save"
     />
-  </section>
+  </PageContainer>
 </template>

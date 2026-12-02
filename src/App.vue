@@ -33,7 +33,7 @@ const context = computed(() => session.account.value?.authContext);
 const { locked, lock, unlock } = inject(screenLockKey)!;
 const restoreWorkspaceFocus = useOverlayFocus(locked, '#main-content');
 function lockScreen() {
-  if (!lock()) toast.error(t('screenProtection.storageFailed'));
+  if (!lock()) toast.error(t('shell.screenLock.storageFailed'));
 }
 const today = useNow({ scheduler: (update) => useIntervalFn(update, 60_000) });
 const watermarkDate = computed(() => today.value.toLocaleDateString(locale.value));

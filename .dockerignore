@@ -7,3 +7,5 @@ playwright-report
 tests
 docs
 *.log
+
+.husky

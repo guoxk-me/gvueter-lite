@@ -19,7 +19,9 @@ const value = (entry: Distribution) => entry.count;
       :duration="0"
       ><VisDonut :value="value" :color="colors" :arc-width="22"
     /></VisSingleContainer>
-    <p v-else class="py-10 text-center text-muted-foreground">{{ t('charts.empty') }}</p>
+    <p v-else class="py-10 text-center text-muted-foreground">
+      {{ t('pages.components.charts.empty') }}
+    </p>
     <ChartLegendContent
       :entries="
         entries.map((entry, i) => ({

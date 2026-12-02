@@ -33,8 +33,8 @@ export default {
     {
       name: 'shared-not-business',
       severity: 'error',
-      from: { path: '^src/(components|composables|query|config|types|styles)/' },
-      to: { path: '^src/(api|pages|layouts|router|auth|stores|permissions)/' },
+      from: { path: '^src/(components|composables|query|config|types|styles|utils)/' },
+      to: { path: '^src/(api|pages|layouts|router|auth|stores|permissions|features)/' },
     },
     {
       name: 'transport-not-navigation',
@@ -47,6 +47,24 @@ export default {
       severity: 'error',
       from: { path: '^src/components/ui/' },
       to: { path: '^src/components/', pathNot: '^src/components/ui/' },
+    },
+    {
+      name: 'utils-pure',
+      severity: 'error',
+      from: { path: '^src/utils/', pathNot: '\\.test\\.ts$' },
+      to: { pathNot: '^src/(utils|types)/' },
+    },
+    {
+      name: 'features-not-pages-or-layouts',
+      severity: 'error',
+      from: { path: '^src/features/' },
+      to: { path: '^src/(pages|layouts)/' },
+    },
+    {
+      name: 'feature-private',
+      severity: 'error',
+      from: { path: '^src/features/([^/]+)/' },
+      to: { path: '^src/features/', pathNot: '^src/features/$1/' },
     },
     {
       name: 'page-private',

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -26,7 +30,7 @@ import {
 import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { listDictOptions, type DictOption } from '@/api/dicts';
+import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
 import {
   deleteMyNotification,
   listMyNotifications,
@@ -64,7 +68,7 @@ const unreadQuery = useQuery({
 const currentUnreadCount = computed(() => unreadQuery.data.value ?? 0);
 
 const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dict-options', 'notice_type']),
+  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
   queryFn: ({ signal }) => listDictOptions('notice_type', signal),
   enabled: computed(() => Boolean(authContextKey.value)),
   staleTime: 5 * 60_000,
@@ -201,8 +205,7 @@ const query = (
 ): TableQuery<NotificationItem> => ({
   queryKey: [
     authContextKey.value,
-    'notifications',
-    'list',
+    ...notificationQueryKeys.list,
     request.search.keyword.trim(),
     request.search.status,
     request.search.category ?? '',
@@ -227,21 +230,9 @@ const query = (
   },
 });
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
 async function invalidateNotificationQueries() {
   await queryClient.invalidateQueries({
-    predicate: (entry) => Array.isArray(entry.queryKey) && entry.queryKey.includes('notifications'),
+    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
   });
 }
 
@@ -333,7 +324,7 @@ function handleJumpToLink(linkUrl: string) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       ref="tableRef"
       fill-height
@@ -445,5 +436,5 @@ function handleJumpToLink(linkUrl: string) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </div>
+  </PageContainer>
 </template>

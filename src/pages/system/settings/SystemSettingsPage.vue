@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
 import { computed, ref, watch } from 'vue';
 import { LoaderCircle } from '@lucide/vue';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -30,6 +32,7 @@ import {
 import { useAppI18n } from '@/locales';
 import { usePageRefresh, useTabActive, useUnsavedGuard } from '@/composables/use-tab-lifecycle';
 import {
+  settingsQueryKeys,
   getSystemSettings,
   settingsSchema,
   updateSystemSettings,
@@ -41,7 +44,7 @@ const { t } = useAppI18n();
 const label = (key: string) => t('pages.system.settings.' + key);
 const runtime = useQueryRuntime();
 const active = useTabActive();
-const queryKey = computed(() => [runtime.identity.value?.context, 'settings']);
+const queryKey = computed(() => settingsQueryKeys.settings(runtime.identity.value?.context));
 const query = useQuery({
   queryKey,
   queryFn: ({ signal }) => getSystemSettings(signal),
@@ -93,7 +96,7 @@ async function save() {
   try {
     const response = await updateSystemSettings(checked.data);
     // AI modified: a read started before this save must not overwrite the new site policy.
-    const publicKey = [context, 'public-settings'];
+    const publicKey = settingsQueryKeys.publicSite(context);
     await runtime.client.cancelQueries({ queryKey: publicKey, exact: true });
     if (context !== runtime.identity.value?.context) return;
     accept(response.settings);
@@ -159,7 +162,10 @@ function toggleMime(mime: string, enabled: boolean | string) {
 }
 </script>
 <template>
-  <section class="w-full rounded-xl border bg-card p-4 text-card-foreground md:p-6">
+  <PageContainer
+    layout="content"
+    class="block max-w-none rounded-xl border bg-card p-4 text-card-foreground md:p-6"
+  >
     <Skeleton
       v-if="query.isPending.value && !query.isFetched.value && !draft"
       class="h-56 w-full"
@@ -202,10 +208,10 @@ function toggleMime(mime: string, enabled: boolean | string) {
           </div>
           <div v-if="draft.site.watermarkEnabled !== undefined" class="flex items-center gap-3">
             <Switch id="watermarkEnabled" v-model="draft.site.watermarkEnabled" />
-            <FieldLabel for="watermarkEnabled">{{ t('screenProtection.watermark') }}</FieldLabel>
+            <FieldLabel for="watermarkEnabled">{{ t('shell.screenLock.watermark') }}</FieldLabel>
           </div>
           <div v-if="draft.site.watermarkEnabled" class="space-y-1">
-            <FieldLabel for="watermarkText">{{ t('screenProtection.watermarkText') }}</FieldLabel>
+            <FieldLabel for="watermarkText">{{ t('shell.screenLock.watermarkText') }}</FieldLabel>
             <Input
               id="watermarkText"
               :model-value="draft.site.watermarkText"
@@ -255,7 +261,7 @@ function toggleMime(mime: string, enabled: boolean | string) {
               role="alert"
               class="text-xs text-destructive"
             >
-              {{ t('managementFeedback.numberBounds', { min: bounds[0], max: bounds[1] }) }}
+              {{ t('common.managementFeedback.numberBounds', { min: bounds[0], max: bounds[1] }) }}
             </p>
           </div>
           <FieldSet class="border-t pt-4"
@@ -286,7 +292,7 @@ function toggleMime(mime: string, enabled: boolean | string) {
             class="text-xs text-destructive"
           >
             {{
-              t('managementFeedback.numberBounds', {
+              t('common.managementFeedback.numberBounds', {
                 min: 1,
                 max: query.data.value?.defaults.upload.maxFileSizeMb,
               })
@@ -311,7 +317,7 @@ function toggleMime(mime: string, enabled: boolean | string) {
               role="alert"
               class="text-xs text-destructive"
             >
-              {{ t('managementFeedback.chooseMime') }}
+              {{ t('common.managementFeedback.chooseMime') }}
             </p></FieldSet
           >
         </TabsContent>
@@ -338,5 +344,5 @@ function toggleMime(mime: string, enabled: boolean | string) {
         ></AlertDialogContent
       ></AlertDialog
     >
-  </section>
+  </PageContainer>
 </template>

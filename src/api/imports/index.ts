@@ -1,11 +1,7 @@
 import { apiClient } from '../auth';
-import {
-  batchReportSchema,
-  type userImportSchema,
-  type dictImportSchema,
-} from '@/types/table-import';
+import { batchReportSchema, type userImportSchema, type dictImportSchema } from './contracts';
 import type { z } from 'zod';
-export * from '@/types/table-import';
+export * from './contracts';
 export const importUsers = (rows: (z.output<typeof userImportSchema> & { rowNumber: number })[]) =>
   apiClient.post('/users/import', { rows }, { schema: batchReportSchema, timeout: 120000 });
 export const importDictItems = (

@@ -111,3 +111,13 @@ export function toDepartmentTreeOptions(
       : undefined,
   }));
 }
+
+export const departmentsQueryKeys = {
+  tree: (context: string | undefined) => [context ?? '', 'departments-tree'] as const,
+  roleTree: (context: string | undefined) => [context ?? '', 'role-departments'] as const,
+  members: (context: string | undefined) => [context ?? '', 'department-members'] as const,
+  unassigned: (context: string | undefined) =>
+    [context ?? '', 'departments-unassigned-count'] as const,
+  candidates: (context: string) => [context, 'department-member-candidates'] as const,
+  leaders: (context: string | undefined) => [context ?? '', 'department-leader-options'] as const,
+};

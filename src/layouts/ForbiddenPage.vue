@@ -24,7 +24,7 @@ const router = useRouter();
         class="h-11 md:h-9"
         variant="outline"
         @click="router.back()"
-        >{{ t('detail.back') }}</Button
+        >{{ t('pages.components.detail.back') }}</Button
       ><Button class="h-11 md:h-9" @click="router.push('/')">{{ t('nav.backHome') }}</Button>
     </div>
   </section>

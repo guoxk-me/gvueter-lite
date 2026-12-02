@@ -63,3 +63,9 @@ export async function deleteRole(id: string): Promise<{ deleted: boolean }> {
     schema: deleteRoleResultSchema,
   });
 }
+
+export const rolesQueryKeys = {
+  list: (context: string | undefined) => [context ?? '', 'system-roles'] as const,
+  options: (context: string | undefined) => [context ?? '', 'system-roles-options'] as const,
+  permissions: (context: string | undefined) => [context ?? '', 'permission-catalog'] as const,
+};

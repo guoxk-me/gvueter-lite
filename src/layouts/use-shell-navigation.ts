@@ -61,7 +61,7 @@ export function useShellNavigation(
         ? t('nav.forbiddenRegion')
         : route.matched.length
           ? t('nav.notFound')
-          : t('workspaceTools.loading'),
+          : t('shell.tools.loading'),
   );
   const parentTitle = computed(() => {
     const group = menuGroups.find((item) => item.id === currentPage.value?.meta.group);

@@ -47,8 +47,8 @@ function copyProject(source, destination) {
 }
 test('previews, generates and compiles the paired module, and cleans only a temporary copy', () => {
   const fixture = mkdtempSync(join(tmpdir(), 'gvueter-scaffold-'));
-  const front = join(fixture, 'gvueter-lite'),
-    back = join(fixture, 'gnester-lite');
+  const front = join(fixture, 'gvueter-lite');
+  const back = join(fixture, 'gnester-lite');
   const run = (file, args) =>
     command(front, process.execPath, ['scripts/' + file + '.mjs', ...args]);
   try {
@@ -77,6 +77,10 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     run('gen-module', flags);
     assert.throws(() => run('gen-module', flags), /exists/);
     command(back, 'pnpm', ['typecheck']);
+    command(back, 'pnpm', ['lint']);
+    command(back, 'pnpm', ['test']);
+    command(back, 'pnpm', ['run', 'openapi:export']);
+    run('check-api-contract', ['--strict']);
     command(back, 'pnpm', ['check:boundaries']);
     assert.match(run('clean-demo', []), /delete/);
     assert.ok(existsSync(join(front, 'src/pages/components/forms')));
@@ -95,6 +99,7 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.doesNotMatch(retainedSpec, /\/components\/detail/);
     assert.match(retainedSpec, /\/system\/monitor/);
     command(front, 'vp', ['run', 'type-check']);
+    command(front, 'vp', ['run', 'lint']);
     command(front, 'vp', ['run', 'check:boundaries']);
     command(front, 'vp', ['test', 'run', '--maxWorkers=2']);
   } finally {

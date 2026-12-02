@@ -105,8 +105,8 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
           size="icon"
           data-content-maximize
           class="size-9 text-muted-foreground"
-          :aria-label="t('workspaceTools.maximize')"
-          :title="t('workspaceTools.maximize')"
+          :aria-label="t('shell.tools.maximize')"
+          :title="t('shell.tools.maximize')"
           @click="emit('maximize')"
           ><Expand aria-hidden="true"
         /></Button>

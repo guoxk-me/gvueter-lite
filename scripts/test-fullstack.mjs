@@ -9,6 +9,12 @@ import { createServer } from 'node:net';
 
 const frontend = fileURLToPath(new URL('../', import.meta.url));
 const backend = resolve(process.env.GNESTER_ROOT || resolve(frontend, '../gnester-lite'));
+// AI modified: check the selected backend before allocating a smoke database.
+execFileSync(
+  process.execPath,
+  ['scripts/check-api-contract.mjs', '--strict', '--openapi', join(backend, 'openapi.json')],
+  { cwd: frontend, stdio: 'inherit' },
+);
 const { Client } = createRequire(join(backend, 'package.json'))('pg');
 const databaseName = 'gnester_smoke_' + randomUUID().replaceAll('-', '');
 const database = {

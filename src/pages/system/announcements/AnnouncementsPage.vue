@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -33,9 +37,14 @@ import { useAppI18n } from '@/locales';
 import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
 import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
-import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
-import { listDictOptions, type DictOption } from '@/api/dicts';
 import {
+  departmentsQueryKeys,
+  listDepartmentTree,
+  toDepartmentTreeOptions,
+} from '@/api/departments';
+import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
+import {
+  notificationQueryKeys,
   deleteAnnouncement,
   listAnnouncements,
   listAnnouncementRecipients,
@@ -77,14 +86,14 @@ function showDetail(announcement: AnnouncementItem) {
 const activeDetail = shallowRef<AnnouncementItem | null>(null);
 
 const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dict-options', 'notice_type']),
+  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
   queryFn: ({ signal }) => listDictOptions('notice_type', signal),
   enabled: computed(() => Boolean(authContextKey.value)),
   staleTime: 5 * 60_000,
 });
 
 const departmentsQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'departments-tree', 'enabled']),
+  queryKey: computed(() => [...departmentsQueryKeys.tree(authContextKey.value), 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
   enabled: computed(() => Boolean(authContextKey.value)),
 });
@@ -119,7 +128,7 @@ function recipientOptions(
     mode: 'paginated',
     remoteSearch: true,
     query: ({ keyword }) => ({
-      queryKey: [authContextKey.value, 'announcement-recipients', scope, keyword],
+      queryKey: [...notificationQueryKeys.recipients(authContextKey.value), scope, keyword],
       initialPageParam: 1,
       queryFn: ({ pageParam, signal }) =>
         listAnnouncementRecipients(scope, keyword, pageParam, signal),
@@ -257,8 +266,7 @@ const query = (
 ): TableQuery<AnnouncementItem> => ({
   queryKey: [
     authContextKey.value,
-    'admin',
-    'announcements',
+    ...notificationQueryKeys.announcements,
     request.search.keyword.trim(),
     request.search.category ?? '',
     request.page,
@@ -396,21 +404,9 @@ async function loadAnnouncementForm(): Promise<AnnouncementFormValues> {
   };
 }
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
 async function invalidateNotificationQueries() {
   await queryClient.invalidateQueries({
-    predicate: (entry) => Array.isArray(entry.queryKey) && entry.queryKey.includes('notifications'),
+    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
   });
 }
 
@@ -486,7 +482,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       ref="tableRef"
       fill-height
@@ -596,5 +592,5 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </div>
+  </PageContainer>
 </template>

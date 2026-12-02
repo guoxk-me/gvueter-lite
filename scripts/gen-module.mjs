@@ -35,8 +35,8 @@ if (stdin.isTTY && Object.keys(prompts).some((key) => !values[key])) {
     input.close();
   }
 }
-const { name, label, subject, fields: definition } = values,
-  group = values.group ?? 'system';
+const { name, label, subject, fields: definition } = values;
+const group = values.group ?? 'system';
 if (
   !/^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/.test(name ?? '') ||
   name.length > 45 ||
@@ -115,17 +115,19 @@ create(
 import {apiClient} from '../auth';
 import {listSchema,recordSchema,type RecordInput} from './contracts';
 const endpoint='/${name}';
-const recordPath=(id:string)=>endpoint+'/'+encodeURIComponent(id);
+export * from './contracts';
+export const ${model[0].toLowerCase() + model.slice(1)}QueryKeys = { list:(context:string)=>[context,'${name}'] as const };
 export const listRecords=(page:number,pageSize:number,signal?:AbortSignal)=>apiClient.get(endpoint,{params:{page,pageSize},signal,schema:listSchema});
-export const getRecord=(id:string)=>apiClient.get(recordPath(id),{schema:recordSchema});
+export const getRecord=(id:string)=>apiClient.get(endpoint+'/'+encodeURIComponent(id),{schema:recordSchema});
 export const createRecord=(input:RecordInput)=>apiClient.post(endpoint,input,{schema:recordSchema});
-export const updateRecord=(id:string,input:RecordInput)=>apiClient.patch(recordPath(id),input,{schema:recordSchema});
-export const deleteRecord=(id:string)=>apiClient.delete(recordPath(id),{schema:z.object({deleted:z.boolean()})});`,
+export const updateRecord=(id:string,input:RecordInput)=>apiClient.patch(endpoint+'/'+encodeURIComponent(id),input,{schema:recordSchema});
+export const deleteRecord=(id:string)=>apiClient.delete(endpoint+'/'+encodeURIComponent(id),{schema:z.object({deleted:z.boolean()})});`,
 );
 create(
   project,
   page,
   render('module-page.vue.tpl', {
+    QUERY_KEYS: model[0].toLowerCase() + model.slice(1) + 'QueryKeys',
     FIELDS: fields
       .map(
         (f) =>
@@ -206,16 +208,18 @@ ${columns}
     backend,
     folder + '/' + name + '.types.ts',
     `import {AppError} from '../../common/app-error.js';
+import {ERROR_CODES} from '../../common/error-codes.js';
+import {asRecord} from '../../common/request-parsers.js';
 export interface ${model}Input {
 ${fields.map((f) => '  ' + f.key + ': ' + fieldType(f) + ';').join('\n')}
 }
 export function read${model}(body:unknown):${model}Input {
- if(!body || typeof body!=='object' || Array.isArray(body))throw new AppError({status:400,code:'VALIDATION_FAILED',message:'请求内容无效'});
- const input=body as Record<string,unknown>;
+ if(!body || typeof body!=='object' || Array.isArray(body))throw new AppError({status:400,code:ERROR_CODES.VALIDATION_FAILED,message:'请求内容无效'});
+ const input=asRecord(body);
 ${fields
   .map(
     (f) => ` const ${'field_' + f.key}=input['${f.key}']${f.required ? '' : ' ?? ' + initial(f)};
- if(${f.type === 'enum' ? f.choices.map((v) => 'field_' + f.key + '!==' + json(v)).join(' && ') : 'typeof field_' + f.key + "!=='" + f.type + "'" + (f.type === 'string' ? ' || field_' + f.key + '.length>255' + (f.required ? ' || !field_' + f.key + '.trim()' : '') : f.type === 'number' ? ' || !Number.isFinite(field_' + f.key + ')' : '')})throw new AppError({status:400,code:'VALIDATION_FAILED',message:'字段无效',fieldErrors:{${f.key}:'值无效'}});`,
+ if(${f.type === 'enum' ? f.choices.map((v) => 'field_' + f.key + '!==' + json(v)).join(' && ') : 'typeof field_' + f.key + "!=='" + f.type + "'" + (f.type === 'string' ? ' || field_' + f.key + '.length>255' + (f.required ? ' || !field_' + f.key + '.trim()' : '') : f.type === 'number' ? ' || !Number.isFinite(field_' + f.key + ')' : '')})throw new AppError({status:400,code:ERROR_CODES.VALIDATION_FAILED,message:'字段无效',fieldErrors:{${f.key}:'值无效'}});`,
   )
   .join('\n')}
  return {${fields.map((f) => f.key + ':field_' + f.key + (f.type === 'string' ? '.trim()' : '')).join(',')}};
@@ -235,22 +239,23 @@ import {${model}Service} from './${name}.service.js';
     `import {Body,Controller,Delete,Get,Inject,Param,ParseUUIDPipe,Patch,Post,Query} from '@nestjs/common';
 import {ApiTags} from '@nestjs/swagger';
 import {RequirePermission} from '../../common/auth-decorators.js';
+import {parsePagination} from '../../common/request-parsers.js';
 import {${model}Service} from '../${name}/${name}.service.js';
 import {read${model}} from '../${name}/${name}.types.js';
 @ApiTags('${name}') @RequirePermission('manage','${subject}') @Controller('api/${name}')
 export class ${model}Controller {
  constructor(@Inject(${model}Service) private readonly records:${model}Service){}
- @Get() async list(@Query('page') page?:string,@Query('pageSize') size?:string){return {data:await this.records.list(Math.min(100000,Math.max(1,Math.floor(Number(page)||1))),Math.min(100,Math.max(1,Math.floor(Number(size)||20))))};}
+ @Get() async list(@Query('page') page?:string,@Query('pageSize') size?:string){const pagination=parsePagination({page,pageSize:size},{maxPage:100000}); return {data:await this.records.list(pagination.page,pagination.pageSize)};}
  @Get(':id') async get(@Param('id',ParseUUIDPipe) id:string){return {data:await this.records.get(id)};}
  @Post() async create(@Body() body:unknown){return {data:await this.records.create(read${model}(body))};}
  @Patch(':id') async update(@Param('id',ParseUUIDPipe) id:string,@Body() body:unknown){return {data:await this.records.update(id,read${model}(body))};}
  @Delete(':id') async remove(@Param('id',ParseUUIDPipe) id:string){return {data:await this.records.remove(id)};}
 }`,
   );
-  const migrations = 'src/database/migrations',
-    existing = readdirSync(backend.path(migrations));
-  const suffix = '-Create' + model + 'Table.ts',
-    previous = existing.find((file) => file.endsWith(suffix));
+  const migrations = 'src/database/migrations';
+  const existing = readdirSync(backend.path(migrations));
+  const suffix = '-Create' + model + 'Table.ts';
+  const previous = existing.find((file) => file.endsWith(suffix));
   const timestamp = previous
     ? Number(previous.split('-')[0])
     : Math.max(Date.now(), ...existing.map((file) => Number(file.split('-')[0]) || 0)) + 1;

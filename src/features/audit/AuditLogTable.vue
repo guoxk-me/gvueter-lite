@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { LoaderCircle } from '@lucide/vue';
-import { listFailedLogins } from '@/api/security';
+import { listFailedLogins, securityQueryKeys } from '@/api/security';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
@@ -15,6 +19,7 @@ import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
 import {
+  auditLogQueryKeys,
   AUDIT_ACTIONS,
   listAuditLogs,
   exportAuditLogs,
@@ -101,7 +106,7 @@ const columns = computed<readonly DataTableColumn<AuditLogRecord>[]>(() => [
     title: t('pages.system.auditLogs.columns.time'),
     field: 'createdAt',
     width: 165,
-    exportValue: (row) => formatDateTime(row.createdAt),
+    exportValue: (row) => formatDateTime(row.createdAt, undefined, 'second'),
   },
   {
     id: 'actor',
@@ -186,7 +191,7 @@ async function downloadAuditCsv(search: AuditLogSearch) {
     if (response.headers['x-export-truncated'] === 'true')
       toast.info(t('pages.system.auditLogs.exportTruncated'));
     await runtime.client.invalidateQueries({
-      queryKey: [runtime.identity.value?.context, 'system-audit-logs'],
+      queryKey: auditLogQueryKeys.list(runtime.identity.value?.context),
     });
   } catch (error) {
     if (!controller.signal.aborted)
@@ -201,8 +206,9 @@ const query = (request: TableRequest<AuditLogSearch, undefined>): TableQuery<Aud
   const { dateFrom, dateTo } = parseDateRange(request.search.dateRange);
   return {
     queryKey: [
-      runtime.identity.value?.context ?? '',
-      props.failedLogins ? 'login-failures' : 'system-audit-logs',
+      ...(props.failedLogins
+        ? securityQueryKeys.failures(runtime.identity.value?.context)
+        : auditLogQueryKeys.list(runtime.identity.value?.context)),
       request.search.keyword.trim(),
       request.search.action ?? '',
       request.search.status ?? '',
@@ -232,19 +238,6 @@ const query = (request: TableRequest<AuditLogSearch, undefined>): TableQuery<Aud
   };
 };
 
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
 function formatDetail(detail: Record<string, unknown>): string {
   if (!detail || Object.keys(detail).length === 0) return '{}';
   return JSON.stringify(detail, null, 2);
@@ -252,13 +245,15 @@ function formatDetail(detail: Record<string, unknown>): string {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       fill-height
       expandable
       class="min-w-0 rounded-xl bg-card text-[13px]"
       :table-id="props.failedLogins ? 'system-login-failures' : 'system-audit-logs'"
-      :label="t(props.failedLogins ? 'security.detail' : 'pages.system.auditLogs.title')"
+      :label="
+        t(props.failedLogins ? 'pages.system.loginSecurity.detail' : 'pages.system.auditLogs.title')
+      "
       :query="query"
       :columns="columns"
       :search-fields="
@@ -274,7 +269,13 @@ function formatDetail(detail: Record<string, unknown>): string {
       <template #toolbar="{ search, isFetching, error }">
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
           <p class="shrink-0 text-sm font-semibold">
-            {{ t(props.failedLogins ? 'security.detail' : 'pages.system.auditLogs.title') }}
+            {{
+              t(
+                props.failedLogins
+                  ? 'pages.system.loginSecurity.detail'
+                  : 'pages.system.auditLogs.title',
+              )
+            }}
           </p>
           <Button
             v-if="!props.failedLogins"
@@ -283,7 +284,11 @@ function formatDetail(detail: Record<string, unknown>): string {
             :disabled="!!pendingExport || isFetching || !!error"
             @click="downloadAuditCsv(search)"
             ><LoaderCircle v-if="pendingExport" class="size-4 animate-spin" aria-hidden="true" />{{
-              t(pendingExport ? 'managementFeedback.exporting' : 'pages.system.auditLogs.exportCsv')
+              t(
+                pendingExport
+                  ? 'common.managementFeedback.exporting'
+                  : 'pages.system.auditLogs.exportCsv',
+              )
             }}</Button
           >
         </div>
@@ -291,7 +296,7 @@ function formatDetail(detail: Record<string, unknown>): string {
 
       <template #cell-createdAt="{ row }">
         <span class="font-mono text-xs text-muted-foreground">{{
-          formatDateTime(row.createdAt)
+          formatDateTime(row.createdAt, undefined, 'second')
         }}</span>
       </template>
 
@@ -374,5 +379,5 @@ function formatDetail(detail: Record<string, unknown>): string {
         </div>
       </template>
     </DataTable>
-  </div>
+  </PageContainer>
 </template>

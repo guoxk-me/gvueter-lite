@@ -168,3 +168,8 @@ export function verifyOwnPassword(password: string, context: string, signal: Abo
     },
   );
 }
+
+export const authQueryKeys = {
+  sessions: (context: string | undefined) => [context ?? '', 'dashboard-sessions'] as const,
+  activity: (context: string | undefined) => [context ?? '', 'profile-own-activity'] as const,
+};

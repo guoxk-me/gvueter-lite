@@ -97,13 +97,13 @@ watch(
 const actions = computed(() => [
   {
     name: 'theme',
-    title: t('workspaceTools.toggleTheme'),
+    title: t('shell.tools.toggleTheme'),
     perform: () =>
       preferences.setColorMode(preferences.resolvedColorMode.value === 'dark' ? 'light' : 'dark'),
   },
   {
     name: 'language',
-    title: t('workspaceTools.toggleLocale'),
+    title: t('shell.tools.toggleLocale'),
     perform: () =>
       preferences.setLocale(preferences.resolvedLocale.value === 'zh-CN' ? 'en-US' : 'zh-CN'),
   },
@@ -117,7 +117,7 @@ const actions = computed(() => [
       ]
     : []),
   { name: 'preferences', title: t('preferences.title'), perform: () => emit('settings') },
-  { name: 'lock', title: t('workspaceTools.lock'), perform: () => emit('lock') },
+  { name: 'lock', title: t('shell.tools.lock'), perform: () => emit('lock') },
   { name: 'logout', title: t('nav.logout'), perform: () => void requestLogout() },
 ]);
 type MenuEntry = {
@@ -282,7 +282,7 @@ async function choose(entry: MenuEntry) {
                 role="presentation"
                 class="px-3 pt-2 text-xs font-medium text-muted-foreground"
               >
-                {{ t('workspaceTools.' + item.section) }}
+                {{ t('shell.tools.' + item.section) }}
               </div>
               <Button
                 variant="ghost"

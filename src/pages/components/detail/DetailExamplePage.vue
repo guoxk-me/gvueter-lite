@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, Printer, ListChecks } from '@lucide/vue';
@@ -34,17 +36,19 @@ function printOrder() {
 }
 </script>
 <template>
-  <article
-    class="purchase-order mx-auto w-full max-w-5xl space-y-6 rounded-xl border bg-card p-5 md:p-8"
+  <PageContainer
+    layout="content"
+    as="article"
+    class="purchase-order max-w-5xl gap-6 rounded-xl border bg-card p-5 md:p-8"
   >
     <header class="space-y-3">
       <Button variant="ghost" size="sm" class="print:hidden" @click="back"
-        ><ArrowLeft />{{ t('detail.back') }}</Button
+        ><ArrowLeft />{{ t('pages.components.detail.back') }}</Button
       >
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p class="font-mono text-xs text-muted-foreground">{{ orderNumber }}</p>
-          <h1 class="text-2xl font-semibold">{{ t('detail.order') }}</h1>
+          <h1 class="text-2xl font-semibold">{{ t('pages.components.detail.order') }}</h1>
         </div>
         <div class="flex flex-wrap gap-2 print:hidden">
           <Button
@@ -52,33 +56,35 @@ function printOrder() {
             :aria-expanded="showHistory"
             aria-controls="order-history"
             @click="showHistory = !showHistory"
-            ><ListChecks />{{ t('detail.history') }}</Button
-          ><Button @click="printOrder"><Printer />{{ t('detail.print') }}</Button>
+            ><ListChecks />{{ t('pages.components.detail.history') }}</Button
+          ><Button @click="printOrder"><Printer />{{ t('pages.components.detail.print') }}</Button>
         </div>
       </div>
     </header>
     <Descriptions :columns="3" bordered>
-      <DescriptionItem :label="t('detail.number')" :value="orderNumber" copyable />
-      <DescriptionItem :label="t('detail.status')"
-        ><Badge variant="secondary">{{ t('detail.approved') }}</Badge></DescriptionItem
+      <DescriptionItem :label="t('pages.components.detail.number')" :value="orderNumber" copyable />
+      <DescriptionItem :label="t('pages.components.detail.status')"
+        ><Badge variant="secondary">{{
+          t('pages.components.detail.approved')
+        }}</Badge></DescriptionItem
       >
-      <DescriptionItem :label="t('detail.total')" :value="currency(total)" />
-      <DescriptionItem :label="t('detail.requester')" value="Alex Chen" />
-      <DescriptionItem :label="t('detail.date')" value="2026-04-18" />
-      <DescriptionItem :label="t('detail.notes')" />
+      <DescriptionItem :label="t('pages.components.detail.total')" :value="currency(total)" />
+      <DescriptionItem :label="t('pages.components.detail.requester')" value="Alex Chen" />
+      <DescriptionItem :label="t('pages.components.detail.date')" value="2026-04-18" />
+      <DescriptionItem :label="t('pages.components.detail.notes')" />
     </Descriptions>
     <section>
-      <h2 class="mb-3 font-semibold">{{ t('detail.items') }}</h2>
+      <h2 class="mb-3 font-semibold">{{ t('pages.components.detail.items') }}</h2>
       <Table
         ><TableHeader
           ><TableRow
             ><TableHead v-for="key in ['product', 'quantity', 'unit', 'subtotal']" :key="key">{{
-              t('detail.' + key)
+              t('pages.components.detail.' + key)
             }}</TableHead></TableRow
           ></TableHeader
         ><TableBody
           ><TableRow v-for="row in lines" :key="row.name"
-            ><TableCell>{{ t('detail.' + row.name) }}</TableCell
+            ><TableCell>{{ t('pages.components.detail.' + row.name) }}</TableCell
             ><TableCell>{{ row.count }}</TableCell
             ><TableCell>{{ currency(row.price) }}</TableCell
             ><TableCell>{{ currency(row.count * row.price) }}</TableCell></TableRow
@@ -87,16 +93,16 @@ function printOrder() {
       >
     </section>
     <section id="order-history" :class="!showHistory && 'hidden print:block'">
-      <h2 class="font-semibold">{{ t('detail.history') }}</h2>
+      <h2 class="font-semibold">{{ t('pages.components.detail.history') }}</h2>
       <ol class="mt-3 space-y-3 border-l pl-4 text-sm">
         <li v-for="entry in ['created', 'approved']" :key="entry">
           <time class="mr-3 text-muted-foreground"
             >2026-04-18 {{ entry === 'created' ? '09:12' : '10:25' }}</time
-          >{{ t('detail.' + entry) }}
+          >{{ t('pages.components.detail.' + entry) }}
         </li>
       </ol>
     </section>
-  </article>
+  </PageContainer>
 </template>
 
 <style>

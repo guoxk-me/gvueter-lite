@@ -171,7 +171,7 @@ watch(
               v-if="tab.name !== 'home'"
               :disabled="busy"
               @select="emit('togglePin', tab.name)"
-              >{{ t(tab.pinned ? 'workspaceTools.unpin' : 'workspaceTools.pin') }}</ContextMenuItem
+              >{{ t(tab.pinned ? 'shell.tools.unpin' : 'shell.tools.pin') }}</ContextMenuItem
             >
             <ContextMenuItem
               v-if="activeName === tab.name && refreshableTabs.has(tab.name)"
@@ -212,7 +212,7 @@ watch(
                   tabs.slice(0, index).map((entry) => entry.name),
                 )
               "
-              >{{ t('workspaceTools.closeLeft') }}</ContextMenuItem
+              >{{ t('shell.tools.closeLeft') }}</ContextMenuItem
             >
             <ContextMenuItem
               class="min-h-11 md:min-h-0"
@@ -223,7 +223,7 @@ watch(
                   tabs.slice(index + 1).map((entry) => entry.name),
                 )
               "
-              >{{ t('workspaceTools.closeRight') }}</ContextMenuItem
+              >{{ t('shell.tools.closeRight') }}</ContextMenuItem
             >
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
@@ -245,8 +245,8 @@ watch(
       variant="ghost"
       class="ml-1 size-8 shrink-0"
       data-content-maximize
-      :aria-label="t('workspaceTools.maximize')"
-      :title="t('workspaceTools.maximize')"
+      :aria-label="t('shell.tools.maximize')"
+      :title="t('shell.tools.maximize')"
       @click="emit('maximize')"
       ><Expand :size="15"
     /></Button>

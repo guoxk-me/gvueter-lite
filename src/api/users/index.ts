@@ -66,3 +66,7 @@ export async function deleteUser(id: string): Promise<{ deleted: boolean }> {
     schema: deleteUserResultSchema,
   });
 }
+
+export const usersQueryKeys = {
+  list: (context: string | undefined) => [context ?? '', 'system-users'] as const,
+};

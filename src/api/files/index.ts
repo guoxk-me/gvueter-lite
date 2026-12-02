@@ -93,3 +93,7 @@ export function createBackendUploadHandler(category?: string) {
     };
   };
 }
+
+export const filesQueryKeys = {
+  list: (context: string | undefined) => [context ?? '', 'system-files'] as const,
+};

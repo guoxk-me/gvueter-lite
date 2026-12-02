@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { importUsers, userColumns, userImportSchema } from '@/api/imports';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
@@ -36,9 +40,20 @@ import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { usePageRefresh, useTabActive, useTabModal } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
-import { listDepartmentTree, toDepartmentTreeOptions } from '@/api/departments';
-import { getRole, listRoles, type RoleListResult, type RoleRecord } from '@/api/roles';
 import {
+  departmentsQueryKeys,
+  listDepartmentTree,
+  toDepartmentTreeOptions,
+} from '@/api/departments';
+import {
+  rolesQueryKeys,
+  getRole,
+  listRoles,
+  type RoleListResult,
+  type RoleRecord,
+} from '@/api/roles';
+import {
+  usersQueryKeys,
   createUser,
   deleteUser,
   getUser,
@@ -86,7 +101,7 @@ const copied = shallowRef(false);
 // AI modified: both role pickers search the full directory and share its first page.
 function roleDirectory(keyword: string) {
   return {
-    queryKey: [runtime.identity.value?.context ?? '', 'system-roles-options', keyword],
+    queryKey: [...rolesQueryKeys.options(runtime.identity.value?.context ?? ''), keyword],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
       listRoles({ keyword, page: pageParam, pageSize: 20 }, signal),
@@ -111,14 +126,21 @@ const roleOptions: SelectPaginatedOptionsSource<
   getOptionLabel: (role) => role.name,
   getOptionValue: (role) => role.id,
   resolveSelected: (ids) => ({
-    queryKey: [runtime.identity.value?.context ?? '', 'system-roles-options', 'selected', ...ids],
+    queryKey: [
+      ...rolesQueryKeys.options(runtime.identity.value?.context ?? ''),
+      'selected',
+      ...ids,
+    ],
     queryFn: ({ signal }) => Promise.all(ids.map((id) => getRole(id, signal))),
   }),
 };
 
 const departmentsQuery = useQuery({
   enabled: isTabActive,
-  queryKey: computed(() => [runtime.identity.value?.context ?? '', 'departments-tree', 'enabled']),
+  queryKey: computed(() => [
+    ...departmentsQueryKeys.tree(runtime.identity.value?.context ?? ''),
+    'enabled',
+  ]),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
 });
 
@@ -226,8 +248,7 @@ const columns = computed<readonly DataTableColumn<AdminUser>[]>(() => [
 
 const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUser> => ({
   queryKey: [
-    runtime.identity.value?.context ?? '',
-    'system-users',
+    ...usersQueryKeys.list(runtime.identity.value?.context ?? ''),
     request.search.keyword.trim(),
     request.search.roleId ?? '',
     request.search.departmentId ?? '',
@@ -331,18 +352,6 @@ const formFields = computed(
     ] as const satisfies readonly FormField<UserFormValues>[],
 );
 
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function openCreate() {
   drawerContext.value = { mode: 'create' };
   drawerOpen.value = true;
@@ -418,7 +427,7 @@ function openCreatedPassword() {
 
 async function invalidateUsers() {
   const ctx = runtime.identity.value?.context ?? '';
-  await runtime.client.invalidateQueries({ queryKey: [ctx, 'system-users'] });
+  await runtime.client.invalidateQueries({ queryKey: usersQueryKeys.list(ctx) });
   await tableRef.value?.refresh();
 }
 
@@ -496,7 +505,7 @@ async function copyTemporaryPassword() {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       ref="tableRef"
       fill-height
@@ -637,5 +646,5 @@ async function copyTemporaryPassword() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </div>
+  </PageContainer>
 </template>

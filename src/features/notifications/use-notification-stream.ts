@@ -46,7 +46,7 @@ export function useNotificationStream(runtime: QueryRuntime, enabled: boolean) {
             queryKey: [context, ...notificationQueryKeys.list],
           });
           void runtime.client.invalidateQueries({
-            queryKey: [context, 'notifications', 'popover'],
+            queryKey: [context, ...notificationQueryKeys.popovers],
           });
           const latest = update.data.latest;
           if (latest && latest.id !== lastAnnouncement) {

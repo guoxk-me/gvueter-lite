@@ -11,7 +11,7 @@ const { t } = useAppI18n();
   <div
     v-if="progress !== 'idle'"
     role="progressbar"
-    :aria-label="t('workspaceTools.loading')"
+    :aria-label="t('shell.tools.loading')"
     class="pointer-events-none fixed inset-x-0 top-0 z-40 h-0.5 overflow-hidden"
   >
     <div class="route-progress h-full origin-left bg-primary" :data-state="progress" />

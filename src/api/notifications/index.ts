@@ -21,6 +21,8 @@ const readAllResultSchema = z.object({ updated: z.number().int().nonnegative() }
 const deleteResultSchema = z.object({ deleted: z.boolean() });
 
 export const notificationQueryKeys = {
+  recipients: (context: string) => [context, 'announcement-recipients'] as const,
+  popovers: ['notifications', 'popover'] as const,
   all: ['notifications'] as const,
   unreadCount: ['notifications', 'unread-count'] as const,
   popover: (status: 'all' | 'unread') => ['notifications', 'popover', status] as const,

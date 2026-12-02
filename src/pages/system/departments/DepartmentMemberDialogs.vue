@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatInitial } from '@/utils';
+
 import { computed, shallowRef, watch } from 'vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -20,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FormDialog, type EditorContext, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import {
+  departmentsQueryKeys,
   collectSubtreeIds,
   listDepartmentMembers,
   toDepartmentTreeOptions,
@@ -72,8 +75,7 @@ watch(addOpen, (open) => {
 // AI modified: keep searching beyond a first page that contains only current members.
 const candidatesQuery = useInfiniteQuery({
   queryKey: computed(() => [
-    props.authContextKey,
-    'department-member-candidates',
+    ...departmentsQueryKeys.candidates(props.authContextKey),
     addSearch.value.trim(),
   ]),
   initialPageParam: 1,
@@ -232,11 +234,6 @@ async function submitMoveForm(values: MoveDepartmentFormValues) {
   toast.success(t('pages.system.departments.messages.moved'));
   emit('changed');
 }
-
-function getInitial(name: string): string {
-  const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
-}
 </script>
 
 <template>
@@ -314,7 +311,7 @@ function getInitial(name: string): string {
                   :alt="candidate.displayName"
                   class="size-full object-cover"
                 />
-                <span v-else>{{ getInitial(candidate.displayName) }}</span>
+                <span v-else>{{ formatInitial(candidate.displayName) }}</span>
               </span>
               <div class="min-w-0 flex-1">
                 <p class="truncate font-medium text-foreground">{{ candidate.displayName }}</p>

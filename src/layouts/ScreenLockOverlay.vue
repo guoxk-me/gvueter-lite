@@ -53,7 +53,7 @@ async function submitPassword() {
     }
     failure.value =
       error instanceof ApiError && error.code === 'INVALID_CREDENTIALS'
-        ? t('screenProtection.wrongPassword')
+        ? t('shell.screenLock.wrongPassword')
         : error instanceof Error
           ? error.message
           : t('common.unknownError');
@@ -94,7 +94,7 @@ async function submitPassword() {
           <template v-else>{{ session.account.value?.user.displayName.slice(0, 1) }}</template>
         </span>
         <div class="min-w-0">
-          <DialogTitle>{{ t('screenProtection.locked') }}</DialogTitle>
+          <DialogTitle>{{ t('shell.screenLock.locked') }}</DialogTitle>
           <DialogDescription class="mt-1 break-all">
             {{ session.account.value?.user.displayName }} ·
             {{ session.account.value?.user.username }}
@@ -136,7 +136,7 @@ async function submitPassword() {
           :disabled="!password || isVerifying"
           :aria-busy="isVerifying"
           ><LoaderCircle v-if="isVerifying" class="animate-spin" aria-hidden="true" />{{
-            t('screenProtection.unlock')
+            t('shell.screenLock.unlock')
           }}</Button
         >
         <Button
@@ -145,11 +145,11 @@ async function submitPassword() {
           variant="ghost"
           :disabled="isVerifying"
           @click="isConfirmingExit = true"
-          >{{ t('screenProtection.switchAccount') }}</Button
+          >{{ t('shell.screenLock.switchAccount') }}</Button
         >
       </form>
       <div v-else class="space-y-3">
-        <p class="text-sm text-muted-foreground">{{ t('screenProtection.exitWarning') }}</p>
+        <p class="text-sm text-muted-foreground">{{ t('shell.screenLock.exitWarning') }}</p>
         <div class="flex justify-end gap-2">
           <Button variant="outline" @click="isConfirmingExit = false">{{
             t('common.cancel')

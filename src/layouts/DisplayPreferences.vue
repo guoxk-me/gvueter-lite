@@ -143,20 +143,16 @@ function updateLocale(value: unknown) {
             </p>
           </div>
           <div class="space-y-2">
-            <p class="text-[13px]">{{ t('workspaceTools.accent') }}</p>
-            <div
-              role="group"
-              :aria-label="t('workspaceTools.accent')"
-              class="grid grid-cols-6 gap-1"
-            >
+            <p class="text-[13px]">{{ t('shell.tools.accent') }}</p>
+            <div role="group" :aria-label="t('shell.tools.accent')" class="grid grid-cols-6 gap-1">
               <Button
                 v-for="preset in accentPresets"
                 :key="preset"
                 variant="ghost"
                 size="icon"
                 class="size-full min-h-11"
-                :aria-label="t('workspaceTools.' + preset)"
-                :title="t('workspaceTools.' + preset)"
+                :aria-label="t('shell.tools.' + preset)"
+                :title="t('shell.tools.' + preset)"
                 :aria-pressed="preferences.accent.value === preset"
                 @click="preferences.accent.value = preset"
               >
@@ -171,12 +167,8 @@ function updateLocale(value: unknown) {
               </Button>
             </div>
           </div>
-          <div
-            role="group"
-            :aria-label="t('workspaceTools.density')"
-            class="flex items-center gap-2"
-          >
-            <span class="mr-auto text-[13px]">{{ t('workspaceTools.density') }}</span>
+          <div role="group" :aria-label="t('shell.tools.density')" class="flex items-center gap-2">
+            <span class="mr-auto text-[13px]">{{ t('shell.tools.density') }}</span>
             <Button
               v-for="choice in uiDensities"
               :key="choice"
@@ -184,18 +176,18 @@ function updateLocale(value: unknown) {
               :variant="preferences.density.value === choice ? 'secondary' : 'ghost'"
               :aria-pressed="preferences.density.value === choice"
               @click="preferences.density.value = choice"
-              >{{ t('workspaceTools.' + choice) }}</Button
+              >{{ t('shell.tools.' + choice) }}</Button
             >
           </div>
           <div class="space-y-2">
-            <Label for="visual-assist">{{ t('workspaceTools.visualAssist') }}</Label>
+            <Label for="visual-assist">{{ t('shell.tools.visualAssist') }}</Label>
             <Select
               :model-value="preferences.visualAssist.value"
               @update:model-value="updateVisualAssist"
             >
               <SelectTrigger id="visual-assist" class="min-h-11 w-full md:min-h-9"
                 ><SelectValue>{{
-                  t('workspaceTools.' + preferences.visualAssist.value)
+                  t('shell.tools.' + preferences.visualAssist.value)
                 }}</SelectValue></SelectTrigger
               >
               <SelectContent position="popper" :collision-padding="8" class="shell-theme"
@@ -204,7 +196,7 @@ function updateLocale(value: unknown) {
                   v-for="mode in visualAssistModes"
                   :value="mode"
                   :key="mode"
-                  >{{ t('workspaceTools.' + mode) }}</SelectItem
+                  >{{ t('shell.tools.' + mode) }}</SelectItem
                 ></SelectContent
               >
             </Select>

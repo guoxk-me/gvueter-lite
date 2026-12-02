@@ -149,3 +149,5 @@ HTTP 使用原生 Axios 实例与拦截器，提供 `get/post/put/patch/delete`�
 
 - [应用外壳与导航](docs/contracts/application-shell.md) 记录布局、键盘交互、显示偏好及历次验收。
 - [11 月 30 日代码审查](docs/code-review-2026-11-30.md) 记录七项问题、前后端修复，以及 12 月 1 日的复验结果。
+
+开发检出执行 `pnpm install` 后，Husky 会在提交前运行静态检查。紧急情况下可使用 `git commit --no-verify` 跳过本次检查。

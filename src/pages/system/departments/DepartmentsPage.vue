@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatInitial } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -55,8 +59,9 @@ import {
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import type { AdminUser, UserListResult } from '@/api/users';
+import { usersQueryKeys, type AdminUser, type UserListResult } from '@/api/users';
 import {
+  departmentsQueryKeys,
   collectSubtreeIds,
   createDepartment,
   deleteDepartment,
@@ -130,13 +135,13 @@ const transferUserIds = shallowRef<readonly string[]>([]);
 const movingDepartment = shallowRef<DepartmentTreeNode | null>(null);
 
 const treeQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'departments-tree', 'all']),
+  queryKey: computed(() => [...departmentsQueryKeys.tree(authContextKey.value), 'all']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
   enabled: computed(() => Boolean(authContextKey.value)),
 });
 
 const unassignedCountQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'departments-unassigned-count']),
+  queryKey: computed(() => departmentsQueryKeys.unassigned(authContextKey.value)),
   queryFn: async ({ signal }) => {
     const result = await listDepartmentMembers('unassigned', { page: 1, pageSize: 1 }, signal);
     return result.total;
@@ -160,7 +165,7 @@ const leaderOptions = computed<
     getOptionLabel: (user) => `${user.displayName} (${user.username})`,
     getOptionValue: (user) => user.id,
     query: ({ keyword }) => ({
-      queryKey: [authContextKey.value, 'department-leader-options', keyword],
+      queryKey: [...departmentsQueryKeys.leaders(authContextKey.value), keyword],
       initialPageParam: 1,
       queryFn: ({ pageParam, signal }) =>
         listDepartmentMembers('all', { keyword, page: pageParam, pageSize: 20 }, signal),
@@ -383,18 +388,17 @@ function openEdit(node: DepartmentTreeNode) {
 }
 
 async function invalidateDepartmentData(clearSelection = true) {
-  await queryClient.invalidateQueries({
-    predicate: (entry) =>
-      Array.isArray(entry.queryKey) &&
-      entry.queryKey[0] === authContextKey.value &&
-      // AI modified: user lists also display and filter on department membership.
-      (entry.queryKey[1] === 'system-users' ||
-        entry.queryKey.includes('departments-tree') ||
-        entry.queryKey.includes('department-members') ||
-        entry.queryKey.includes('departments-unassigned-count') ||
-        entry.queryKey.includes('department-member-candidates') ||
-        entry.queryKey.includes('department-leader-options')),
-  });
+  // AI modified: a transfer changes membership, candidate lists and the department shown on user rows.
+  const context = authContextKey.value;
+  const keys = [
+    usersQueryKeys.list(context),
+    departmentsQueryKeys.tree(context),
+    departmentsQueryKeys.members(context),
+    departmentsQueryKeys.unassigned(context),
+    departmentsQueryKeys.candidates(context),
+    departmentsQueryKeys.leaders(context),
+  ];
+  await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   if (clearSelection) membersTableRef.value?.clearSelection();
   await membersTableRef.value?.refresh();
 }
@@ -573,8 +577,7 @@ const membersQuery = (
   request: TableRequest<MemberSearch, MemberQueryContext>,
 ): TableQuery<AdminUser> => ({
   queryKey: [
-    authContextKey.value,
-    'department-members',
+    ...departmentsQueryKeys.members(authContextKey.value),
     request.context.view,
     request.context.includeChildren,
     request.search.keyword,
@@ -650,15 +653,10 @@ const tableHeading = computed(() => {
   }
   return t('pages.system.departments.allMembersTitle');
 });
-
-function getInitial(name: string): string {
-  const trimmed = name.trim();
-  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
-}
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-4 lg:flex-row">
+  <PageContainer layout="split" as="div" class="max-w-none">
     <!-- Left panel: Organization Tree -->
     <section
       class="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card lg:w-80"
@@ -933,7 +931,7 @@ function getInitial(name: string): string {
                   :alt="selectedDepartment.leader.displayName"
                   class="size-full object-cover"
                 />
-                <span v-else>{{ getInitial(selectedDepartment.leader.displayName) }}</span>
+                <span v-else>{{ formatInitial(selectedDepartment.leader.displayName) }}</span>
               </span>
               <span>
                 {{
@@ -1033,7 +1031,7 @@ function getInitial(name: string): string {
                 :alt="row.displayName"
                 class="size-full object-cover"
               />
-              <span v-else>{{ getInitial(row.displayName) }}</span>
+              <span v-else>{{ formatInitial(row.displayName) }}</span>
             </span>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
@@ -1121,5 +1119,5 @@ function getInitial(name: string): string {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </div>
+  </PageContainer>
 </template>

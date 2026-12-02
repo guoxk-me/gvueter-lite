@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { authQueryKeys } from '@/api/auth';
+
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime, summarizeUserAgent } from '@/utils';
+
 import { computed, useTemplateRef } from 'vue';
 import { toast } from 'vue-sonner';
 import { Laptop, Shield, Smartphone } from '@lucide/vue';
@@ -16,7 +22,12 @@ import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { listAdminSessions, revokeAdminSession, type AdminSession } from '@/api/sessions';
+import {
+  sessionsQueryKeys,
+  listAdminSessions,
+  revokeAdminSession,
+  type AdminSession,
+} from '@/api/sessions';
 
 interface SessionSearch {
   keyword: string;
@@ -62,7 +73,7 @@ const columns = computed<readonly DataTableColumn<AdminSession>[]>(() => [
     title: t('pages.system.sessions.columns.device'),
     field: 'userAgent',
     minWidth: 220,
-    exportValue: (row) => summarizeUserAgent(row.userAgent),
+    exportValue: (row) => summarizeUserAgent(row.userAgent, t('pages.home.sessions.unknownDevice')),
   },
   {
     id: 'ipAddress',
@@ -96,8 +107,7 @@ const columns = computed<readonly DataTableColumn<AdminSession>[]>(() => [
 
 const query = (request: TableRequest<SessionSearch, undefined>): TableQuery<AdminSession> => ({
   queryKey: [
-    runtime.identity.value?.context ?? '',
-    'system-sessions',
+    ...sessionsQueryKeys.list(runtime.identity.value?.context ?? ''),
     request.search.keyword.trim(),
     request.page,
     request.pageSize,
@@ -118,53 +128,15 @@ const query = (request: TableRequest<SessionSearch, undefined>): TableQuery<Admi
   },
 });
 
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function isMobileAgent(ua: string): boolean {
   return /iphone|ipad|android|mobile/i.test(ua);
-}
-
-function summarizeUserAgent(ua: string): string {
-  if (!ua) return t('pages.home.sessions.unknownDevice');
-  const os = /mac os x/i.test(ua)
-    ? 'macOS'
-    : /windows/i.test(ua)
-      ? 'Windows'
-      : /iphone|ipad/i.test(ua)
-        ? 'iOS'
-        : /android/i.test(ua)
-          ? 'Android'
-          : /linux/i.test(ua)
-            ? 'Linux'
-            : '';
-  const browser = /edg\//i.test(ua)
-    ? 'Edge'
-    : /chrome\//i.test(ua)
-      ? 'Chrome'
-      : /firefox\//i.test(ua)
-        ? 'Firefox'
-        : /safari\//i.test(ua)
-          ? 'Safari'
-          : '';
-  const parts = [os, browser].filter(Boolean);
-  return parts.length ? parts.join(' · ') : ua.slice(0, 48);
 }
 
 async function invalidateSessions() {
   const ctx = runtime.identity.value?.context ?? '';
   await Promise.all([
-    runtime.client.invalidateQueries({ queryKey: [ctx, 'system-sessions'] }),
-    runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-sessions'] }),
+    runtime.client.invalidateQueries({ queryKey: sessionsQueryKeys.list(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: authQueryKeys.sessions(ctx) }),
   ]);
   await tableRef.value?.refresh();
 }
@@ -183,7 +155,7 @@ function rowActions(row: AdminSession): readonly TableRowAction[] {
           ? t('pages.system.sessions.confirm.revokeSelfDescription')
           : t('pages.system.sessions.confirm.revokeDescription', {
               name: row.displayName,
-              device: summarizeUserAgent(row.userAgent),
+              device: summarizeUserAgent(row.userAgent, t('pages.home.sessions.unknownDevice')),
             }),
         confirmLabel: t('pages.system.sessions.actions.revoke'),
       },
@@ -202,7 +174,7 @@ function rowActions(row: AdminSession): readonly TableRowAction[] {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4">
+  <PageContainer as="div">
     <DataTable
       ref="tableRef"
       fill-height
@@ -248,7 +220,9 @@ function rowActions(row: AdminSession): readonly TableRowAction[] {
           <Laptop v-else :size="15" class="shrink-0 text-muted-foreground" aria-hidden="true" />
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="truncate text-foreground">{{ summarizeUserAgent(row.userAgent) }}</span>
+              <span class="truncate text-foreground">{{
+                summarizeUserAgent(row.userAgent, t('pages.home.sessions.unknownDevice'))
+              }}</span>
               <Badge v-if="row.current" variant="default" class="text-[11px]">
                 {{ t('pages.home.sessions.currentBadge') }}
               </Badge>
@@ -276,5 +250,5 @@ function rowActions(row: AdminSession): readonly TableRowAction[] {
         <TableRowActions :actions="rowActions(row)" :row-label="row.displayName" />
       </template>
     </DataTable>
-  </div>
+  </PageContainer>
 </template>

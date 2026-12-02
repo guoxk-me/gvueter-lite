@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils';
+
 import { computed, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -21,7 +23,7 @@ import {
 import { useAppI18n } from '@/locales';
 import { useNotificationStream } from '@/features/notifications/use-notification-stream';
 import { useQueryRuntime } from '@/query/runtime';
-import { listDictOptions, type DictOption } from '@/api/dicts';
+import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
 import {
   getUnreadNotificationCount,
   listMyNotifications,
@@ -62,7 +64,7 @@ const unreadQuery = useQuery({
 });
 
 const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dict-options', 'notice_type']),
+  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
   queryFn: ({ signal }) => listDictOptions('notice_type', signal),
   enabled: computed(() => Boolean(authContextKey.value)),
   staleTime: 5 * 60_000,
@@ -114,20 +116,9 @@ function getCategoryBadgeClass(category: string): string {
   return '';
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
 async function invalidateNotificationQueries() {
   await queryClient.invalidateQueries({
-    predicate: (query) => Array.isArray(query.queryKey) && query.queryKey.includes('notifications'),
+    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
   });
 }
 
@@ -329,7 +320,7 @@ function handleJumpToLink(linkUrl: string) {
                 class="flex w-full items-center justify-between text-[11px] text-muted-foreground/80"
               >
                 <span>{{ item.senderName }}</span>
-                <span>{{ formatTime(item.createdAt) }}</span>
+                <span>{{ formatDateTime(item.createdAt, undefined, 'compact') }}</span>
               </div>
             </Button>
           </li>
@@ -366,7 +357,8 @@ function handleJumpToLink(linkUrl: string) {
             {{ getCategoryLabel(activeDetail.category) }}
           </Badge>
           <span class="text-xs text-muted-foreground">
-            {{ activeDetail.senderName }} · {{ formatTime(activeDetail.createdAt) }}
+            {{ activeDetail.senderName }} ·
+            {{ formatDateTime(activeDetail.createdAt, undefined, 'compact') }}
           </span>
         </div>
         <DialogTitle>{{ activeDetail.title }}</DialogTitle>

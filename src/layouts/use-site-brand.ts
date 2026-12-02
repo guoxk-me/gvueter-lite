@@ -1,12 +1,12 @@
 import { computed, watch, type Ref } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useEventListener } from '@vueuse/core';
-import { getPublicSettings } from '@/api/settings';
+import { settingsQueryKeys, getPublicSettings } from '@/api/settings';
 import { applySiteBrand, siteSettingsEventKey } from '@/config/brand';
 
 export function useSiteBrand(enabled: boolean, context: Readonly<Ref<string>>) {
   const client = useQueryClient();
-  const queryKey = computed(() => [context.value, 'public-settings']);
+  const queryKey = computed(() => settingsQueryKeys.publicSite(context.value));
   // AI modified: startup, session recovery and the upload dialog share the authoritative public policy.
   const policy = useQuery({
     queryKey,

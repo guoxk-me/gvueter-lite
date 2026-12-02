@@ -30,18 +30,15 @@ export function saveContact(
   input: { values: ContactFormValues; context: ContactContext },
   operationId: string,
 ) {
-  const save = input.context.mode === 'create' ? http.post : http.patch;
-  return save(
-    input.context.mode === 'create'
-      ? '/contacts'
-      : `/contacts/${encodeURIComponent(input.context.id)}`,
-    // AI modified: the resource constructs its DTO instead of forwarding arbitrary editor fields.
-    { name: input.values.name, email: input.values.email, enabled: input.values.enabled },
-    {
-      headers: { 'X-Operation-Id': operationId },
-      schema: contactSchema,
-    },
-  );
+  // AI modified: keep the demo's two write routes explicit for contract checks.
+  const payload = {
+    name: input.values.name,
+    email: input.values.email,
+    enabled: input.values.enabled,
+  };
+  const options = { headers: { 'X-Operation-Id': operationId }, schema: contactSchema };
+  if (input.context.mode === 'create') return http.post('/contacts', payload, options);
+  return http.patch(`/contacts/${encodeURIComponent(input.context.id)}`, payload, options);
 }
 export function verifyContact(operationId: string) {
   return http.get(`/operations/${encodeURIComponent(operationId)}`, { schema: verificationSchema });

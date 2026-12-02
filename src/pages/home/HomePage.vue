@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { dashboardQueryKeys } from '@/api/dashboard';
+
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime, summarizeUserAgent } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import DashboardCharts from './DashboardCharts.vue';
 import { pageRoutes } from '@/router/routes';
@@ -28,7 +34,7 @@ import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
-import { listAuthSessions } from '@/api/auth';
+import { authQueryKeys, listAuthSessions } from '@/api/auth';
 import { listUsers } from '@/api/users';
 import { listRoles } from '@/api/roles';
 import type { RoutePermission } from '@/auth/permissions';
@@ -58,25 +64,25 @@ const greetingKey = computed(() => {
 });
 
 const sessionsQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-sessions']),
+  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
   queryFn: ({ signal }) => listAuthSessions(signal),
   enabled: computed(() => Boolean(authContextKey.value)),
 });
 
 const usersSummaryQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-users-total']),
+  queryKey: computed(() => dashboardQueryKeys.users(authContextKey.value)),
   queryFn: ({ signal }) => listUsers({ page: 1, pageSize: 1 }, signal),
   enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
 });
 
 const enabledUsersSummaryQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-users-enabled']),
+  queryKey: computed(() => dashboardQueryKeys.enabledUsers(authContextKey.value)),
   queryFn: ({ signal }) => listUsers({ enabledOnly: true, page: 1, pageSize: 1 }, signal),
   enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
 });
 
 const rolesSummaryQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-roles-total']),
+  queryKey: computed(() => dashboardQueryKeys.roles(authContextKey.value)),
   queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 1 }, signal),
   enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
 });
@@ -146,46 +152,8 @@ const otherSessionsCount = computed(() => sessions.value.filter((item) => !item.
 const revokeDialog = useTemplateRef<InstanceType<typeof RevokeSessionsDialog>>('revokeDialog');
 const isMutating = computed(() => revokeDialog.value?.isBusy ?? false);
 
-function formatDateTime(value: string | number | undefined): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString(undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function isMobileAgent(ua: string): boolean {
   return /iphone|ipad|android|mobile/i.test(ua);
-}
-
-function summarizeUserAgent(ua: string): string {
-  if (!ua) return t('pages.home.sessions.unknownDevice');
-  const os = /mac os x/i.test(ua)
-    ? 'macOS'
-    : /windows/i.test(ua)
-      ? 'Windows'
-      : /iphone|ipad/i.test(ua)
-        ? 'iOS'
-        : /android/i.test(ua)
-          ? 'Android'
-          : /linux/i.test(ua)
-            ? 'Linux'
-            : '';
-  const browser = /edg\//i.test(ua)
-    ? 'Edge'
-    : /chrome\//i.test(ua)
-      ? 'Chrome'
-      : /firefox\//i.test(ua)
-        ? 'Firefox'
-        : /safari\//i.test(ua)
-          ? 'Safari'
-          : '';
-  const parts = [os, browser].filter(Boolean);
-  return parts.length ? parts.join(' · ') : ua.slice(0, 48);
 }
 
 // AI modified: the toolbar stays busy until all dashboard queries have settled.
@@ -194,14 +162,19 @@ async function refreshDashboard() {
   if (isRefreshing.value) return;
   isRefreshing.value = true;
   try {
-    const keys = ['dashboard-sessions', 'dashboard-overview'];
-    if (isSuperAdmin.value)
-      keys.push('dashboard-users-total', 'dashboard-users-enabled', 'dashboard-roles-total');
-    await Promise.all(
-      keys.map((key) =>
-        runtime.client.invalidateQueries({ queryKey: [authContextKey.value, key] }),
-      ),
-    );
+    const context = authContextKey.value;
+    const keys = [
+      authQueryKeys.sessions(context),
+      dashboardQueryKeys.overview(context),
+      ...(isSuperAdmin.value
+        ? [
+            dashboardQueryKeys.users(context),
+            dashboardQueryKeys.enabledUsers(context),
+            dashboardQueryKeys.roles(context),
+          ]
+        : []),
+    ];
+    await Promise.all(keys.map((queryKey) => runtime.client.invalidateQueries({ queryKey })));
   } finally {
     isRefreshing.value = false;
   }
@@ -211,7 +184,7 @@ usePageRefresh(refreshDashboard);
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-w-0 max-w-[1440px] flex-1 flex-col gap-5 pb-6">
+  <PageContainer layout="content" as="div" class="max-w-[1440px] flex-1 gap-5 pb-6">
     <!-- Hero welcome banner -->
     <section
       class="flex flex-col justify-between gap-4 rounded-xl border border-border/60 bg-card p-5 sm:flex-row sm:items-center sm:p-6"
@@ -225,7 +198,9 @@ usePageRefresh(refreshDashboard);
           <Badge :variant="isSuperAdmin ? 'default' : 'secondary'" class="gap-1">
             <ShieldCheck v-if="isSuperAdmin" :size="12" aria-hidden="true" />
             {{ user?.roleName }} </Badge
-          ><Badge variant="outline">{{ t('scope.' + (user?.dataScope ?? 'all')) }}</Badge>
+          ><Badge variant="outline">{{
+            t('pages.system.scope.' + (user?.dataScope ?? 'all'))
+          }}</Badge>
         </div>
         <p class="text-[13px] leading-5 text-muted-foreground">
           {{ t('pages.home.subtitle') }}
@@ -552,7 +527,9 @@ usePageRefresh(refreshDashboard);
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="truncate text-[13px] font-medium text-foreground">
-                      {{ summarizeUserAgent(item.userAgent) }}
+                      {{
+                        summarizeUserAgent(item.userAgent, t('pages.home.sessions.unknownDevice'))
+                      }}
                     </span>
                     <Badge v-if="item.current" variant="default" class="text-[11px]">
                       {{ t('pages.home.sessions.currentBadge') }}
@@ -565,7 +542,11 @@ usePageRefresh(refreshDashboard);
                     {{
                       t('pages.home.sessions.meta', {
                         ip: item.ipAddress || '—',
-                        lastActive: formatDateTime(item.lastActiveAt),
+                        lastActive: formatDateTime(
+                          item.lastActiveAt || undefined,
+                          undefined,
+                          'compact',
+                        ),
                       })
                     }}
                   </p>
@@ -622,7 +603,7 @@ usePageRefresh(refreshDashboard);
             <div class="flex items-center justify-between gap-3">
               <dt class="text-muted-foreground">{{ t('pages.home.account.sessionExpires') }}</dt>
               <dd class="truncate text-xs text-foreground">
-                {{ formatDateTime(account?.expiresAt) }}
+                {{ formatDateTime(account?.expiresAt || undefined, undefined, 'compact') }}
               </dd>
             </div>
           </dl>
@@ -657,5 +638,5 @@ usePageRefresh(refreshDashboard);
     </div>
 
     <RevokeSessionsDialog ref="revokeDialog" />
-  </div>
+  </PageContainer>
 </template>

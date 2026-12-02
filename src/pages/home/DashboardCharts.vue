@@ -4,7 +4,7 @@ import { ref, computed } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { useQueryRuntime } from '@/query/runtime';
 
-import { getDashboardOverview } from '@/api/dashboard';
+import { dashboardQueryKeys, getDashboardOverview } from '@/api/dashboard';
 import { useAppI18n } from '@/locales';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,7 +12,10 @@ const { t } = useAppI18n();
 const runtime = useQueryRuntime();
 const days = ref(7);
 const { data, isError, isPending, isFetching, isPlaceholderData, refetch } = useQuery({
-  queryKey: computed(() => [runtime.identity.value?.context, 'dashboard-overview', days.value]),
+  queryKey: computed(() => [
+    ...dashboardQueryKeys.overview(runtime.identity.value?.context),
+    days.value,
+  ]),
   enabled: computed(() => !!runtime.identity.value),
   // AI modified: keep the previous period visible while the next one is loading.
   placeholderData: keepPreviousData,
@@ -24,7 +27,7 @@ const groups = computed(() =>
     ? data.value.roleDistribution.map((row) => ({ category: row.roleName, count: row.count }))
     : (data.value?.deviceDistribution.map((row) => ({
         ...row,
-        category: t('charts.' + row.category),
+        category: t('pages.components.charts.' + row.category),
       })) ?? []),
 );
 </script>
@@ -32,7 +35,13 @@ const groups = computed(() =>
   <section class="space-y-3">
     <header class="flex items-center justify-between">
       <h2 class="font-semibold">
-        {{ t(data?.scope === 'personal' ? 'charts.personal' : 'charts.activity') }}
+        {{
+          t(
+            data?.scope === 'personal'
+              ? 'pages.components.charts.personal'
+              : 'pages.components.charts.activity',
+          )
+        }}
       </h2>
       <ChartPeriod v-model="days" />
     </header>
@@ -54,11 +63,20 @@ const groups = computed(() =>
       <ActivityChart
         kind="area"
         :days="data.activityTrend"
-        :title="t('charts.trend')"
+        :title="t('pages.components.charts.trend')"
       /><DistributionChart
         :entries="groups"
-        :title="t(data.scope === 'global' ? 'charts.roles' : 'charts.devices')"
-      /><DistributionChart :entries="data.actionBreakdown" :title="t('charts.actions')" />
+        :title="
+          t(
+            data.scope === 'global'
+              ? 'pages.components.charts.roles'
+              : 'pages.components.charts.devices',
+          )
+        "
+      /><DistributionChart
+        :entries="data.actionBreakdown"
+        :title="t('pages.components.charts.actions')"
+      />
     </div>
   </section>
 </template>

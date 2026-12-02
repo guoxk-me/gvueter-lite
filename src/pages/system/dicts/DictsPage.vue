@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
 import { importDictItems, dictColumns, dictImportSchema } from '@/api/imports';
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
@@ -32,6 +34,7 @@ import { FormDrawer, type EditorContext, type FormField } from '@/components/for
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
 import {
+  dictsQueryKeys,
   createDictItem,
   createDictType,
   deleteDictItem,
@@ -89,7 +92,10 @@ const editingItem = shallowRef<DictItem | null>(null);
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 
 const typesQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'system-dict-types', typeKeyword.value.trim()]),
+  queryKey: computed(() => [
+    ...dictsQueryKeys.types(authContextKey.value),
+    typeKeyword.value.trim(),
+  ]),
   queryFn: ({ signal }) => listDictTypes({ keyword: typeKeyword.value }, signal),
   enabled: computed(() => Boolean(authContextKey.value)),
 });
@@ -292,8 +298,7 @@ const itemsQuery = (
   request: TableRequest<DictItemSearch, string | null>,
 ): TableQuery<DictItem> => ({
   queryKey: [
-    authContextKey.value,
-    'system-dict-items',
+    ...dictsQueryKeys.items(authContextKey.value),
     request.context ?? '',
     request.search.keyword.trim(),
     request.search.enabledOnly,
@@ -473,9 +478,9 @@ async function submitItemForm(values: DictItemFormValues, context: EditorContext
 async function invalidateDicts() {
   const ctx = authContextKey.value;
   await Promise.all([
-    runtime.client.invalidateQueries({ queryKey: [ctx, 'system-dict-types'] }),
-    runtime.client.invalidateQueries({ queryKey: [ctx, 'system-dict-items'] }),
-    runtime.client.invalidateQueries({ queryKey: [ctx, 'dict-options'] }),
+    runtime.client.invalidateQueries({ queryKey: dictsQueryKeys.types(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: dictsQueryKeys.items(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: dictsQueryKeys.options(ctx) }),
   ]);
   await itemsTableRef.value?.refresh();
 }
@@ -507,8 +512,10 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
 </script>
 
 <template>
-  <div
-    class="mx-auto grid w-full min-h-0 min-w-0 max-w-[1440px] flex-1 grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]"
+  <PageContainer
+    layout="split"
+    as="div"
+    class="grid h-auto min-w-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]"
   >
     <!-- Left pane: Dictionary Types -->
     <section
@@ -780,5 +787,5 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </div>
+  </PageContainer>
 </template>

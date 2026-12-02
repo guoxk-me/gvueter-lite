@@ -30,11 +30,11 @@ function tooltip(day: ActivityDay) {
   el.textContent =
     day.date +
     ' · ' +
-    t('charts.logins') +
+    t('pages.components.charts.logins') +
     ' ' +
     day.logins +
     ' · ' +
-    t('charts.operations') +
+    t('pages.components.charts.operations') +
     ' ' +
     day.operations;
   return el;
@@ -44,7 +44,7 @@ function tooltip(day: ActivityDay) {
   <ChartContainer :title="title" data-chart="activity">
     <div v-if="kind === 'bar'" class="mb-2 flex items-center gap-2">
       <Switch :id="stackedSwitchId" v-model="isStacked" />
-      <Label :for="stackedSwitchId">{{ t('charts.stackSeries') }}</Label>
+      <Label :for="stackedSwitchId">{{ t('pages.components.charts.stackSeries') }}</Label>
     </div>
     <VisXYContainer
       :svg-defs="svgDefs"
@@ -63,7 +63,10 @@ function tooltip(day: ActivityDay) {
     </VisXYContainer>
     <ChartLegendContent
       :entries="
-        ['logins', 'operations'].map((key, i) => ({ label: t('charts.' + key), color: colors[i]! }))
+        ['logins', 'operations'].map((key, i) => ({
+          label: t('pages.components.charts.' + key),
+          color: colors[i]!,
+        }))
       "
     />
   </ChartContainer>

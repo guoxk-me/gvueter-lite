@@ -32,6 +32,10 @@ function checkFixture(files: Record<string, string>) {
 
 test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violations', () => {
   const check = checkFixture({
+    'src/features/a/one.ts': 'export * from "../b/two"; export * from "../../pages/private";',
+    'src/features/b/two.ts': 'export const two = 2;',
+    'src/pages/private.ts': 'export const privatePage = 1;',
+    'src/utils/bad.ts': 'export * from "../features/a/one";',
     'src/api/users/index.ts': 'export type { Props } from "@/components/ui/props";',
     'src/components/ui/props.ts': 'export interface Props { title: string }',
     'src/components/form/index.ts': 'export { users } from "../../api/users/requests";',
@@ -47,13 +51,23 @@ test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violatio
   expect(check.stdout).toContain('api-only-transport-and-contracts');
   expect(check.stdout).toContain('shared-not-business');
   expect(check.stdout).toContain('locales-pure');
-  expect(check.stdout).toContain('page-private');
+  for (const rule of [
+    'features-not-pages-or-layouts',
+    'feature-private',
+    'utils-pure',
+    'page-private',
+  ])
+    expect(check.stdout).toContain(rule);
   expect(check.stdout).toContain('Invalid.vue');
   expect(check.stdout).not.toContain('no-unresolved');
 }, 30_000);
 
 test('boundary CLI accepts local page code, public UI and API transport contracts', () => {
   const check = checkFixture({
+    'src/features/a/one.ts': 'export * from "./two"; export * from "../../utils/helper";',
+    'src/features/a/two.ts': 'export const two = 2;',
+    'src/utils/helper.ts': 'export * from "../types/pure";',
+    'src/types/pure.ts': 'export const pure = true;',
     'src/pages/system/users/index.ts':
       'export { title } from "./private"; export { users } from "@/api/users";',
     'src/pages/system/users/private.ts': 'export const title = "users";',

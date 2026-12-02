@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { useQueryRuntime } from '@/query/runtime';
+
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { computed, ref } from 'vue';
 import { LoaderCircle } from '@lucide/vue';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,13 +32,14 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
-import { getLoginSecurity, unlockLoginAccount } from '@/api/security';
+import { securityQueryKeys, getLoginSecurity, unlockLoginAccount } from '@/api/security';
 import AuditLogTable from '@/features/audit/AuditLogTable.vue';
-const session = useSession(),
-  { t } = useAppI18n(),
-  active = useTabActive();
+const runtime = useQueryRuntime();
+const session = useSession();
+const { t } = useAppI18n();
+const active = useTabActive();
 const { data, isPending, isFetched, isFetching, isError, refetch } = useQuery({
-  queryKey: computed(() => [session.account.value?.authContext, 'login-security']),
+  queryKey: computed(() => securityQueryKeys.overview(runtime.identity.value?.context)),
   enabled: active,
   refetchInterval: 30000,
   queryFn: ({ signal }) => getLoginSecurity(signal),
@@ -43,8 +50,8 @@ function askUnlock(account: { userId: string; username: string }) {
   target.value = account;
   unlockOpen.value = true;
 }
-const target = ref<{ userId: string; username: string }>(),
-  saving = ref(false);
+const target = ref<{ userId: string; username: string }>();
+const saving = ref(false);
 async function unlock() {
   if (!target.value || saving.value) return;
   saving.value = true;
@@ -52,7 +59,7 @@ async function unlock() {
     await unlockLoginAccount(target.value.userId);
     unlockOpen.value = false;
     await refetch();
-    toast.success(t('security.unlocked'));
+    toast.success(t('pages.system.loginSecurity.unlocked'));
   } catch (error) {
     toast.error(error instanceof Error ? error.message : t('common.unknownError'));
   } finally {
@@ -61,7 +68,7 @@ async function unlock() {
 }
 </script>
 <template>
-  <section class="space-y-4">
+  <PageContainer layout="content" class="max-w-none">
     <h1 class="text-xl font-semibold">{{ t('nav.pages.login-security') }}</h1>
     <Skeleton v-if="isPending && !isFetched" class="h-24 w-full" />
     <div v-else-if="isError || isPending" role="alert" class="flex items-center gap-3">
@@ -77,7 +84,7 @@ async function unlock() {
           :key="key"
           class="rounded-lg border p-4"
         >
-          <p class="text-sm text-muted-foreground">{{ t('security.' + key) }}</p>
+          <p class="text-sm text-muted-foreground">{{ t('pages.system.loginSecurity.' + key) }}</p>
           <strong class="text-2xl">{{ data[key] }}</strong>
         </div>
       </div>
@@ -87,9 +94,9 @@ async function unlock() {
             ><TableHead
               v-for="key in ['username', 'failures', 'status', 'unlocksAt', 'ip']"
               :key="key"
-              >{{ t('security.' + key) }}</TableHead
+              >{{ t('pages.system.loginSecurity.' + key) }}</TableHead
             ><TableHead v-if="session.account.value?.user.isSuperAdmin">{{
-              t('security.unlock')
+              t('pages.system.loginSecurity.unlock')
             }}</TableHead></TableRow
           ></TableHeader
         ><TableBody>
@@ -98,19 +105,25 @@ async function unlock() {
             ><TableCell>{{ account.failedCount }} / {{ data.threshold }}</TableCell
             ><TableCell
               ><Badge variant="outline">{{
-                t(account.locked ? 'security.locked' : 'security.observed')
+                t(
+                  account.locked
+                    ? 'pages.system.loginSecurity.locked'
+                    : 'pages.system.loginSecurity.observed',
+                )
               }}</Badge></TableCell
             ><TableCell>{{
-              account.unlocksAt ? new Date(account.unlocksAt).toLocaleString() : '—'
+              account.unlocksAt ? formatDateTime(account.unlocksAt, undefined, 'local') : '—'
             }}</TableCell
             ><TableCell>{{ account.lastIpAddress }}</TableCell
             ><TableCell v-if="session.account.value?.user.isSuperAdmin"
               ><Button v-if="account.locked" size="sm" @click="askUnlock(account)">{{
-                t('security.unlock')
+                t('pages.system.loginSecurity.unlock')
               }}</Button></TableCell
             ></TableRow
           ><TableRow v-if="!data.accounts.length"
-            ><TableCell colspan="6">{{ t('security.empty') }}</TableCell></TableRow
+            ><TableCell colspan="6">{{
+              t('pages.system.loginSecurity.empty')
+            }}</TableCell></TableRow
           ></TableBody
         ></Table
       ></template
@@ -125,19 +138,19 @@ async function unlock() {
       "
       ><AlertDialogContent
         ><AlertDialogHeader
-          ><AlertDialogTitle>{{ t('security.unlock') }}</AlertDialogTitle
+          ><AlertDialogTitle>{{ t('pages.system.loginSecurity.unlock') }}</AlertDialogTitle
           ><AlertDialogDescription>{{
-            t('security.confirm', { name: target?.username ?? '' })
+            t('pages.system.loginSecurity.confirm', { name: target?.username ?? '' })
           }}</AlertDialogDescription></AlertDialogHeader
         ><AlertDialogFooter
           ><AlertDialogCancel :disabled="saving">{{ t('common.cancel') }}</AlertDialogCancel
           ><Button :disabled="saving" @click="unlock"
             ><LoaderCircle v-if="saving" class="size-4 animate-spin" aria-hidden="true" />{{
-              t('security.unlock')
+              t('pages.system.loginSecurity.unlock')
             }}</Button
           ></AlertDialogFooter
         ></AlertDialogContent
       ></AlertDialog
     >
-  </section>
+  </PageContainer>
 </template>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+
+import { formatDateTime } from '@/utils';
+
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -28,7 +32,7 @@ import { SchemaForm, type FormHandle, type FormCrossRule, type FormField } from 
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { listAuthSessions, listOwnActivity } from '@/api/auth';
+import { authQueryKeys, listAuthSessions, listOwnActivity } from '@/api/auth';
 import { uploadStoredFile } from '@/api/files';
 
 interface ProfileFormValues {
@@ -83,7 +87,7 @@ const isUploadingAvatar = shallowRef(false);
 
 // AI modified: revocations must invalidate the same list used by the dashboard and top bar.
 const sessionsQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'dashboard-sessions']),
+  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
   queryFn: ({ signal }) => listAuthSessions(signal),
   enabled: computed(() => Boolean(authContextKey.value) && activeTab.value === 'devices'),
 });
@@ -93,7 +97,7 @@ const otherSessionsCount = computed(
 );
 
 const activityQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, 'profile-own-activity']),
+  queryKey: computed(() => authQueryKeys.activity(authContextKey.value)),
   queryFn: ({ signal }) => listOwnActivity({ page: 1, pageSize: 15 }, signal),
   enabled: computed(() => Boolean(authContextKey.value) && activeTab.value === 'activity'),
 });
@@ -223,18 +227,6 @@ const effectivePermissionLabels = computed(() => {
   return user.value.permissions.map((grant) => `${grant.action}:${grant.subject}`);
 });
 
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
 function getActionLabel(action: string): string {
   const key = `pages.system.auditLogs.actions.${action}`;
   const translated = t(key);
@@ -305,7 +297,7 @@ async function handleSubmitPassword(values: PasswordFormValues) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-h-0 min-w-0 max-w-[1280px] flex-1 flex-col gap-6 lg:flex-row">
+  <PageContainer layout="content" as="div" class="min-h-0 max-w-[1280px] flex-1 gap-6 lg:flex-row">
     <DiscardDialog ref="discardSection" />
     <!-- Left Identity & Permissions Card -->
     <aside class="flex w-full shrink-0 flex-col gap-4 lg:w-80">
@@ -329,7 +321,9 @@ async function handleSubmitPassword(values: PasswordFormValues) {
 
           <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
             <Badge variant="default">{{ user?.roleName }}</Badge
-            ><Badge variant="outline">{{ t('scope.' + (user?.dataScope ?? 'all')) }}</Badge>
+            ><Badge variant="outline">{{
+              t('pages.system.scope.' + (user?.dataScope ?? 'all'))
+            }}</Badge>
             <Badge v-if="user?.departmentName" variant="secondary" class="gap-1">
               <Building2 class="size-3" aria-hidden="true" />
               <span>{{ user.departmentName }}</span>
@@ -613,5 +607,5 @@ async function handleSubmitPassword(values: PasswordFormValues) {
       </Tabs>
     </section>
     <RevokeSessionsDialog ref="revokeDialog" />
-  </div>
+  </PageContainer>
 </template>

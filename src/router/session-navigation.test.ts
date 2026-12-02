@@ -1,5 +1,5 @@
 import { createMemoryHistory } from 'vue-router';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createAppRouter } from './index';
 import { installSessionNavigation, safeReturnPath } from './session-navigation';
 import { createSession, type Session } from '../auth/session';
@@ -43,8 +43,9 @@ test('anonymous deep links keep their destination and authenticated login visits
     },
   };
   let isLoggedIn = false;
+  const restore = vi.fn(async () => (isLoggedIn ? account : null));
   const session = createSession({
-    restore: async () => (isLoggedIn ? account : null),
+    restore,
     login: async () => {
       isLoggedIn = true;
       return account;
@@ -58,7 +59,11 @@ test('anonymous deep links keep their destination and authenticated login visits
   expect(router.currentRoute.value.name).toBe('login');
   expect(router.currentRoute.value.query.redirect).toBe('/system/departments?mode=first#details');
   await session.login({ username: 'test', password: 'test', remember: false });
-  await router.replace('/');
+  restore.mockClear();
+  await router.replace('/system/departments?mode=first#details');
+  expect(restore).not.toHaveBeenCalled();
+  await router.push('/');
+  expect(restore).toHaveBeenCalledOnce();
   await router.push('/login?redirect=%2Fsystem%2Fdepartments%3Fmode%3Dfirst%23details');
   expect(router.currentRoute.value.fullPath).toBe('/system/departments?mode=first#details');
 });
@@ -81,8 +86,9 @@ test('mustChangePassword redirects authenticated users to /change-password until
       permissions: [],
     },
   });
+  const restore = vi.fn(async () => currentAccount());
   const session = createSession({
-    restore: async () => currentAccount(),
+    restore,
     login: async () => currentAccount(),
     logout: async () => undefined,
     changePassword: async () => {
@@ -96,9 +102,11 @@ test('mustChangePassword redirects authenticated users to /change-password until
   await router.push('/system/users');
   expect(router.currentRoute.value.name).toBe('change-password');
   expect(router.currentRoute.value.query.redirect).toBe('/system/users');
+  restore.mockClear();
   await session.changePassword({ currentPassword: 'old', newPassword: 'NewPassword123' });
   await router.replace('/system/users');
   expect(router.currentRoute.value.name).toBe('users');
+  expect(restore).not.toHaveBeenCalled();
 });
 
 test('non-super-admin users are redirected to /forbidden when visiting super-admin routes', async () => {

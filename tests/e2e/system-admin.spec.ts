@@ -416,7 +416,7 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   const uploadDialog = page.getByRole('dialog');
   await expect(uploadDialog).toBeVisible();
 
-  // AI modified: a rejected file leaves earlier uploads visible and out of the retry queue.
+  // AI modified: reject an invalid batch before uploading any of its files.
   const fileInput = uploadDialog.locator('input[type="file"]');
   await fileInput.setInputFiles([
     { name: 'queued.txt', mimeType: 'text/plain', buffer: Buffer.from('queued') },
@@ -435,12 +435,38 @@ test('super admin can upload, inspect, and delete files in file storage page', a
     { name: 'completed.txt', mimeType: 'text/plain', buffer: Buffer.from('completed') },
     { name: 'rejected.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
   ]);
-  await expect(uploadDialog.getByRole('alert')).toContainText('1/2');
+  await expect(uploadDialog.getByRole('alert')).toContainText('rejected.svg');
+  await expect(uploadDialog.getByRole('button', { name: '重试' })).toHaveCount(0);
   const completed = page.locator('tbody tr', { hasText: 'completed.txt' });
+  await expect(completed).toHaveCount(0);
+  await uploadDialog.getByRole('button', { name: '关闭', exact: true }).last().click();
+  await expect(uploadDialog).toBeHidden();
+  await page.getByRole('button', { name: '上传文件' }).click();
+  await expect(uploadDialog.getByRole('alert')).toHaveCount(0);
+
+  // AI modified: a transport failure in an accepted batch retries only the unfinished file.
+  await page.evaluate(() => {
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (body) {
+      const file = body instanceof FormData ? body.get('file') : null;
+      if (file instanceof File && file.name === 'retry.txt') {
+        XMLHttpRequest.prototype.send = send;
+        throw new Error('upload unavailable');
+      }
+      return send.call(this, body);
+    };
+  });
+  await fileInput.setInputFiles([
+    { name: 'completed.txt', mimeType: 'text/plain', buffer: Buffer.from('completed') },
+    { name: 'retry.txt', mimeType: 'text/plain', buffer: Buffer.from('retry') },
+  ]);
+  await expect(uploadDialog.getByRole('alert')).toContainText('1/2');
   await expect(completed).toHaveCount(1);
   await uploadDialog.getByRole('button', { name: '重试' }).click();
-  await expect(uploadDialog.getByRole('alert')).toContainText('0/1');
+  await expect(uploadDialog).toBeHidden();
+  await expect(page.locator('tbody tr', { hasText: 'retry.txt' })).toHaveCount(1);
   await expect(completed).toHaveCount(1);
+  await page.getByRole('button', { name: '上传文件' }).click();
 
   await fileInput.setInputFiles({
     name: 'release-notes.txt',
@@ -765,6 +791,6 @@ test('user can open profile center, upload avatar, update display name, and view
   await expect(page.getByRole('heading', { name: '超级管理员Pro', level: 2 })).toBeVisible();
 
   // Switch to Personal Activity tab and verify own audit entries render
-  await page.getByRole('button', { name: '近期活动' }).click();
+  await page.getByRole('tab', { name: '近期活动' }).click();
   await expect(page.getByText('账号登录')).toBeVisible();
 });

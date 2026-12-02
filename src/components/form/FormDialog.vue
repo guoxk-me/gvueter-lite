@@ -108,7 +108,7 @@ defineExpose({
     "
   >
     <DialogContent
-      class="sm:max-w-lg"
+      class="flex max-h-[90dvh] flex-col sm:max-w-lg"
       :show-close-button="!isSubmitting"
       @close-auto-focus="afterClose"
     >
@@ -116,33 +116,38 @@ defineExpose({
         ><DialogTitle>{{ resolvedTitle }}</DialogTitle
         ><DialogDescription>{{ resolvedDescription }}</DialogDescription></DialogHeader
       >
-      <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
-      <div v-else-if="loadError" class="flex flex-col gap-3">
-        <p role="alert">{{ loadError }}</p>
-        <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
-      </div>
-      <SchemaForm
-        protect-navigation
-        v-else-if="initialValues"
-        :key="sessionKey"
-        :ref="(instance: unknown) => (formRef = instance as FormHandle<R> | null)"
-        :initial-values="initialValues"
-        :fields="fields"
-        :columns="columns"
-        :groups="groups"
-        :rules="rules"
-        :submit="save"
-        :active="isOpen"
-        :blocked="blocked"
-        @saved="saved"
+      <!-- AI modified: scroll long editors inside the viewport while preserving header and cancel access. -->
+      <div
+        class="flex min-h-0 flex-col gap-4 overflow-y-auto px-1 [&_[data-slot=form-actions]]:sticky [&_[data-slot=form-actions]]:bottom-0 [&_[data-slot=form-actions]]:z-10 [&_[data-slot=form-actions]]:bg-background [&_[data-slot=form-actions]]:py-2"
       >
-        <template v-for="name in fieldSlotNames" #[name]="scope"
-          ><slot :name="name" v-bind="scope"
-        /></template>
-      </SchemaForm>
-      <p v-if="blocked" role="status" class="text-muted-foreground text-sm">
-        {{ t('form.blockedNotice') }}
-      </p>
+        <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
+        <div v-else-if="loadError" class="flex flex-col gap-3">
+          <p role="alert">{{ loadError }}</p>
+          <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
+        </div>
+        <SchemaForm
+          protect-navigation
+          v-else-if="initialValues"
+          :key="sessionKey"
+          :ref="(instance: unknown) => (formRef = instance as FormHandle<R> | null)"
+          :initial-values="initialValues"
+          :fields="fields"
+          :columns="columns"
+          :groups="groups"
+          :rules="rules"
+          :submit="save"
+          :active="isOpen"
+          :blocked="blocked"
+          @saved="saved"
+        >
+          <template v-for="name in fieldSlotNames" #[name]="scope"
+            ><slot :name="name" v-bind="scope"
+          /></template>
+        </SchemaForm>
+        <p v-if="blocked" role="status" class="text-muted-foreground text-sm">
+          {{ t('form.blockedNotice') }}
+        </p>
+      </div>
       <Button type="button" variant="ghost" :disabled="isSubmitting" @click="requestClose">{{
         t('common.cancel')
       }}</Button>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal Select and searchable Combobox control supporting static & async optionsSource, remote search with IME guard, pagination load-more, and label resolution.
+import { useFieldFocus } from './use-field-focus';
 import {
   computed,
   nextTick,
@@ -77,6 +78,11 @@ const fallbackErrorText = computed(() => t('form.select.loadError'));
 const root = useTemplateRef<HTMLElement>('root');
 const allChoice = '__all__';
 const isPopupOpen = shallowRef(false);
+const { onFocusOut, afterPickerClose } = useFieldFocus(
+  root,
+  () => props.context.blur(),
+  isPopupOpen,
+);
 const searchTerm = shallowRef('');
 const isComposing = shallowRef(false);
 const initialWasNull = props.context.value === null;
@@ -241,6 +247,7 @@ function closeSearchPopover() {
 }
 
 function restoreSearchFocus(event: Event) {
+  afterPickerClose();
   if (!shouldRestoreFocus) return;
   event.preventDefault();
   shouldRestoreFocus = false;
@@ -316,7 +323,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" class="min-w-0">
+  <div ref="root" @focusout="onFocusOut" class="min-w-0">
     <Popover v-if="useSearchablePopup" v-model:open="isPopupOpen">
       <PopoverTrigger as-child>
         <Button
@@ -333,7 +340,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           :aria-invalid="Boolean(context.errors.length)"
           :aria-describedby="describedBy"
           class="h-8 w-full min-w-0 justify-between gap-1.5 rounded-lg border border-transparent py-2 pr-2 pl-2.5 text-sm font-normal"
-          @blur="context.blur"
           @keydown.down.prevent="openSearchPopover"
         >
           <span
@@ -516,7 +522,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         :title="triggerTitle"
         :aria-invalid="Boolean(context.errors.length)"
         :aria-describedby="describedBy"
-        @blur="context.blur"
       >
         <SelectValue v-if="!multiple" :placeholder="placeholder ?? resolvedAllLabel">{{
           singleDisplayText
@@ -536,7 +541,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           >
         </span>
       </SelectTrigger>
-      <SelectContent position="popper" :collision-padding="8">
+      <SelectContent @close-auto-focus="afterPickerClose" position="popper" :collision-padding="8">
         <p
           v-if="isLoading && !normalizedOptions.length"
           data-slot="select-loading"

@@ -9,7 +9,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function openForm() {
+async function openForm(enterAccount = vi.fn<() => Promise<void>>()) {
   vi.useFakeTimers();
   const session = createSession({
     restore: async () => null,
@@ -39,15 +39,18 @@ async function openForm() {
     logout: async () => undefined,
   });
   await session.restore();
-  const wrapper = mount(LoginForm, { global: { provide: { [sessionKey as symbol]: session } } });
+  const wrapper = mount(LoginForm, {
+    props: { enterAccount },
+    global: { provide: { [sessionKey as symbol]: session } },
+  });
   cleanups.push(() => wrapper.unmount());
   cleanups.push(() => session.dispose());
-  return wrapper;
+  return { wrapper, enterAccount };
 }
 
 // AI modified: cover the demo boundary and cancellation, not CSS or implementation details.
 test('empty or whitespace usernames cannot enter the preview', async () => {
-  const wrapper = await openForm();
+  const { wrapper, enterAccount } = await openForm();
   await wrapper.get('form').trigger('submit');
   expect(wrapper.findAll('[role="alert"]')).toHaveLength(2);
   await wrapper.get('#login-username').setValue('   ');
@@ -56,11 +59,17 @@ test('empty or whitespace usernames cannot enter the preview', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(wrapper.get('#login-username').attributes('aria-invalid')).toBe('true');
   expect(wrapper.get('#login-password').attributes('aria-invalid')).toBe('false');
-  expect(wrapper.emitted('authenticated')).toBeUndefined();
+  expect(enterAccount).not.toHaveBeenCalled();
 });
 
-test('valid demo input shows progress and emits only one credential-free navigation event', async () => {
-  const wrapper = await openForm();
+test('login stays busy with the original password until navigation finishes and can retry a failed navigation', async () => {
+  let failNavigation!: (error: Error) => void;
+  const navigation = new Promise<void>((_, reject) => {
+    failNavigation = reject;
+  });
+  const { wrapper, enterAccount } = await openForm(
+    vi.fn<() => Promise<void>>().mockReturnValueOnce(navigation).mockResolvedValue(undefined),
+  );
   await wrapper.get('#login-username').setValue('demo-user');
   await wrapper.get('#login-password').setValue(' demo-only ');
   await wrapper.get('button[aria-label="显示密码"]').trigger('click');
@@ -71,17 +80,28 @@ test('valid demo input shows progress and emits only one credential-free navigat
   await wrapper.get('form').trigger('submit');
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
   expect(wrapper.get('[role="status"]').text()).toBe('正在验证账号，请稍候…');
-  expect(wrapper.emitted('authenticated')).toBeUndefined();
+  expect(enterAccount).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(700);
-  expect(wrapper.emitted('authenticated')).toEqual([[]]);
+  expect(enterAccount).toHaveBeenCalledTimes(1);
+  expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe(' demo-only ');
+  expect(wrapper.findAll('[role="alert"]')).toHaveLength(0);
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+  await wrapper.get('form').trigger('submit');
+  expect(enterAccount).toHaveBeenCalledTimes(1);
+  failNavigation(new Error('导航中断'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(wrapper.get('[role="status"]').text()).toBe('导航中断');
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('form').trigger('submit');
+  expect(enterAccount).toHaveBeenCalledTimes(2);
 });
 
 test('leaving the form cancels pending demo navigation', async () => {
-  const wrapper = await openForm();
+  const { wrapper, enterAccount } = await openForm();
   await wrapper.get('#login-username').setValue('demo-user');
   await wrapper.get('#login-password').setValue('demo-only');
   await wrapper.get('form').trigger('submit');
   wrapper.unmount();
   await vi.advanceTimersByTimeAsync(1000);
-  expect(wrapper.emitted('authenticated')).toBeUndefined();
+  expect(enterAccount).not.toHaveBeenCalled();
 });

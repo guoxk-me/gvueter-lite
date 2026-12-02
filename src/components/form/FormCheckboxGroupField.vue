@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal CheckboxGroup control preserving exact string[]/number[] arrays with optional select-all.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { cn } from 'cn';
 
@@ -26,6 +27,7 @@ const props = withDefaults(
 );
 
 const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 
 const isDisabled = computed(
   () => props.context.disabled || props.context.readonly || props.context.isSubmitting,
@@ -98,7 +100,12 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-checkbox-group-wrap" class="flex min-w-0 flex-col gap-2">
+  <div
+    ref="root"
+    @focusout="onFocusOut"
+    data-slot="field-checkbox-group-wrap"
+    class="flex min-w-0 flex-col gap-2"
+  >
     <div v-if="showSelectAll && !isDisabled" class="flex items-center gap-1.5">
       <Button
         type="button"
@@ -133,7 +140,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             : 'flex flex-col gap-2',
         )
       "
-      @focusout="context.blur"
     >
       <div v-for="option in normalizedOptions" :key="option.key" class="flex items-start gap-2">
         <Checkbox

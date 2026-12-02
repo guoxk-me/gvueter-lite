@@ -68,6 +68,12 @@ const tableRef = useTemplateRef<DataTableHandle<AnnouncementItem>>('tableRef');
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
+// AI modified: keep the displayed announcement through the dialog's exit animation.
+const detailOpen = shallowRef(false);
+function showDetail(announcement: AnnouncementItem) {
+  activeDetail.value = announcement;
+  detailOpen.value = true;
+}
 const activeDetail = shallowRef<AnnouncementItem | null>(null);
 
 const noticeTypeDictQuery = useQuery({
@@ -313,6 +319,7 @@ const formFields = computed(
         label: t('pages.system.announcements.form.targetRoles'),
         control: 'multi-select',
         hidden: (values) => values.targetScope !== 'roles',
+        rule: z.array(z.string()).min(1, t('pages.system.announcements.validation.rolesRequired')),
         submitWhenHidden: true,
         props: {
           optionsSource: roleRecipients,
@@ -324,6 +331,9 @@ const formFields = computed(
         label: t('pages.system.announcements.form.targetDepartments'),
         control: 'tree-select',
         hidden: (values) => values.targetScope !== 'departments',
+        rule: z
+          .array(z.string())
+          .min(1, t('pages.system.announcements.validation.departmentsRequired')),
         submitWhenHidden: true,
         props: {
           nodes: departmentTreeOptions.value,
@@ -336,6 +346,7 @@ const formFields = computed(
         label: t('pages.system.announcements.form.targetUsers'),
         control: 'multi-select',
         hidden: (values) => values.targetScope !== 'users',
+        rule: z.array(z.string()).min(1, t('pages.system.announcements.validation.usersRequired')),
         submitWhenHidden: true,
         props: {
           optionsSource: userRecipients,
@@ -417,18 +428,6 @@ async function handleSubmit(values: AnnouncementFormValues) {
         : values.targetScope === 'users'
           ? values.targetUserIds
           : [];
-  if (values.targetScope === 'roles' && targetIds.length === 0) {
-    toast.error(t('pages.system.announcements.validation.rolesRequired'));
-    throw new Error(t('pages.system.announcements.validation.rolesRequired'));
-  }
-  if (values.targetScope === 'departments' && targetIds.length === 0) {
-    toast.error(t('pages.system.announcements.validation.departmentsRequired'));
-    throw new Error(t('pages.system.announcements.validation.departmentsRequired'));
-  }
-  if (values.targetScope === 'users' && targetIds.length === 0) {
-    toast.error(t('pages.system.announcements.validation.usersRequired'));
-    throw new Error(t('pages.system.announcements.validation.usersRequired'));
-  }
   const announcement = {
     title: values.title.trim(),
     category: values.category.trim(),
@@ -466,7 +465,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       id: 'view',
       label: t('pages.system.announcements.actions.view'),
       onClick: () => {
-        activeDetail.value = row;
+        showDetail(row);
       },
     },
     {
@@ -516,7 +515,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
         <Button
           variant="link"
           class="h-auto justify-start p-0 text-left font-medium whitespace-normal text-foreground"
-          @click="activeDetail = row"
+          @click="showDetail(row)"
         >
           {{ row.title }}
         </Button>
@@ -562,7 +561,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       :submit="handleSubmit"
     />
 
-    <Dialog :open="Boolean(activeDetail)" @update:open="(open) => !open && (activeDetail = null)">
+    <Dialog v-model:open="detailOpen">
       <DialogContent v-if="activeDetail" class="sm:max-w-lg">
         <DialogHeader>
           <div class="mb-1 flex flex-wrap items-center gap-2">
@@ -588,12 +587,12 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
           </DialogDescription>
         </DialogHeader>
         <div
-          class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
+          class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
         >
           {{ activeDetail.content }}
         </div>
         <DialogFooter>
-          <Button @click="activeDetail = null">{{ t('common.close') }}</Button>
+          <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

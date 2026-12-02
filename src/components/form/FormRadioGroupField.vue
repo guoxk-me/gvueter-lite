@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal RadioGroup control preserving exact string/number values and supporting card/horizontal layouts.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { cn } from 'cn';
 
@@ -23,6 +24,7 @@ const props = withDefaults(
 );
 
 const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 
 const isDisabled = computed(
   () => props.context.disabled || props.context.readonly || props.context.isSubmitting,
@@ -82,7 +84,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-radio-group-wrap" class="min-w-0">
+  <div ref="root" @focusout="onFocusOut" data-slot="field-radio-group-wrap" class="min-w-0">
     <RadioGroup
       :id="context.inputId"
       :model-value="modelKey"
@@ -102,7 +104,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         )
       "
       @update:model-value="handleUpdate"
-      @focusout="context.blur"
     >
       <div
         v-for="option in normalizedOptions"

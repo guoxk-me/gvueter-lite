@@ -934,6 +934,45 @@ test('TableRowActions filters visibility, renders all actions inline and confirm
   expect(onDelete).toHaveBeenCalledTimes(1);
 });
 
+test.each(['取消', '确认删除'])(
+  'TableRowActions keeps the closing confirmation intact after %s',
+  async (dismiss) => {
+    const onDelete = vi.fn();
+    const wrapper = mount(TableRowActions, {
+      props: {
+        actions: [
+          { id: 'delete', label: '删除', confirm: { title: '删除当前记录？' }, onClick: onDelete },
+        ],
+      },
+      global: {
+        // Retain the content as a browser would during the CSS exit animation.
+        stubs: {
+          AlertDialog: {
+            props: ['open'],
+            template: '<section :data-open="open"><slot /></section>',
+          },
+          AlertDialogContent: { template: '<div><slot /></div>' },
+          AlertDialogHeader: { template: '<header><slot /></header>' },
+          AlertDialogTitle: { template: '<h2><slot /></h2>' },
+          AlertDialogDescription: { template: '<p><slot /></p>' },
+          AlertDialogFooter: { template: '<footer><slot /></footer>' },
+        },
+      },
+    });
+    cleanups.push(() => wrapper.unmount());
+    await wrapper.get('button[aria-label="删除"]').trigger('click');
+    await wrapper
+      .findAll('footer button')
+      .find((b) => b.text() === dismiss)!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('section').attributes('data-open')).toBe('false');
+    expect(wrapper.get('h2').text()).toBe('删除当前记录？');
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(onDelete).toHaveBeenCalledTimes(dismiss === '取消' ? 0 : 1);
+  },
+);
+
 test('TableCellText wraps truncated text with Tooltip without native title and disables tooltip when expanded', async () => {
   const scrollWidthSpy = vi
     .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')

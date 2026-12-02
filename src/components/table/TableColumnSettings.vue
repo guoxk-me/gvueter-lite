@@ -134,7 +134,8 @@ function handleToggleFullscreen() {
     @update:open="
       (open) => {
         dragging = '';
-        if (!open) searchQuery = '';
+        // AI modified: keep the filtered list visible through its closing transition.
+        if (open) searchQuery = '';
       }
     "
   >

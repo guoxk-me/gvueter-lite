@@ -12,6 +12,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderInput,
+  LoaderCircle,
   Network,
   Pencil,
   Plus,
@@ -117,6 +118,9 @@ const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 const editingDepartment = shallowRef<DepartmentTreeNode | null>(null);
 const presetParentId = shallowRef<string | null>(null);
+// AI modified: closing a modal keeps its target available through the exit animation.
+const deleteOpen = shallowRef(false);
+const memberDialog = shallowRef<'add' | 'transfer' | 'move' | null>(null);
 const pendingDeleteDept = shallowRef<DepartmentTreeNode | null>(null);
 const isDeleting = shallowRef(false);
 const isReorderingId = shallowRef<string | null>(null);
@@ -440,6 +444,24 @@ async function handleReorder(node: DepartmentTreeNode, direction: DepartmentReor
   }
 }
 
+function openTransfer(userIds: readonly string[]) {
+  transferUserIds.value = [...userIds];
+  memberDialog.value = 'transfer';
+}
+function openMove(node: DepartmentTreeNode) {
+  movingDepartment.value = node;
+  memberDialog.value = 'move';
+}
+function openAdd(node: DepartmentTreeNode | null) {
+  if (!node) return;
+  addTargetDepartment.value = node;
+  memberDialog.value = 'add';
+}
+function askDelete(node: DepartmentTreeNode) {
+  pendingDeleteDept.value = node;
+  deleteOpen.value = true;
+}
+
 async function confirmDeleteDepartment() {
   const target = pendingDeleteDept.value;
   if (!target || isDeleting.value) return;
@@ -450,7 +472,7 @@ async function confirmDeleteDepartment() {
     if (selectedView.value === target.id) {
       selectedView.value = 'all';
     }
-    pendingDeleteDept.value = null;
+    deleteOpen.value = false;
     await invalidateDepartmentData();
   } catch (error) {
     toast.error(
@@ -597,7 +619,7 @@ function getMemberRowActions(row: AdminUser): readonly TableRowAction[] {
       id: 'transfer',
       label: t('pages.system.departments.actions.transferMember'),
       onClick: () => {
-        transferUserIds.value = [row.id];
+        openTransfer([row.id]);
       },
     },
     {
@@ -723,10 +745,24 @@ function getInitial(name: string): string {
       </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
-        <div v-if="treeQuery.isPending.value" class="space-y-2 p-2">
+        <div v-if="treeQuery.isPending.value && !treeQuery.isFetched.value" class="space-y-2 p-2">
           <Skeleton v-for="idx in 4" :key="idx" class="h-9 w-full rounded-lg" />
         </div>
 
+        <div
+          v-else-if="treeQuery.isError.value || treeQuery.isPending.value"
+          role="alert"
+          class="space-y-2 p-2 text-sm"
+        >
+          <p>{{ t('table.loadFailed') }}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="treeQuery.isFetching.value"
+            @click="treeQuery.refetch()"
+            >{{ t('common.retry') }}</Button
+          >
+        </div>
         <p
           v-else-if="!flattenedRows.length"
           class="px-3 py-8 text-center text-xs text-muted-foreground"
@@ -799,7 +835,7 @@ function getInitial(name: string): string {
                 variant="ghost"
                 size="icon"
                 class="size-5 text-muted-foreground hover:text-foreground"
-                :disabled="isFirstSibling || isReorderingId === node.id"
+                :disabled="isFirstSibling || Boolean(isReorderingId)"
                 :aria-label="t('pages.system.departments.actions.moveUpLabel', { name: node.name })"
                 @click="handleReorder(node, 'up')"
               >
@@ -809,7 +845,7 @@ function getInitial(name: string): string {
                 variant="ghost"
                 size="icon"
                 class="size-5 text-muted-foreground hover:text-foreground"
-                :disabled="isLastSibling || isReorderingId === node.id"
+                :disabled="isLastSibling || Boolean(isReorderingId)"
                 :aria-label="
                   t('pages.system.departments.actions.moveDownLabel', { name: node.name })
                 "
@@ -824,7 +860,7 @@ function getInitial(name: string): string {
                 :aria-label="
                   t('pages.system.departments.actions.moveParentLabel', { name: node.name })
                 "
-                @click="movingDepartment = node"
+                @click="openMove(node)"
               >
                 <FolderInput class="size-3" aria-hidden="true" />
               </Button>
@@ -853,7 +889,7 @@ function getInitial(name: string): string {
                 size="icon"
                 class="size-5 text-muted-foreground hover:text-destructive"
                 :aria-label="t('pages.system.departments.actions.deleteLabel', { name: node.name })"
-                @click="pendingDeleteDept = node"
+                @click="askDelete(node)"
               >
                 <Trash2 class="size-3" aria-hidden="true" />
               </Button>
@@ -924,7 +960,7 @@ function getInitial(name: string): string {
           </div>
         </div>
         <div v-if="canManageDepartments" class="flex flex-wrap shrink-0 items-center gap-2">
-          <Button size="sm" @click="addTargetDepartment = selectedDepartment">
+          <Button size="sm" @click="openAdd(selectedDepartment)">
             <UserPlus class="size-3.5" aria-hidden="true" />
             <span>{{ t('pages.system.departments.actions.addMembers') }}</span>
           </Button>
@@ -968,7 +1004,7 @@ function getInitial(name: string): string {
               v-if="canManageDepartments && selectedIds.length"
               size="sm"
               variant="outline"
-              @click="transferUserIds = selectedIds.map(String)"
+              @click="openTransfer(selectedIds.map(String))"
             >
               {{ t('pages.system.departments.actions.batchTransfer') }}
             </Button>
@@ -1052,22 +1088,18 @@ function getInitial(name: string): string {
     />
 
     <DepartmentMemberDialogs
+      :active-dialog="memberDialog"
       :auth-context-key="authContextKey"
       :tree-nodes="treeQuery.data.value ?? []"
       :add-target-department="addTargetDepartment"
       :transfer-user-ids="transferUserIds"
       :moving-department="movingDepartment"
-      @close-add="addTargetDepartment = null"
-      @close-transfer="transferUserIds = []"
-      @close-move="movingDepartment = null"
+      @close="memberDialog = null"
       @changed="invalidateDepartmentData"
     />
 
-    <AlertDialog
-      :open="Boolean(pendingDeleteDept)"
-      @update:open="(open) => !open && (pendingDeleteDept = null)"
-    >
-      <AlertDialogContent v-if="pendingDeleteDept">
+    <AlertDialog :open="deleteOpen" @update:open="(open) => !isDeleting && (deleteOpen = open)">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{{
             t('pages.system.departments.confirm.deleteTitle')
@@ -1075,7 +1107,7 @@ function getInitial(name: string): string {
           <AlertDialogDescription>
             {{
               t('pages.system.departments.confirm.deleteDescription', {
-                name: pendingDeleteDept.name,
+                name: pendingDeleteDept?.name,
               })
             }}
           </AlertDialogDescription>
@@ -1083,6 +1115,7 @@ function getInitial(name: string): string {
         <AlertDialogFooter>
           <AlertDialogCancel :disabled="isDeleting">{{ t('common.cancel') }}</AlertDialogCancel>
           <Button variant="destructive" :disabled="isDeleting" @click="confirmDeleteDepartment">
+            <LoaderCircle v-if="isDeleting" class="size-4 animate-spin" aria-hidden="true" />
             {{ t('common.delete') }}
           </Button>
         </AlertDialogFooter>

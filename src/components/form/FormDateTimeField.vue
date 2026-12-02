@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal DateTime control combining Calendar and TimeField using pure calendar/time arithmetic.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   getLocalTimeZone,
@@ -41,6 +42,7 @@ const props = withDefaults(
 
 const root = useTemplateRef<HTMLElement>('root');
 const isOpen = shallowRef(false);
+const { onFocusOut, afterPickerClose } = useFieldFocus(root, () => props.context.blur(), isOpen);
 const initialWasNull = props.context.value === null;
 const useNullEmpty = computed(() => props.nullable ?? initialWasNull);
 const resolvedPlaceholder = computed(() => props.placeholder ?? t('form.datetime.placeholder'));
@@ -151,7 +153,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-datetime-wrap" class="min-w-0">
+  <div ref="root" @focusout="onFocusOut" data-slot="field-datetime-wrap" class="min-w-0">
     <Popover v-model:open="isOpen">
       <PopoverTrigger as-child>
         <Button
@@ -164,7 +166,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           :title="stringValue || undefined"
           :aria-invalid="Boolean(context.errors.length)"
           :aria-describedby="describedBy"
-          @blur="context.blur"
         >
           <span
             class="min-w-0 flex-1 truncate text-left tabular-nums"
@@ -176,6 +177,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        @close-auto-focus="afterPickerClose"
         data-datetime-popup
         align="start"
         :collision-padding="8"

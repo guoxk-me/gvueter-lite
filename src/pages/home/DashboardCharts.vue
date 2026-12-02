@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/ui/chart';
 import { ref, computed } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
+import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { useQueryRuntime } from '@/query/runtime';
 
 import { getDashboardOverview } from '@/api/dashboard';
 import { useAppI18n } from '@/locales';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 const { t } = useAppI18n();
 const runtime = useQueryRuntime();
 const days = ref(7);
-const { data, isError, refetch } = useQuery({
+const { data, isError, isPending, isFetching, isPlaceholderData, refetch } = useQuery({
   queryKey: computed(() => [runtime.identity.value?.context, 'dashboard-overview', days.value]),
   enabled: computed(() => !!runtime.identity.value),
+  // AI modified: keep the previous period visible while the next one is loading.
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => getDashboardOverview(days.value, signal),
 });
 
@@ -33,10 +36,21 @@ const groups = computed(() =>
       </h2>
       <ChartPeriod v-model="days" />
     </header>
-    <Button v-if="isError" variant="outline" @click="refetch()">{{
-      t('pages.system.settings.retry')
-    }}</Button>
-    <div v-if="data" class="grid gap-3 xl:grid-cols-[2fr_1fr_1fr]">
+    <div v-if="isError" role="alert" class="flex items-center gap-2 text-sm">
+      {{ t('form.loadFailed') }}
+      <Button variant="outline" :disabled="isFetching" @click="refetch()">{{
+        t('common.retry')
+      }}</Button>
+    </div>
+    <div v-if="isPending" class="grid gap-3 xl:grid-cols-[2fr_1fr_1fr]">
+      <Skeleton v-for="card in 3" :key="card" class="h-56 w-full rounded-xl" />
+    </div>
+    <div
+      v-else-if="data"
+      class="grid gap-3 xl:grid-cols-[2fr_1fr_1fr]"
+      :class="isPlaceholderData && 'opacity-60'"
+      :aria-busy="isFetching"
+    >
       <ActivityChart
         kind="area"
         :days="data.activityTrend"

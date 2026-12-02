@@ -29,10 +29,16 @@ export function safeReturnPath(candidate: unknown): string {
 }
 export function installSessionNavigation(router: Router, session: Session) {
   let pendingNavigations = 0;
-  router.beforeEach(async (to) => {
+  router.beforeEach(async (to, from) => {
     pendingNavigations++;
     try {
-      await session.restore(session.status.value === 'authenticated');
+      // AI modified: ordinary navigation and background checks still verify with the server.
+      const isEntryRedirect =
+        (from.name === 'login' || from.name === 'change-password') &&
+        (to.fullPath === safeReturnPath(from.query.redirect) ||
+          (to.name === 'change-password' && session.account.value?.mustChangePassword));
+      if (!(isEntryRedirect && session.consumeEntrySession()))
+        await session.restore(session.status.value === 'authenticated');
       if (to.name === 'session-status') return true;
       const target = safeReturnPath(
         to.name === 'login' || to.name === 'change-password' ? to.query.redirect : to.fullPath,

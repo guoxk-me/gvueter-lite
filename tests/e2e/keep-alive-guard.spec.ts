@@ -69,8 +69,13 @@ test('uncached profile protects edits on browser back and between sections', asy
   await confirm.getByRole('button', { name: '继续编辑' }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(name).toHaveValue('尚未保存');
-  await page.getByRole('button', { name: '安全密码', exact: true }).click();
+  await page.getByRole('tab', { name: '安全密码', exact: true }).click();
   await confirm.getByRole('button', { name: '继续编辑' }).click();
+  await expect(page.getByRole('tab', { name: '基本资料', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page).toHaveURL(/\/profile$/);
   await expect(name).toHaveValue('尚未保存');
   await page.goBack();
   await confirm.getByRole('button', { name: '放弃修改' }).click();

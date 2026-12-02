@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal Time control using @internationalized/date Time without timezone drift.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { parseTime, type Time } from '@internationalized/date';
 import { X } from '@lucide/vue';
@@ -26,6 +27,7 @@ const props = withDefaults(
 );
 
 const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 const initialWasNull = props.context.value === null;
 const useNullEmpty = computed(() => props.nullable ?? initialWasNull);
 const resolvedClearLabel = computed(() => props.clearLabel ?? t('form.time.clear'));
@@ -84,7 +86,12 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-time-wrap" class="flex min-w-0 items-center gap-1">
+  <div
+    ref="root"
+    @focusout="onFocusOut"
+    data-slot="field-time-wrap"
+    class="flex min-w-0 items-center gap-1"
+  >
     <TimeField
       :id="context.inputId"
       :model-value="parsedTime"
@@ -97,7 +104,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :aria-describedby="describedBy"
       class="flex-1"
       @update:model-value="handleUpdate"
-      @focusout="context.blur"
     />
     <Button
       v-if="context.value && !isDisabled"

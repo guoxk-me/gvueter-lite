@@ -3,7 +3,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
-import { Search } from '@lucide/vue';
+import { LoaderCircle, Search } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -39,15 +39,14 @@ interface MoveDepartmentFormValues {
 const props = defineProps<{
   authContextKey: string;
   treeNodes: readonly DepartmentTreeNode[];
+  activeDialog: 'add' | 'transfer' | 'move' | null;
   addTargetDepartment: DepartmentTreeNode | null;
   transferUserIds: readonly string[];
   movingDepartment: DepartmentTreeNode | null;
 }>();
 
 const emit = defineEmits<{
-  'close-add': [];
-  'close-transfer': [];
-  'close-move': [];
+  close: [];
   changed: [];
 }>();
 
@@ -55,7 +54,7 @@ const { t } = useAppI18n();
 
 // --- 1. Add Members Dialog ---
 
-const addOpen = computed(() => Boolean(props.addTargetDepartment));
+const addOpen = computed(() => props.activeDialog === 'add');
 const addSearch = shallowRef('');
 const selectedAddIds = shallowRef<ReadonlySet<string>>(new Set());
 const isAddingMembers = shallowRef(false);
@@ -102,6 +101,7 @@ const candidateUsers = computed(() => {
 });
 
 function toggleCandidate(userId: string) {
+  if (isAddingMembers.value) return;
   const next = new Set(selectedAddIds.value);
   if (next.has(userId)) next.delete(userId);
   else if (!hasReachedMemberLimit.value) next.add(userId);
@@ -122,7 +122,7 @@ async function submitAddMembers() {
     toast.success(
       t('pages.system.departments.messages.membersAdded', { count: result.updatedCount }),
     );
-    emit('close-add');
+    emit('close');
     emit('changed');
   } catch (error) {
     toast.error(
@@ -137,7 +137,7 @@ async function submitAddMembers() {
 
 // --- 2. Transfer Members FormDialog ---
 
-const transferOpen = computed(() => props.transferUserIds.length > 0);
+const transferOpen = computed(() => props.activeDialog === 'transfer');
 const transferContext = computed<EditorContext>(() => ({
   mode: 'edit',
   id: props.transferUserIds.join(','),
@@ -185,13 +185,12 @@ async function submitTransferForm(values: TransferFormValues) {
       department: result.targetDepartmentName ?? '',
     }),
   );
-  emit('close-transfer');
   emit('changed');
 }
 
 // --- 3. Quick Move Department FormDialog ---
 
-const moveOpen = computed(() => Boolean(props.movingDepartment));
+const moveOpen = computed(() => props.activeDialog === 'move');
 const moveContext = computed<EditorContext>(() => ({
   mode: 'edit',
   id: props.movingDepartment?.id ?? '',
@@ -231,7 +230,6 @@ async function submitMoveForm(values: MoveDepartmentFormValues) {
   // AI modified: moving a node must preserve details edited after the dialog opened.
   await updateDepartment(dept.id, { parentId: values.parentId });
   toast.success(t('pages.system.departments.messages.moved'));
-  emit('close-move');
   emit('changed');
 }
 
@@ -243,13 +241,13 @@ function getInitial(name: string): string {
 
 <template>
   <!-- Add Members Dialog -->
-  <Dialog :open="addOpen" @update:open="(open) => !open && emit('close-add')">
-    <DialogContent v-if="addTargetDepartment" class="sm:max-w-lg">
+  <Dialog :open="addOpen" @update:open="(open) => !open && !isAddingMembers && emit('close')">
+    <DialogContent :show-close-button="!isAddingMembers" class="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>
           {{
             t('pages.system.departments.dialogs.addMembersTitle', {
-              name: addTargetDepartment.name,
+              name: addTargetDepartment?.name ?? '',
             })
           }}
         </DialogTitle>
@@ -265,6 +263,7 @@ function getInitial(name: string): string {
             aria-hidden="true"
           />
           <Input
+            :disabled="isAddingMembers"
             :model-value="addSearch"
             :placeholder="t('pages.system.departments.dialogs.addMembersSearchPlaceholder')"
             class="h-8 pl-8 text-xs"
@@ -299,7 +298,9 @@ function getInitial(name: string): string {
             >
               <Checkbox
                 :aria-label="`${candidate.displayName} (${candidate.username})`"
-                :disabled="hasReachedMemberLimit && !selectedAddIds.has(candidate.id)"
+                :disabled="
+                  isAddingMembers || (hasReachedMemberLimit && !selectedAddIds.has(candidate.id))
+                "
                 :model-value="selectedAddIds.has(candidate.id)"
                 @click.stop
                 @update:model-value="toggleCandidate(candidate.id)"
@@ -353,10 +354,11 @@ function getInitial(name: string): string {
         <p v-if="hasReachedMemberLimit" role="status" class="text-sm text-muted-foreground">
           {{ t('pages.system.departments.dialogs.memberLimit', { count: memberLimit }) }}
         </p>
-        <Button variant="outline" :disabled="isAddingMembers" @click="emit('close-add')">
+        <Button variant="outline" :disabled="isAddingMembers" @click="emit('close')">
           {{ t('common.cancel') }}
         </Button>
         <Button :disabled="!selectedAddIds.size || isAddingMembers" @click="submitAddMembers">
+          <LoaderCircle v-if="isAddingMembers" class="size-4 animate-spin" aria-hidden="true" />
           {{
             t('pages.system.departments.dialogs.addMembersSubmit', {
               count: selectedAddIds.size,
@@ -380,7 +382,7 @@ function getInitial(name: string): string {
     :fields="transferFields"
     :load="loadTransferForm"
     :submit="submitTransferForm"
-    @update:open="(open) => !open && emit('close-transfer')"
+    @update:open="(open) => !open && emit('close')"
   />
 
   <!-- Quick Move Department FormDialog -->
@@ -396,6 +398,6 @@ function getInitial(name: string): string {
     :fields="moveFields"
     :load="loadMoveForm"
     :submit="submitMoveForm"
-    @update:open="(open) => !open && emit('close-move')"
+    @update:open="(open) => !open && emit('close')"
   />
 </template>

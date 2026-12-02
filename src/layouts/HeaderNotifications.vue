@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { Bell, CheckCheck, ExternalLink, Inbox } from '@lucide/vue';
 import { toast } from 'vue-sonner';
+import { useOverlayFocus } from './use-overlay-focus';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -39,6 +40,12 @@ const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const popoverOpen = shallowRef(false);
 const activeTab = shallowRef<'all' | 'unread'>('all');
 const markingAll = shallowRef(false);
+// AI modified: retain the selected notification through the dialog exit animation.
+const detailOpen = shallowRef(false);
+const restoreDetailFocus = useOverlayFocus(
+  detailOpen,
+  'button[data-shell-trigger="notifications"]',
+);
 const activeDetail = shallowRef<NotificationItem | null>(null);
 
 const isStreamConnected = useNotificationStream(
@@ -124,16 +131,31 @@ async function invalidateNotificationQueries() {
   });
 }
 
+// The detail dialog takes focus as the notification popover closes.
+let isOpeningDetail = false;
+function restorePopoverFocus(event: Event) {
+  if (isOpeningDetail) event.preventDefault();
+  isOpeningDetail = false;
+}
+
+const inFlightReadIds = new Set<string>();
 async function handleSelectItem(item: NotificationItem) {
   activeDetail.value = item;
+  isOpeningDetail = true;
+  detailOpen.value = true;
   popoverOpen.value = false;
-  if (!item.isRead) {
+  if (!item.isRead && !inFlightReadIds.has(item.id)) {
+    inFlightReadIds.add(item.id);
+    const generation = runtime.generation.value;
     try {
       // AI modified: a read receipt only refreshes the lists; the user owns the open dialog.
       await markNotificationAsRead(item.id);
+      if (generation !== runtime.generation.value) return;
       await invalidateNotificationQueries();
     } catch {
-      // Keep dialog open even if marking read fails silently
+      if (generation === runtime.generation.value) toast.error(t('notifications.markReadFailed'));
+    } finally {
+      inFlightReadIds.delete(item.id);
     }
   }
 }
@@ -158,7 +180,7 @@ function handleViewAll() {
 }
 
 function handleJumpToLink(linkUrl: string) {
-  activeDetail.value = null;
+  detailOpen.value = false;
   if (linkUrl.startsWith('/')) {
     void router.push(linkUrl);
   }
@@ -193,6 +215,7 @@ function handleJumpToLink(linkUrl: string) {
     </PopoverTrigger>
 
     <PopoverContent
+      @close-auto-focus="restorePopoverFocus"
       align="end"
       :side-offset="8"
       class="shell-theme shell-popover w-[360px] max-w-[calc(100vw-1.5rem)] p-0"
@@ -242,6 +265,20 @@ function handleJumpToLink(linkUrl: string) {
           <Skeleton v-for="idx in 3" :key="idx" class="h-14 w-full rounded-lg" />
         </div>
 
+        <div
+          v-else-if="listQuery.isError.value"
+          role="alert"
+          class="flex items-center justify-center gap-2 p-4 text-sm"
+        >
+          {{ t('form.loadFailed') }}
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="listQuery.isFetching.value"
+            @click="listQuery.refetch()"
+            >{{ t('common.retry') }}</Button
+          >
+        </div>
         <div
           v-else-if="!(listQuery.data.value?.records.length ?? 0)"
           class="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center text-muted-foreground"
@@ -314,8 +351,12 @@ function handleJumpToLink(linkUrl: string) {
     </PopoverContent>
   </Popover>
 
-  <Dialog :open="Boolean(activeDetail)" @update:open="(open) => !open && (activeDetail = null)">
-    <DialogContent v-if="activeDetail" class="sm:max-w-lg">
+  <Dialog v-model:open="detailOpen">
+    <DialogContent
+      v-if="activeDetail"
+      class="sm:max-w-lg"
+      @close-auto-focus.prevent="restoreDetailFocus"
+    >
       <DialogHeader>
         <div class="mb-1 flex items-center gap-2">
           <Badge
@@ -334,7 +375,7 @@ function handleJumpToLink(linkUrl: string) {
         </DialogDescription>
       </DialogHeader>
       <div
-        class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
+        class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
       >
         {{ activeDetail.content }}
       </div>
@@ -348,7 +389,7 @@ function handleJumpToLink(linkUrl: string) {
           <ExternalLink class="size-3.5" aria-hidden="true" />
           <span>{{ t('notifications.openLink') }}</span>
         </Button>
-        <Button @click="activeDetail = null">{{ t('common.close') }}</Button>
+        <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

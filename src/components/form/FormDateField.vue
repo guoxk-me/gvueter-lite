@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal Date and DateRange control for SchemaForm backed by shadcn-vue Popover and Calendar.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -72,6 +73,7 @@ const resolvedClearLabel = computed(() => props.clearLabel ?? t('form.date.clear
 
 const root = useTemplateRef<HTMLElement>('root');
 const isOpen = shallowRef(false);
+const { onFocusOut, afterPickerClose } = useFieldFocus(root, () => props.context.blur(), isOpen);
 const dateParts = computed(() => stringValue.value.split(' 至 '));
 const localizedDisplayTitle = computed(() => {
   if (!stringValue.value) return undefined;
@@ -129,6 +131,7 @@ function closeDatePicker() {
 }
 
 function restoreDateFocus(event: Event) {
+  afterPickerClose();
   if (!shouldRestoreFocus) return;
   event.preventDefault();
   shouldRestoreFocus = false;
@@ -179,7 +182,12 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" class="min-w-0" :data-filter-kind="range ? 'date-range' : 'date'">
+  <div
+    ref="root"
+    @focusout="onFocusOut"
+    class="min-w-0"
+    :data-filter-kind="range ? 'date-range' : 'date'"
+  >
     <Popover v-model:open="isOpen">
       <PopoverTrigger as-child>
         <Button
@@ -196,7 +204,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               .filter(Boolean)
               .join(' ') || undefined
           "
-          @blur="context.blur"
         >
           <!-- AI modified: equal date columns and a quiet text separator keep the range aligned with form fields. -->
           <span

@@ -20,7 +20,7 @@ import { useSession } from '../../../auth/session';
 import { ApiError } from '../../../http';
 import { useAppI18n } from '../../../locales';
 
-const emit = defineEmits<{ authenticated: [] }>();
+const props = defineProps<{ enterAccount: () => Promise<void> }>();
 const { t } = useAppI18n();
 const session = useSession();
 const username = shallowRef('');
@@ -28,7 +28,10 @@ const password = shallowRef('');
 const isPasswordVisible = shallowRef(false);
 const shouldRemember = shallowRef(false);
 const hasSubmitted = shallowRef(false);
-const isSubmitting = session.isSigningIn;
+// AI modified: keep the same form visible and locked through the route handoff.
+const isEntering = shallowRef(false);
+const isSubmitting = computed(() => session.isSigningIn.value || isEntering.value);
+const hasSession = computed(() => session.status.value === 'authenticated');
 const errorMessage = shallowRef('');
 const isHelpOpen = shallowRef(false);
 const form = useTemplateRef<HTMLFormElement>('form');
@@ -48,16 +51,17 @@ async function submitLogin() {
   }
   isHelpOpen.value = false;
   errorMessage.value = '';
+  isEntering.value = true;
   try {
     if (
-      await session.login({
+      hasSession.value ||
+      (await session.login({
         username: username.value.trim(),
         password: password.value,
         remember: shouldRemember.value,
-      })
+      }))
     ) {
-      password.value = '';
-      emit('authenticated');
+      await props.enterAccount();
     }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : t('auth.login.failedFallback');
@@ -66,6 +70,8 @@ async function submitLogin() {
       const input = form.value?.elements.namedItem('password');
       if (input instanceof HTMLInputElement) input.focus();
     }
+  } finally {
+    isEntering.value = false;
   }
 }
 </script>
@@ -107,7 +113,7 @@ async function submitLogin() {
           autocapitalize="none"
           :spellcheck="false"
           required
-          :readonly="isSubmitting"
+          :readonly="isSubmitting || hasSession"
           :aria-invalid="usernameError"
           :aria-describedby="usernameError ? 'login-username-error' : undefined"
           :placeholder="t('auth.login.usernamePlaceholder')"
@@ -135,7 +141,7 @@ async function submitLogin() {
             :type="isPasswordVisible ? 'text' : 'password'"
             autocomplete="current-password"
             required
-            :readonly="isSubmitting"
+            :readonly="isSubmitting || hasSession"
             :aria-invalid="passwordError"
             :aria-describedby="passwordError ? 'login-password-error' : undefined"
             :placeholder="t('auth.login.passwordPlaceholder')"
@@ -177,7 +183,7 @@ async function submitLogin() {
           id="login-remember"
           :model-value="shouldRemember"
           @update:model-value="shouldRemember = $event === true"
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || hasSession"
           class="focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-2"
         />
         <Label for="login-remember">{{ t('auth.login.rememberMe') }}</Label>
@@ -218,7 +224,13 @@ async function submitLogin() {
         class="animate-spin motion-reduce:animate-none"
         aria-hidden="true"
       />
-      {{ isSubmitting ? t('auth.login.submitting') : t('auth.login.submit') }}
+      {{
+        isSubmitting
+          ? t('auth.login.submitting')
+          : hasSession
+            ? t('common.retry')
+            : t('auth.login.submit')
+      }}
     </Button>
   </form>
 </template>

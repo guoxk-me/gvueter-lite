@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { LoaderCircle } from '@lucide/vue';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useQuery } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { useAppI18n } from '@/locales';
@@ -23,19 +25,24 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogCancel,
-  AlertDialogAction,
 } from '@/components/ui/alert-dialog';
 import { getLoginSecurity, unlockLoginAccount } from '@/api/security';
 import AuditLogTable from '@/features/audit/AuditLogTable.vue';
 const session = useSession(),
   { t } = useAppI18n(),
   active = useTabActive();
-const { data, isError, refetch } = useQuery({
+const { data, isPending, isFetched, isFetching, isError, refetch } = useQuery({
   queryKey: computed(() => [session.account.value?.authContext, 'login-security']),
   enabled: active,
   refetchInterval: 30000,
   queryFn: ({ signal }) => getLoginSecurity(signal),
 });
+// AI modified: keep the account name visible while the confirmation closes.
+const unlockOpen = ref(false);
+function askUnlock(account: { userId: string; username: string }) {
+  target.value = account;
+  unlockOpen.value = true;
+}
 const target = ref<{ userId: string; username: string }>(),
   saving = ref(false);
 async function unlock() {
@@ -43,7 +50,7 @@ async function unlock() {
   saving.value = true;
   try {
     await unlockLoginAccount(target.value.userId);
-    target.value = undefined;
+    unlockOpen.value = false;
     await refetch();
     toast.success(t('security.unlocked'));
   } catch (error) {
@@ -56,7 +63,13 @@ async function unlock() {
 <template>
   <section class="space-y-4">
     <h1 class="text-xl font-semibold">{{ t('nav.pages.login-security') }}</h1>
-    <Button v-if="isError" @click="refetch()">{{ t('clientError.retry') }}</Button>
+    <Skeleton v-if="isPending && !isFetched" class="h-24 w-full" />
+    <div v-else-if="isError || isPending" role="alert" class="flex items-center gap-3">
+      {{ t('form.loadFailed') }}
+      <Button variant="outline" :disabled="isFetching" @click="refetch()">{{
+        t('clientError.retry')
+      }}</Button>
+    </div>
     <template v-if="data"
       ><div class="grid gap-3 sm:grid-cols-3">
         <div
@@ -92,7 +105,7 @@ async function unlock() {
             }}</TableCell
             ><TableCell>{{ account.lastIpAddress }}</TableCell
             ><TableCell v-if="session.account.value?.user.isSuperAdmin"
-              ><Button v-if="account.locked" size="sm" @click="target = account">{{
+              ><Button v-if="account.locked" size="sm" @click="askUnlock(account)">{{
                 t('security.unlock')
               }}</Button></TableCell
             ></TableRow
@@ -104,10 +117,10 @@ async function unlock() {
     >
     <AuditLogTable failed-logins />
     <AlertDialog
-      :open="!!target"
+      :open="unlockOpen"
       @update:open="
         (open) => {
-          if (!open && !saving) target = undefined;
+          if (!saving) unlockOpen = open;
         }
       "
       ><AlertDialogContent
@@ -117,10 +130,12 @@ async function unlock() {
             t('security.confirm', { name: target?.username ?? '' })
           }}</AlertDialogDescription></AlertDialogHeader
         ><AlertDialogFooter
-          ><AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel
-          ><AlertDialogAction :disabled="saving" @click.capture="unlock">{{
-            t('security.unlock')
-          }}</AlertDialogAction></AlertDialogFooter
+          ><AlertDialogCancel :disabled="saving">{{ t('common.cancel') }}</AlertDialogCancel
+          ><Button :disabled="saving" @click="unlock"
+            ><LoaderCircle v-if="saving" class="size-4 animate-spin" aria-hidden="true" />{{
+              t('security.unlock')
+            }}</Button
+          ></AlertDialogFooter
         ></AlertDialogContent
       ></AlertDialog
     >

@@ -13,8 +13,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const props = defineProps<{ file: StoredFile; sizeLabel: string }>();
-const emit = defineEmits<{ close: []; download: []; copyLink: [] }>();
+const props = defineProps<{ open: boolean; file: StoredFile; sizeLabel: string }>();
+const emit = defineEmits<{ closed: []; close: []; download: []; copyLink: [] }>();
 const { t } = useAppI18n();
 const kind = computed(() => {
   const { mimeType, sizeBytes } = props.file;
@@ -76,8 +76,8 @@ async function copyContent() {
 }
 </script>
 <template>
-  <Dialog :open="true" @update:open="(open) => !open && emit('close')">
-    <DialogContent class="sm:max-w-2xl">
+  <Dialog :open="open" @update:open="(open) => !open && emit('close')">
+    <DialogContent class="sm:max-w-2xl" @close-auto-focus="emit('closed')">
       <DialogHeader>
         <DialogTitle class="break-all">{{ file.originalName }}</DialogTitle>
         <DialogDescription>{{ file.mimeType }} · {{ sizeLabel }}</DialogDescription>

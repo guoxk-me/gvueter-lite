@@ -2,6 +2,11 @@ import type { LocaleMessages } from './types.ts';
 import type { MessageSchema } from './zh-CN.ts';
 
 export const enUS: LocaleMessages<MessageSchema> = {
+  managementFeedback: {
+    exporting: 'Exporting…',
+    numberBounds: 'Enter a number between {min} and {max}.',
+    chooseMime: 'Choose at least one file type.',
+  },
   moduleActions: {
     create: 'Create',
     edit: 'Edit',

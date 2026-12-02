@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
 import DashboardCharts from './DashboardCharts.vue';
 import { pageRoutes } from '@/router/routes';
 import { RouterLink } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
-import { toast } from 'vue-sonner';
 import {
   ArrowUpRight,
   Blocks,
@@ -24,21 +23,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import RevokeSessionsDialog from '@/features/sessions/RevokeSessionsDialog.vue';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
-import { listAuthSessions, revokeAuthSession, revokeOtherAuthSessions } from '@/api/auth';
+import { listAuthSessions } from '@/api/auth';
 import { listUsers } from '@/api/users';
 import { listRoles } from '@/api/roles';
 import type { RoutePermission } from '@/auth/permissions';
@@ -153,10 +143,8 @@ const visibleQuickEntries = computed(() =>
 const sessions = computed(() => sessionsQuery.data.value?.records ?? []);
 const otherSessionsCount = computed(() => sessions.value.filter((item) => !item.current).length);
 
-const revokingId = shallowRef<string | null>(null);
-const revokingOthers = shallowRef(false);
-const confirmRevokeOthersOpen = shallowRef(false);
-const pendingRevokeSessionId = shallowRef<string | null>(null);
+const revokeDialog = useTemplateRef<InstanceType<typeof RevokeSessionsDialog>>('revokeDialog');
+const isMutating = computed(() => revokeDialog.value?.isBusy ?? false);
 
 function formatDateTime(value: string | number | undefined): string {
   if (!value) return '—';
@@ -200,53 +188,26 @@ function summarizeUserAgent(ua: string): string {
   return parts.length ? parts.join(' · ') : ua.slice(0, 48);
 }
 
+// AI modified: the toolbar stays busy until all dashboard queries have settled.
+const isRefreshing = shallowRef(false);
 async function refreshDashboard() {
-  const ctx = authContextKey.value;
-  await Promise.all(
-    ['dashboard-sessions', 'dashboard-overview'].map((key) =>
-      runtime.client.invalidateQueries({ queryKey: [ctx, key] }),
-    ),
-  );
-  if (isSuperAdmin.value) {
-    await Promise.all([
-      runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-users-total'] }),
-      runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-users-enabled'] }),
-      runtime.client.invalidateQueries({ queryKey: [ctx, 'dashboard-roles-total'] }),
-    ]);
+  if (isRefreshing.value) return;
+  isRefreshing.value = true;
+  try {
+    const keys = ['dashboard-sessions', 'dashboard-overview'];
+    if (isSuperAdmin.value)
+      keys.push('dashboard-users-total', 'dashboard-users-enabled', 'dashboard-roles-total');
+    await Promise.all(
+      keys.map((key) =>
+        runtime.client.invalidateQueries({ queryKey: [authContextKey.value, key] }),
+      ),
+    );
+  } finally {
+    isRefreshing.value = false;
   }
 }
 
 usePageRefresh(refreshDashboard);
-
-async function confirmRevokeSingle() {
-  const id = pendingRevokeSessionId.value;
-  if (!id) return;
-  revokingId.value = id;
-  try {
-    await revokeAuthSession(id);
-    pendingRevokeSessionId.value = null;
-    await runtime.client.invalidateQueries({
-      queryKey: [authContextKey.value, 'dashboard-sessions'],
-    });
-    toast.success(t('pages.home.sessions.revokedSingle'));
-  } finally {
-    revokingId.value = null;
-  }
-}
-
-async function confirmRevokeOthers() {
-  revokingOthers.value = true;
-  try {
-    const result = await revokeOtherAuthSessions();
-    confirmRevokeOthersOpen.value = false;
-    await runtime.client.invalidateQueries({
-      queryKey: [authContextKey.value, 'dashboard-sessions'],
-    });
-    toast.success(t('pages.home.sessions.revokedOthers', { count: result.revokedCount }));
-  } finally {
-    revokingOthers.value = false;
-  }
-}
 </script>
 
 <template>
@@ -271,17 +232,8 @@ async function confirmRevokeOthers() {
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          :disabled="sessionsQuery.isFetching.value"
-          @click="refreshDashboard"
-        >
-          <RefreshCw
-            :size="14"
-            :class="sessionsQuery.isFetching.value && 'animate-spin'"
-            aria-hidden="true"
-          />
+        <Button variant="outline" size="sm" :disabled="isRefreshing" @click="refreshDashboard">
+          <RefreshCw :size="14" :class="isRefreshing && 'animate-spin'" aria-hidden="true" />
           {{ t('pages.home.refresh') }}
         </Button>
         <Button v-if="isSuperAdmin" as-child size="sm">
@@ -306,6 +258,12 @@ async function confirmRevokeOthers() {
           </div>
           <div class="mt-3 flex items-baseline gap-2">
             <Skeleton v-if="usersSummaryQuery.isPending.value" class="h-8 w-16" />
+            <span
+              v-else-if="usersSummaryQuery.isError.value"
+              class="text-2xl"
+              :title="t('form.loadFailed')"
+              >—<span class="sr-only">{{ t('form.loadFailed') }}</span></span
+            >
             <span v-else class="text-2xl font-semibold tabular-nums text-foreground">
               {{ usersSummaryQuery.data.value?.total ?? 0 }}
             </span>
@@ -329,6 +287,12 @@ async function confirmRevokeOthers() {
           </div>
           <div class="mt-3 flex items-baseline gap-2">
             <Skeleton v-if="enabledUsersSummaryQuery.isPending.value" class="h-8 w-16" />
+            <span
+              v-else-if="enabledUsersSummaryQuery.isError.value"
+              class="text-2xl"
+              :title="t('form.loadFailed')"
+              >—<span class="sr-only">{{ t('form.loadFailed') }}</span></span
+            >
             <span v-else class="text-2xl font-semibold tabular-nums text-foreground">
               {{ enabledUsersSummaryQuery.data.value?.total ?? 0 }}
             </span>
@@ -348,6 +312,12 @@ async function confirmRevokeOthers() {
           </div>
           <div class="mt-3 flex items-baseline gap-2">
             <Skeleton v-if="rolesSummaryQuery.isPending.value" class="h-8 w-16" />
+            <span
+              v-else-if="rolesSummaryQuery.isError.value"
+              class="text-2xl"
+              :title="t('form.loadFailed')"
+              >—<span class="sr-only">{{ t('form.loadFailed') }}</span></span
+            >
             <span v-else class="text-2xl font-semibold tabular-nums text-foreground">
               {{ rolesSummaryQuery.data.value?.total ?? 0 }}
             </span>
@@ -429,6 +399,12 @@ async function confirmRevokeOthers() {
         </div>
         <div class="mt-3 flex items-baseline gap-2">
           <Skeleton v-if="sessionsQuery.isPending.value" class="h-8 w-16" />
+          <span
+            v-else-if="sessionsQuery.isError.value"
+            class="text-2xl"
+            :title="t('form.loadFailed')"
+            >—<span class="sr-only">{{ t('form.loadFailed') }}</span></span
+          >
           <span v-else class="text-2xl font-semibold tabular-nums text-foreground">
             {{ sessionsQuery.data.value?.total ?? 0 }}
           </span>
@@ -525,8 +501,8 @@ async function confirmRevokeOthers() {
                 v-if="otherSessionsCount > 0"
                 variant="outline"
                 size="sm"
-                :disabled="revokingOthers"
-                @click="confirmRevokeOthersOpen = true"
+                :disabled="isMutating"
+                @click="revokeDialog?.ask({ kind: 'others', count: otherSessionsCount })"
               >
                 <LogOut :size="14" aria-hidden="true" />
                 {{ t('pages.home.sessions.revokeOthers') }}
@@ -539,6 +515,20 @@ async function confirmRevokeOthers() {
             <Skeleton class="h-14 w-full rounded-lg" />
           </div>
 
+          <div
+            v-else-if="sessionsQuery.isError.value"
+            role="alert"
+            class="flex items-center justify-center gap-2 p-4 text-sm"
+          >
+            {{ t('form.loadFailed') }}
+            <Button
+              size="sm"
+              variant="outline"
+              :disabled="sessionsQuery.isFetching.value"
+              @click="sessionsQuery.refetch()"
+              >{{ t('common.retry') }}</Button
+            >
+          </div>
           <div
             v-else-if="sessions.length === 0"
             class="py-6 text-center text-xs text-muted-foreground"
@@ -587,8 +577,8 @@ async function confirmRevokeOthers() {
                 variant="ghost"
                 size="sm"
                 class="shrink-0 self-end text-destructive hover:text-destructive sm:self-center"
-                :disabled="revokingId === item.id"
-                @click="pendingRevokeSessionId = item.id"
+                :disabled="isMutating"
+                @click="revokeDialog?.ask({ kind: 'single', id: item.id })"
               >
                 {{ t('pages.home.sessions.revokeOne') }}
               </Button>
@@ -666,43 +656,6 @@ async function confirmRevokeOthers() {
       </aside>
     </div>
 
-    <!-- Revoke single session confirmation -->
-    <AlertDialog
-      :open="pendingRevokeSessionId !== null"
-      @update:open="(open) => !open && (pendingRevokeSessionId = null)"
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('pages.home.sessions.confirmSingleTitle') }}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {{ t('pages.home.sessions.confirmSingleDescription') }}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
-          <Button variant="destructive" @click="confirmRevokeSingle">
-            {{ t('pages.home.sessions.revokeOne') }}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-
-    <!-- Revoke all other sessions confirmation -->
-    <AlertDialog v-model:open="confirmRevokeOthersOpen">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('pages.home.sessions.confirmOthersTitle') }}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {{ t('pages.home.sessions.confirmOthersDescription', { count: otherSessionsCount }) }}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
-          <AlertDialogAction @click="confirmRevokeOthers">
-            {{ t('pages.home.sessions.revokeOthers') }}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <RevokeSessionsDialog ref="revokeDialog" />
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
@@ -16,8 +16,12 @@ const { t, locale } = useAppI18n();
 const session = useSession();
 const route = useRoute();
 const router = useRouter();
-const isBusy = computed(() =>
-  ['unknown', 'restoring', 'signing-out'].includes(session.status.value),
+// AI modified: keep recovery actions locked while the router resolves the next page.
+const isNavigating = shallowRef(false);
+const navigationError = shallowRef('');
+const isBusy = computed(
+  () =>
+    isNavigating.value || ['unknown', 'restoring', 'signing-out'].includes(session.status.value),
 );
 const title = computed(() => {
   switch (session.status.value) {
@@ -35,20 +39,37 @@ const title = computed(() => {
 });
 // AI modified: only a confirmed session can leave this gate for a protected destination.
 async function continueToPage() {
-  if (route.name !== 'session-status') return;
+  if (
+    isNavigating.value ||
+    route.name !== 'session-status' ||
+    !['authenticated', 'anonymous'].includes(session.status.value)
+  )
+    return;
+  navigationError.value = '';
+  isNavigating.value = true;
   const target = safeReturnPath(route.query.redirect);
-  if (session.status.value === 'authenticated') await router.replace(target);
-  else if (session.status.value === 'anonymous')
-    await router.replace({ name: 'login', query: { redirect: target } });
+  try {
+    const failure = await router.replace(
+      session.status.value === 'authenticated'
+        ? target
+        : { name: 'login', query: { redirect: target } },
+    );
+    if (failure) navigationError.value = t('clientError.navigation');
+  } catch {
+    navigationError.value = t('clientError.navigation');
+  } finally {
+    isNavigating.value = false;
+  }
 }
 async function retry() {
+  if (isBusy.value) return;
+  if (navigationError.value) return continueToPage();
   if (session.status.value === 'logout-pending') await session.logout();
   else await session.reenter();
-  await continueToPage();
 }
-async function goToLogin() {
+function goToLogin() {
+  if (isBusy.value) return;
   session.goToLogin();
-  await continueToPage();
 }
 watch(
   [title, locale, () => appBrand.name, () => appBrand.edition],
@@ -84,7 +105,8 @@ watch(session.status, () => void continueToPage());
         {{
           isBusy
             ? t('auth.status.pleaseWait')
-            : session.message.value ||
+            : navigationError ||
+              session.message.value ||
               (session.status.value === 'changed'
                 ? t('auth.status.changedDefault')
                 : t('auth.status.logoutPendingDefault'))

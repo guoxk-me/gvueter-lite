@@ -68,6 +68,7 @@ for (const ext of ['csv', 'xlsx'] as const) {
     await dialog.getByRole('button', { name: '提交有效行' }).click();
     await expect(dialog.getByRole('status')).toContainText('已创建 1 行');
     await dialog.getByRole('button', { name: '关闭', exact: true }).first().click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByText('NEW-01', { exact: true })).toBeVisible();
   });
 }
@@ -94,6 +95,7 @@ for (const entity of ['users', 'dicts'] as const) {
         await expect(dialog.getByRole('status')).toContainText('qa.import');
       }
       await dialog.getByRole('button', { name: '关闭', exact: true }).first().click();
+      await expect(dialog).toBeHidden();
       await expect(page.getByText('QA Import', { exact: true })).toBeVisible();
     },
   );

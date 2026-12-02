@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LoaderCircle } from '@lucide/vue';
 import { listFailedLogins } from '@/api/security';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
@@ -281,7 +282,9 @@ function formatDetail(detail: Record<string, unknown>): string {
             variant="outline"
             :disabled="!!pendingExport || isFetching || !!error"
             @click="downloadAuditCsv(search)"
-            >{{ t('pages.system.auditLogs.exportCsv') }}</Button
+            ><LoaderCircle v-if="pendingExport" class="size-4 animate-spin" aria-hidden="true" />{{
+              t(pendingExport ? 'managementFeedback.exporting' : 'pages.system.auditLogs.exportCsv')
+            }}</Button
           >
         </div>
       </template>

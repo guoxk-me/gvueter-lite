@@ -55,6 +55,7 @@ const slots = defineSlots<FormSlots<T, R>>();
 const fieldSlotNames = computed(() => Object.keys(slots) as (keyof FormSlots<T, R> & string)[]);
 const emit = defineEmits<{
   'update:open': [open: boolean];
+  closed: [];
   saved: [event: { context: C; saved: R }];
 }>();
 const confirmation = useTemplateRef<DiscardConfirmation>('confirmation');
@@ -88,6 +89,13 @@ const {
   onSaved: (event) => emit('saved', event),
 });
 
+// AI modified: allow a follow-up dialog to claim focus after the drawer releases it.
+function finishClose(event: Event) {
+  if (isOpen.value) return;
+  afterClose(event);
+  emit('closed');
+}
+
 defineExpose({
   submit,
   validate,
@@ -113,7 +121,7 @@ defineExpose({
       :side="side"
       class="sm:max-w-xl"
       :show-close-button="!isSubmitting"
-      @close-auto-focus="afterClose"
+      @close-auto-focus="finishClose"
     >
       <SheetHeader
         ><SheetTitle>{{ resolvedTitle }}</SheetTitle

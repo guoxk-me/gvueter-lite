@@ -4,7 +4,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
-import { BookOpenText, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
+import { BookOpenText, LoaderCircle, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -76,10 +76,14 @@ const selectedTypeId = shallowRef<string | null>(null);
 
 const typeDrawerOpen = shallowRef(false);
 const typeDrawerContext = shallowRef<EditorContext>({ mode: 'create' });
+// AI modified: keep the confirmed dictionary name while closing, and keep failures retryable.
+const deleteTypeOpen = shallowRef(false);
+const deletingType = shallowRef(false);
 const pendingDeleteType = shallowRef<DictType | null>(null);
 
 const itemDrawerOpen = shallowRef(false);
 const itemDrawerContext = shallowRef<EditorContext>({ mode: 'create' });
+const itemDictionary = shallowRef<DictType | null>(null);
 const editingItem = shallowRef<DictItem | null>(null);
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
@@ -377,12 +381,18 @@ async function submitTypeForm(values: DictTypeFormValues, context: EditorContext
   return updated;
 }
 
+function askDeleteType(dictType: DictType) {
+  pendingDeleteType.value = dictType;
+  deleteTypeOpen.value = true;
+}
+
 async function handleConfirmDeleteType() {
   const target = pendingDeleteType.value;
-  if (!target) return;
+  if (!target || deletingType.value) return;
+  deletingType.value = true;
   try {
     await deleteDictType(target.id);
-    pendingDeleteType.value = null;
+    deleteTypeOpen.value = false;
     if (selectedTypeId.value === target.id) {
       selectedTypeId.value = null;
     }
@@ -390,17 +400,20 @@ async function handleConfirmDeleteType() {
     toast.success(t('pages.system.dicts.messages.typeDeleted'));
   } catch (error) {
     toast.error(error instanceof Error ? error.message : t('common.unknownError'));
-    pendingDeleteType.value = null;
+  } finally {
+    deletingType.value = false;
   }
 }
 
 function openCreateItem() {
+  itemDictionary.value = selectedType.value;
   editingItem.value = null;
   itemDrawerContext.value = { mode: 'create' };
   itemDrawerOpen.value = true;
 }
 
 function openEditItem(item: DictItem) {
+  itemDictionary.value = selectedType.value;
   editingItem.value = item;
   itemDrawerContext.value = { mode: 'edit', id: item.id };
   itemDrawerOpen.value = true;
@@ -411,7 +424,7 @@ function loadItemForm(context: EditorContext): DictItemFormValues {
     return {
       label: '',
       value: '',
-      sortOrder: ((selectedType.value?.itemCount ?? 0) + 1) * 10,
+      sortOrder: ((itemDictionary.value?.itemCount ?? 0) + 1) * 10,
       color: 'default',
       enabled: true,
       description: '',
@@ -429,8 +442,8 @@ function loadItemForm(context: EditorContext): DictItemFormValues {
 }
 
 async function submitItemForm(values: DictItemFormValues, context: EditorContext) {
-  const typeId = selectedTypeId.value;
-  if (!typeId) return;
+  const typeId = itemDictionary.value?.id;
+  if (!typeId) throw new Error(t('pages.system.dicts.selectTypeHint'));
   if (context.mode === 'create') {
     const created = await createDictItem(typeId, {
       label: values.label.trim(),
@@ -527,12 +540,26 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
       </div>
 
       <div class="mt-3 min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-        <div v-if="typesQuery.isPending.value" class="space-y-2">
+        <div v-if="typesQuery.isPending.value && !typesQuery.isFetched.value" class="space-y-2">
           <Skeleton class="h-14 w-full rounded-lg" />
           <Skeleton class="h-14 w-full rounded-lg" />
           <Skeleton class="h-14 w-full rounded-lg" />
         </div>
 
+        <div
+          v-else-if="typesQuery.isError.value || typesQuery.isPending.value"
+          role="alert"
+          class="space-y-2 text-sm"
+        >
+          <p>{{ t('table.loadFailed') }}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            :disabled="typesQuery.isFetching.value"
+            @click="typesQuery.refetch()"
+            >{{ t('common.retry') }}</Button
+          >
+        </div>
         <div
           v-else-if="!dictTypes.length"
           class="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs text-muted-foreground"
@@ -595,7 +622,7 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
                   class="text-destructive hover:text-destructive"
                   :disabled="dictType.isSystem"
                   :aria-label="`${t('pages.system.dicts.actions.delete')} ${dictType.name}`"
-                  @click="pendingDeleteType = dictType"
+                  @click="askDeleteType(dictType)"
                 >
                   <Trash2 :size="13" aria-hidden="true" />
                 </Button>
@@ -722,7 +749,7 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
           : t('pages.system.dicts.drawer.createItemTitle')
       "
       :description="
-        t('pages.system.dicts.drawer.itemDescription', { name: selectedType?.name ?? '' })
+        t('pages.system.dicts.drawer.itemDescription', { name: itemDictionary?.name ?? '' })
       "
       :fields="itemFormFields"
       :load="loadItemForm"
@@ -730,8 +757,8 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
     />
 
     <AlertDialog
-      :open="pendingDeleteType !== null"
-      @update:open="(open) => !open && (pendingDeleteType = null)"
+      :open="deleteTypeOpen"
+      @update:open="(open) => !deletingType && (deleteTypeOpen = open)"
     >
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -745,8 +772,9 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
-          <Button variant="destructive" @click="handleConfirmDeleteType">
+          <AlertDialogCancel :disabled="deletingType">{{ t('common.cancel') }}</AlertDialogCancel>
+          <Button variant="destructive" :disabled="deletingType" @click="handleConfirmDeleteType">
+            <LoaderCircle v-if="deletingType" class="size-4 animate-spin" aria-hidden="true" />
             {{ t('pages.system.dicts.actions.delete') }}
           </Button>
         </AlertDialogFooter>

@@ -52,6 +52,8 @@ const tableRef = useTemplateRef<DataTableHandle<NotificationItem>>('tableRef');
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const markingAll = shallowRef(false);
+// AI modified: retain the selected notification through the dialog exit animation.
+const detailOpen = shallowRef(false);
 const activeDetail = shallowRef<NotificationItem | null>(null);
 // AI modified: share the header count across navigation, including fresh list-cache hits.
 const unreadQuery = useQuery({
@@ -243,28 +245,27 @@ async function invalidateNotificationQueries() {
   });
 }
 
-async function openDetail(row: NotificationItem) {
+const inFlightReadIds = new Set<string>();
+function openDetail(row: NotificationItem) {
   activeDetail.value = row;
-  if (!row.isRead) {
-    try {
-      // AI modified: a read receipt only refreshes the lists; the user owns the open dialog.
-      await markNotificationAsRead(row.id);
-      await invalidateNotificationQueries();
-      await tableRef.value?.refresh();
-    } catch {
-      // Keep detail dialog visible
-    }
-  }
+  detailOpen.value = true;
+  if (!row.isRead) void handleMarkRead(row, false);
 }
 
-async function handleMarkRead(row: NotificationItem) {
+async function handleMarkRead(row: NotificationItem, showSuccess = true) {
+  if (inFlightReadIds.has(row.id)) return;
+  inFlightReadIds.add(row.id);
+  const generation = runtime.generation.value;
   try {
     await markNotificationAsRead(row.id);
-    toast.success(t('notifications.markReadSuccess'));
+    if (generation !== runtime.generation.value) return;
+    if (showSuccess) toast.success(t('notifications.markReadSuccess'));
     await invalidateNotificationQueries();
     await tableRef.value?.refresh();
   } catch {
-    toast.error(t('notifications.markReadFailed'));
+    if (generation === runtime.generation.value) toast.error(t('notifications.markReadFailed'));
+  } finally {
+    inFlightReadIds.delete(row.id);
   }
 }
 
@@ -324,7 +325,7 @@ function getRowActions(row: NotificationItem): readonly TableRowAction[] {
 }
 
 function handleJumpToLink(linkUrl: string) {
-  activeDetail.value = null;
+  detailOpen.value = false;
   if (linkUrl.startsWith('/')) {
     void router.push(linkUrl);
   }
@@ -406,7 +407,7 @@ function handleJumpToLink(linkUrl: string) {
       </template>
     </DataTable>
 
-    <Dialog :open="Boolean(activeDetail)" @update:open="(open) => !open && (activeDetail = null)">
+    <Dialog v-model:open="detailOpen">
       <DialogContent v-if="activeDetail" class="sm:max-w-lg">
         <DialogHeader>
           <div class="mb-1 flex items-center gap-2">
@@ -426,7 +427,7 @@ function handleJumpToLink(linkUrl: string) {
           </DialogDescription>
         </DialogHeader>
         <div
-          class="whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
+          class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
         >
           {{ activeDetail.content }}
         </div>
@@ -440,7 +441,7 @@ function handleJumpToLink(linkUrl: string) {
             <ExternalLink class="size-3.5" aria-hidden="true" />
             <span>{{ t('notifications.openLink') }}</span>
           </Button>
-          <Button @click="activeDetail = null">{{ t('common.close') }}</Button>
+          <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

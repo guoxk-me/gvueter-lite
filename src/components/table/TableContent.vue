@@ -282,7 +282,8 @@ async function toggleColumnPin(column: DataTableColumn<T>, side: 'left' | 'right
     ?.focus();
 }
 
-// AI modified: only data rows bind contextMenuRow; closing or right-clicking outside clears it.
+// AI modified: retain the targeted row through dismissal; non-row events never reuse a previous target.
+const isContextMenuOpen = shallowRef(false);
 const contextMenuRow = shallowRef<T | null>(null);
 function onBodyContextMenu(event: MouseEvent) {
   const target = event.target instanceof Element ? event.target : null;
@@ -746,11 +747,8 @@ function nextSortLabel(column: DataTableColumn<T>) {
         </TableBody>
         <ContextMenu
           v-else
-          @update:open="
-            (open) => {
-              if (!open) contextMenuRow = null;
-            }
-          "
+          :open="isContextMenuOpen"
+          @update:open="isContextMenuOpen = $event && contextMenuRow !== null"
         >
           <ContextMenuTrigger as-child :disabled="!slots['row-context-menu']" class="select-text">
             <TableBody @contextmenu="onBodyContextMenu">
@@ -1038,8 +1036,11 @@ function nextSortLabel(column: DataTableColumn<T>) {
               </template>
             </TableBody>
           </ContextMenuTrigger>
-          <ContextMenuContent v-if="slots['row-context-menu'] && contextMenuRow">
-            <slot name="row-context-menu" :row="contextMenuRow" />
+          <ContextMenuContent
+            v-if="slots['row-context-menu']"
+            @close-auto-focus="!isContextMenuOpen && (contextMenuRow = null)"
+          >
+            <slot v-if="contextMenuRow" name="row-context-menu" :row="contextMenuRow" />
           </ContextMenuContent>
         </ContextMenu>
         <TableFooter

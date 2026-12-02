@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { computed, ref, shallowRef, watch } from 'vue';
+import { LoaderCircle } from '@lucide/vue';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -44,6 +45,7 @@ useTabModal(open);
 const preview = shallowRef<ImportPreview<T>[]>([]);
 const report = shallowRef<BatchReport>();
 const busy = ref(false);
+const isDownloading = ref(false);
 const message = ref('');
 const filename = ref('');
 const filter = ref('all');
@@ -63,7 +65,9 @@ function rowError(row: ImportPreview<T>) {
     .filter(Boolean)
     .join(' · ');
 }
-watch(open, () => {
+// AI modified: reset on entry so the last preview remains visible throughout dismissal.
+watch(open, (isOpen) => {
+  if (!isOpen) return;
   preview.value = [];
   report.value = undefined;
   message.value = '';
@@ -72,7 +76,7 @@ watch(open, () => {
 });
 async function selectFile(files: File[]) {
   const file = files[0];
-  if (!file || busy.value) return;
+  if (!file || busy.value || isDownloading.value) return;
   busy.value = true;
   message.value = '';
   report.value = undefined;
@@ -92,6 +96,8 @@ async function selectFile(files: File[]) {
   }
 }
 async function download(errorsOnly: boolean) {
+  if (isDownloading.value || busy.value) return;
+  isDownloading.value = true;
   try {
     const headers = props.columns.map(title);
     const rows: string[][] = [];
@@ -108,10 +114,12 @@ async function download(errorsOnly: boolean) {
     );
   } catch (error) {
     message.value = error instanceof Error ? error.message : t('imports.format');
+  } finally {
+    isDownloading.value = false;
   }
 }
 async function submit() {
-  if (busy.value || report.value || !valid.value.length) return;
+  if (busy.value || isDownloading.value || report.value || !valid.value.length) return;
   busy.value = true;
   message.value = '';
   try {
@@ -130,10 +138,14 @@ async function submit() {
     :open="open"
     @update:open="
       (next) => {
-        if (!busy) open = next;
+        if (!busy && !isDownloading) open = next;
       }
     "
-    ><DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
+    ><DialogContent
+      :show-close-button="!busy && !isDownloading"
+      @close-auto-focus="!open && (report = undefined)"
+      class="max-h-[90dvh] overflow-y-auto sm:max-w-4xl"
+    >
       <DialogHeader
         ><DialogTitle>{{ t('imports.title') }}</DialogTitle
         ><DialogDescription>{{ t('imports.hint') }}</DialogDescription></DialogHeader
@@ -148,14 +160,16 @@ async function submit() {
             ><SelectItem value="xlsx">Excel</SelectItem
             ><SelectItem value="csv">CSV</SelectItem></SelectContent
           ></Select
-        ><Button variant="outline" @click="download(false)">{{ t('imports.template') }}</Button>
+        ><Button variant="outline" :disabled="isDownloading || busy" @click="download(false)">{{
+          t('imports.template')
+        }}</Button>
       </div>
       <FileUploadTrigger
         :label="t('imports.select')"
         :hint="filename"
         accept=".csv,.xlsx"
         :multiple="false"
-        :disabled="busy"
+        :disabled="busy || isDownloading"
         @files-selected="selectFile"
       />
       <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
@@ -178,9 +192,14 @@ async function submit() {
               ><SelectItem value="errors">{{ t('imports.errors') }}</SelectItem></SelectContent
             ></Select
           >
-          <Button v-if="invalid.length" variant="outline" size="sm" @click="download(true)">{{
-            t('imports.errorReport')
-          }}</Button>
+          <Button
+            v-if="invalid.length"
+            variant="outline"
+            size="sm"
+            :disabled="isDownloading || busy"
+            @click="download(true)"
+            >{{ t('imports.errorReport') }}</Button
+          >
         </div>
         <div class="max-h-64 overflow-auto">
           <Table
@@ -220,12 +239,17 @@ async function submit() {
         >
       </div>
       <DialogFooter
-        ><Button variant="outline" :disabled="busy" @click="open = false">{{
+        ><Button variant="outline" :disabled="busy || isDownloading" @click="open = false">{{
           t('imports.close')
         }}</Button
-        ><Button :disabled="busy || !valid.length || !!report" @click="submit">{{
-          t('imports.submit')
-        }}</Button></DialogFooter
+        ><Button :disabled="busy || isDownloading || !valid.length || !!report" @click="submit">
+          <LoaderCircle
+            v-if="busy"
+            class="size-4 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+          {{ busy ? t('table.batch.pending') : t('imports.submit') }}</Button
+        ></DialogFooter
       >
     </DialogContent></Dialog
   >

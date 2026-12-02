@@ -1044,7 +1044,7 @@ defineExpose({
         :is-dirty="isDirty"
         :dirty-field-names="dirtyFieldNames"
       >
-        <div class="flex justify-end gap-2">
+        <div data-slot="form-actions" class="flex justify-end gap-2">
           <Button
             type="button"
             variant="outline"

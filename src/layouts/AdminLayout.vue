@@ -106,7 +106,12 @@ useEventListener(document, 'keydown', (event) => {
     (event.metaKey || event.ctrlKey) &&
     event.key.toLowerCase() === 'k' &&
     !isNavigationOpen.value &&
-    !isPreferencesOpen.value
+    !isPreferencesOpen.value &&
+    // AI modified: open editors and confirmation dialogs own their keyboard shortcuts.
+    !modalTabs.value.size &&
+    !document.querySelector(
+      '[role="dialog"]:not([data-slot="popover-content"]):not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])',
+    )
   ) {
     event.preventDefault();
     isSearchOpen.value = true;

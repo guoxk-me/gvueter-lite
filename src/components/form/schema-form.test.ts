@@ -42,6 +42,75 @@ test('validation focuses editable errors and false survives submission', async (
   expect(save).toHaveBeenCalledWith({ name: '新姓名', enabled: false });
   expect(handle.isDirty).toBe(false);
 });
+test('PIN and checkbox groups only validate after focus leaves the whole field', async () => {
+  const wrapper = form({
+    initialValues: { pin: '', channels: [] },
+    fields: [
+      {
+        name: 'pin',
+        label: '验证码',
+        control: 'pin-input',
+        props: { length: 4 },
+        rule: z.string().length(4, '验证码尚未填完'),
+      },
+      {
+        name: 'channels',
+        label: '渠道',
+        control: 'checkbox-group',
+        props: {
+          options: [
+            { label: '一', value: 'one' },
+            { label: '二', value: 'two' },
+          ],
+        },
+        rule: z.array(z.string()).min(1, '请选择渠道'),
+      },
+    ],
+    submit: vi.fn(),
+  });
+  const pins = wrapper.findAll<HTMLInputElement>('[data-slot="field-pin-input-wrap"] input');
+  const channels = wrapper.findAll<HTMLElement>('[role="checkbox"]');
+  pins[0]!.element.focus();
+  await pins[0]!.setValue('1');
+  pins[1]!.element.focus();
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  channels[0]!.element.focus();
+  channels[1]!.element.focus();
+  await flushPromises();
+  expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual([
+    '验证码尚未填完',
+  ]);
+  wrapper.get<HTMLElement>('button[type="submit"]').element.focus();
+  await flushPromises();
+  expect(wrapper.text()).toContain('请选择渠道');
+});
+
+test('opening a portalled searchable select does not mark its empty field invalid', async () => {
+  const wrapper = form({
+    initialValues: { choice: '' },
+    fields: [
+      {
+        name: 'choice',
+        label: '选择',
+        control: 'select',
+        props: { searchable: true, options: [{ label: '一', value: 'one' }] },
+        rule: z.string().min(1, '请选择一项'),
+      },
+    ],
+    submit: vi.fn(),
+  });
+  const trigger = wrapper.get<HTMLElement>('[role="combobox"]');
+  trigger.element.focus();
+  await trigger.trigger('click');
+  await flushPromises();
+  const search = document.querySelector<HTMLInputElement>('[data-combobox-popup] input');
+  expect(search).not.toBeNull();
+  search!.focus();
+  await flushPromises();
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+});
+
 test('conditional fields omit nested values while readonly values remain', async () => {
   const save = vi.fn(async (values: unknown) => values);
   const wrapper = form({

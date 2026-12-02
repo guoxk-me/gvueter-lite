@@ -116,3 +116,36 @@ test('narrow and short login viewports keep controls accessible without horizont
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('a slow destination keeps successful login busy without showing a password error', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'development', 'Requires the development login gateway.');
+  let releaseDestination!: () => void;
+  const destination = new Promise<void>((resolve) => {
+    releaseDestination = resolve;
+  });
+  const requested = page.waitForRequest((url) =>
+    new URL(url.url()).pathname.endsWith('/HomePage.vue'),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/HomePage.vue'),
+    async (route) => {
+      await destination;
+      await route.continue();
+    },
+  );
+  try {
+    await page.goto('/login');
+    await page.locator('#login-username').fill('admin');
+    await page.locator('#login-password').fill('123456');
+    await page.getByRole('button', { name: '登录', exact: true }).click();
+    await requested;
+    await expect(page.locator('#login-password')).toHaveValue('123456');
+    await expect(page.locator('#login-password-error')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '登录中…' })).toBeDisabled();
+  } finally {
+    releaseDestination();
+  }
+  await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
+});

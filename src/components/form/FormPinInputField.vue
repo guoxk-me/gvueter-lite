@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal PinInput / OTP control for SchemaForm backed by shadcn-vue PinInput.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { PinInput, PinInputGroup, PinInputSlot } from '@/components/ui/pin-input';
 import type { FieldContext } from './types';
@@ -23,6 +24,7 @@ const props = withDefaults(
 );
 
 const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 
 const isDisabled = computed(
   () => props.context.disabled || props.context.readonly || props.context.isSubmitting,
@@ -78,7 +80,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-pin-input-wrap" class="min-w-0">
+  <div ref="root" @focusout="onFocusOut" data-slot="field-pin-input-wrap" class="min-w-0">
     <PinInput
       :id="context.inputId"
       :model-value="slots"
@@ -96,7 +98,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           :index="index - 1"
           :aria-invalid="Boolean(context.errors.length)"
           :aria-describedby="describedBy"
-          @blur="context.blur"
         />
       </PinInputGroup>
     </PinInput>

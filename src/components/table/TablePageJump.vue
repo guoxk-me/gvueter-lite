@@ -28,7 +28,14 @@ function jump(page: number) {
 
 <template>
   <!-- AI modified: use the existing page indicator as the entry point so short screens keep a compact footer. -->
-  <Popover v-model:open="isOpen" @update:open="target = String(page)">
+  <Popover
+    v-model:open="isOpen"
+    @update:open="
+      (open) => {
+        if (open) target = String(page);
+      }
+    "
+  >
     <PopoverTrigger as-child
       ><Button
         size="sm"

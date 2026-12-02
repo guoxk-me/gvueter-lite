@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal TreeSelect control supporting single/multi selection, keyword search, onlyLeaf, and string/number IDs.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { ChevronDown, ChevronRight, X } from '@lucide/vue';
 
@@ -56,6 +57,7 @@ const props = withDefaults(
 
 const root = useTemplateRef<HTMLElement>('root');
 const isOpen = shallowRef(false);
+const { onFocusOut, afterPickerClose } = useFieldFocus(root, () => props.context.blur(), isOpen);
 const keyword = shallowRef('');
 const expandedKeys = shallowRef<ReadonlySet<string>>(new Set());
 let hasOpened = false;
@@ -234,7 +236,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-tree-select-wrap" class="min-w-0">
+  <div ref="root" @focusout="onFocusOut" data-slot="field-tree-select-wrap" class="min-w-0">
     <Popover v-model:open="isOpen">
       <PopoverTrigger as-child>
         <Button
@@ -247,7 +249,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           :aria-invalid="Boolean(context.errors.length)"
           :aria-describedby="describedBy"
           class="h-8 w-full min-w-0 justify-between gap-1.5 rounded-lg border border-transparent py-2 pr-2 pl-2.5 text-sm font-normal"
-          @blur="context.blur"
           @keydown.down.prevent="isOpen = !isDisabled"
           @keydown.up.prevent="isOpen = !isDisabled"
         >
@@ -268,6 +269,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        @close-auto-focus="afterPickerClose"
         data-tree-select-popup
         align="start"
         :collision-padding="8"

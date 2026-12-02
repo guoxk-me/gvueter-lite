@@ -53,23 +53,33 @@ const policy = computed(() => policyQuery.data.value?.upload);
 const isUploading = computed(() => activeUpload.value !== null);
 const remainingFiles = shallowRef<File[]>([]);
 const uploadFailure = shallowRef('');
+const uploadProgress = shallowRef(0);
+function clearUploadFeedback() {
+  remainingFiles.value = [];
+  uploadFailure.value = '';
+  uploadProgress.value = 0;
+}
+function openUpload() {
+  clearUploadFeedback();
+  uploadDialogOpen.value = true;
+}
 
 // AI modified: discard the old account's queue and stop in-flight transfers on exit.
 function cancelUploads() {
   activeUpload.value?.abort();
   activeUpload.value = null;
-  remainingFiles.value = [];
-  uploadFailure.value = '';
+  clearUploadFeedback();
 }
 onScopeDispose(cancelUploads);
 watch(runtime.generation, cancelUploads, { flush: 'sync' });
-const uploadProgress = shallowRef(0);
+const previewOpen = shallowRef(false);
 const previewFile = shallowRef<StoredFile | null>(null);
 
-useTabModal(computed(() => uploadDialogOpen.value || !!previewFile.value));
+useTabModal(computed(() => uploadDialogOpen.value || previewOpen.value));
 watch(
   runtime.generation,
   () => {
+    previewOpen.value = false;
     previewFile.value = null;
     uploadDialogOpen.value = false;
   },
@@ -225,6 +235,14 @@ async function handleFilesSelected(files: File[]) {
     });
     return;
   }
+  const unsupported = files.find(
+    (file) => !uploadPolicy.allowedMimeTypes.includes(file.type.toLowerCase()),
+  );
+  if (unsupported) {
+    remainingFiles.value = [];
+    uploadFailure.value = t('pages.system.files.typeNotAllowed', { name: unsupported.name });
+    return;
+  }
   const batch = new AbortController();
   activeUpload.value = batch;
   remainingFiles.value = [];
@@ -234,9 +252,6 @@ async function handleFilesSelected(files: File[]) {
   try {
     for (const file of files) {
       batch.signal.throwIfAborted();
-      if (!uploadPolicy.allowedMimeTypes.includes(file.type.toLowerCase())) {
-        throw new Error(t('pages.system.files.typeNotAllowed', { name: file.name }));
-      }
       await confirmWrite(
         runtime,
         'upload-file',
@@ -316,6 +331,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       label: t('pages.system.files.actions.preview'),
       onClick: () => {
         previewFile.value = row;
+        previewOpen.value = true;
       },
     },
     {
@@ -363,7 +379,7 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
       <template #toolbar>
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
           <p class="shrink-0 text-sm font-semibold">{{ t('nav.pages.files') }}</p>
-          <Button size="sm" class="gap-1.5" @click="uploadDialogOpen = true">
+          <Button size="sm" class="gap-1.5" @click="openUpload">
             <Upload class="size-4" aria-hidden="true" />
             <span>{{ t('pages.system.files.uploadButton') }}</span>
           </Button>
@@ -420,7 +436,11 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
         }
       "
     >
-      <DialogContent class="sm:max-w-md" :show-close-button="!isUploading">
+      <DialogContent
+        class="sm:max-w-md"
+        :show-close-button="!isUploading"
+        @close-auto-focus="!uploadDialogOpen && clearUploadFeedback()"
+      >
         <DialogHeader>
           <DialogTitle>{{ t('pages.system.files.uploadDialogTitle') }}</DialogTitle>
           <DialogDescription>
@@ -440,13 +460,23 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
             :hint="t('pages.system.files.dropzoneHint')"
             @files-selected="handleFilesSelected"
           />
-          <div v-if="policyQuery.isError.value" class="flex items-center justify-between gap-2">
+          <div
+            v-if="
+              policyQuery.isError.value ||
+              (policyQuery.isPending.value && policyQuery.isFetched.value)
+            "
+            class="flex items-center justify-between gap-2"
+          >
             <p role="alert" class="text-sm text-destructive">
               {{ t('pages.system.files.policyFailed') }}
             </p>
-            <Button variant="outline" size="sm" @click="policyQuery.refetch()">{{
-              t('common.retry')
-            }}</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="policyQuery.isFetching.value"
+              @click="policyQuery.refetch()"
+              >{{ t('common.retry') }}</Button
+            >
           </div>
           <div v-if="uploadFailure" class="space-y-2">
             <p role="alert" class="text-sm text-destructive">{{ uploadFailure }}</p>
@@ -484,9 +514,11 @@ function getRowActions(row: StoredFile): readonly TableRowAction[] {
     <FilePreviewDialog
       v-if="previewFile"
       :key="previewFile.id"
+      :open="previewOpen"
       :file="previewFile"
       :size-label="formatBytes(previewFile.sizeBytes)"
-      @close="previewFile = null"
+      @close="previewOpen = false"
+      @closed="!previewOpen && (previewFile = null)"
       @copy-link="copyFileUrl(previewFile)"
       @download="downloadFile(previewFile)"
     />

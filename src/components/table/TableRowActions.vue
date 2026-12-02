@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,11 +25,15 @@ const hasConfirmableActions = computed(() =>
   visibleActions.value.some((action) => Boolean(action.confirm)),
 );
 
-// AI modified: keep only the action ID; confirmation re-reads the latest definition before writing.
-const pendingId = shallowRef<string | null>(null);
-const pendingConfirm = computed(
-  () => props.actions.find((action) => action.id === pendingId.value) ?? null,
+// AI modified: keep the presentation stable during dismissal, but authorize clicks against the latest action.
+const confirmOpen = shallowRef(false);
+const confirmSnapshot = shallowRef<TableRowAction | null>(null);
+const pendingConfirm = computed(() =>
+  props.actions.find((action) => action.id === confirmSnapshot.value?.id),
 );
+watch(pendingConfirm, (action) => {
+  if (confirmOpen.value && action) confirmSnapshot.value = action;
+});
 const isRunning = shallowRef(false);
 const error = shallowRef('');
 let mounted = true;
@@ -53,7 +57,8 @@ async function runAction(action: TableRowAction) {
   if (!isAvailable(action) || isRunning.value) return;
   if (action.confirm) {
     error.value = '';
-    pendingId.value = action.id;
+    confirmSnapshot.value = action;
+    confirmOpen.value = true;
     return;
   }
   let result: void | Promise<void>;
@@ -77,13 +82,12 @@ async function runAction(action: TableRowAction) {
 
 function closeConfirm() {
   if (isRunning.value) return;
-  pendingId.value = null;
-  error.value = '';
+  confirmOpen.value = false;
 }
 
 async function confirmAction() {
-  if (!pendingId.value || isRunning.value) return;
-  const action = props.actions.find((entry) => entry.id === pendingId.value);
+  if (!confirmOpen.value || isRunning.value) return;
+  const action = pendingConfirm.value;
   // AI modified: a background refresh may hide or disable the action while the dialog is open.
   if (!isAvailable(action)) {
     error.value = t('table.rowActions.unavailable');
@@ -93,7 +97,7 @@ async function confirmAction() {
   error.value = '';
   try {
     await action.onClick();
-    if (mounted) pendingId.value = null;
+    if (mounted) confirmOpen.value = false;
   } catch (cause) {
     if (mounted) error.value = failureMessage(cause);
   } finally {
@@ -122,26 +126,26 @@ async function confirmAction() {
       {{ action.label }}
     </Button>
     <AlertDialog
-      v-if="hasConfirmableActions || pendingId"
-      :open="Boolean(pendingId)"
+      v-if="hasConfirmableActions || confirmSnapshot"
+      :open="confirmOpen"
       @update:open="
         (open) => {
           if (!open) closeConfirm();
         }
       "
     >
-      <AlertDialogContent>
+      <AlertDialogContent @close-auto-focus="!confirmOpen && (confirmSnapshot = null)">
         <AlertDialogHeader>
-          <AlertDialogTitle>{{ pendingConfirm?.confirm?.title }}</AlertDialogTitle>
-          <AlertDialogDescription v-if="pendingConfirm?.confirm?.description">
-            {{ pendingConfirm.confirm.description }}
+          <AlertDialogTitle>{{ confirmSnapshot?.confirm?.title }}</AlertDialogTitle>
+          <AlertDialogDescription v-if="confirmSnapshot?.confirm?.description">
+            {{ confirmSnapshot.confirm.description }}
           </AlertDialogDescription>
           <AlertDialogDescription v-else class="sr-only">
-            {{ pendingConfirm?.confirm?.title }}
+            {{ confirmSnapshot?.confirm?.title }}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <p
-          v-if="error || (!isRunning && !isAvailable(pendingConfirm))"
+          v-if="confirmOpen && (error || (!isRunning && !isAvailable(pendingConfirm)))"
           role="alert"
           class="text-sm text-destructive"
         >
@@ -153,15 +157,15 @@ async function confirmAction() {
           </Button>
           <Button
             type="button"
-            :variant="pendingConfirm?.variant === 'destructive' ? 'destructive' : 'default'"
+            :variant="confirmSnapshot?.variant === 'destructive' ? 'destructive' : 'default'"
             :disabled="isRunning || !isAvailable(pendingConfirm)"
             @click="confirmAction"
           >
             {{
               isRunning
                 ? t('table.rowActions.pending')
-                : (pendingConfirm?.confirm?.confirmLabel ??
-                  t('table.rowActions.confirmAction', { label: pendingConfirm?.label ?? '' }))
+                : (confirmSnapshot?.confirm?.confirmLabel ??
+                  t('table.rowActions.confirmAction', { label: confirmSnapshot?.label ?? '' }))
             }}
           </Button>
         </AlertDialogFooter>

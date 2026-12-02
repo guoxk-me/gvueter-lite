@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { LoaderCircle } from '@lucide/vue';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useQuery } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -64,6 +66,9 @@ const saving = ref(false);
 const resetting = ref(false);
 const tab = ref('site');
 const errors = ref<string[]>([]);
+function clearFieldError(key: string) {
+  if (errors.value.includes(key)) errors.value = errors.value.filter((field) => field !== key);
+}
 const siteFields = ['siteName', 'siteEdition', 'siteDescription', 'logoUrl', 'footerText'] as const;
 const securityBounds = {
   sessionIdleTimeoutMinutes: [5, 1440],
@@ -72,7 +77,7 @@ const securityBounds = {
   maxLoginFailures: [1, 50],
 } as const;
 async function save() {
-  if (saving.value || !dirty.value) return;
+  if (saving.value || readingLogo.value || !dirty.value) return;
   const checked = settingsSchema.safeParse(draft.value);
   errors.value = checked.success
     ? []
@@ -101,7 +106,11 @@ async function save() {
     saving.value = false;
   }
 }
+// AI modified: stale file reads must never overwrite the latest logo selection or reset.
+let logoReadVersion = 0;
 function reset() {
+  logoReadVersion++;
+  readingLogo.value = false;
   if (query.data.value) draft.value = JSON.parse(JSON.stringify(query.data.value.defaults));
   errors.value = [];
 }
@@ -109,6 +118,7 @@ const readingLogo = ref(false);
 async function chooseLogo(files: File[]) {
   const file = files[0];
   if (!file || !draft.value) return;
+  const version = ++logoReadVersion;
   readingLogo.value = true;
   try {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 32768)
@@ -121,11 +131,14 @@ async function chooseLogo(files: File[]) {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(file);
     });
-    draft.value.site.logoUrl = source;
+    if (version === logoReadVersion) {
+      draft.value.site.logoUrl = source;
+      clearFieldError('logoUrl');
+    }
   } catch {
-    toast.error(label('logoHint'));
+    if (version === logoReadVersion) toast.error(label('logoHint'));
   } finally {
-    readingLogo.value = false;
+    if (version === logoReadVersion) readingLogo.value = false;
   }
 }
 function toggleMime(mime: string, enabled: boolean | string) {
@@ -134,13 +147,25 @@ function toggleMime(mime: string, enabled: boolean | string) {
   if (enabled === true) types.add(mime);
   else types.delete(mime);
   draft.value.upload.allowedMimeTypes = [...types];
+  clearFieldError('allowedMimeTypes');
 }
 </script>
 <template>
   <section class="w-full rounded-xl border bg-card p-4 text-card-foreground md:p-6">
-    <Button v-if="query.isError.value && !draft" variant="outline" @click="query.refetch()">{{
-      label('retry')
-    }}</Button>
+    <Skeleton
+      v-if="query.isPending.value && !query.isFetched.value && !draft"
+      class="h-56 w-full"
+    />
+    <div
+      v-else-if="query.isError.value || (query.isPending.value && query.isFetched.value)"
+      role="alert"
+      class="flex items-center gap-3"
+    >
+      {{ t('form.loadFailed') }}
+      <Button variant="outline" :disabled="query.isFetching.value" @click="query.refetch()">{{
+        label('retry')
+      }}</Button>
+    </div>
     <Tabs v-if="draft" v-model="tab">
       <TabsList class="flex flex-wrap gap-1 border-b pb-2"
         ><TabsTrigger
@@ -160,7 +185,10 @@ function toggleMime(mime: string, enabled: boolean | string) {
               :model-value="
                 key === 'logoUrl' && draft.site.logoUrl.startsWith('data:') ? '' : draft.site[key]
               "
-              @update:model-value="draft.site[key] = String($event)"
+              @update:model-value="
+                draft.site[key] = String($event);
+                clearFieldError(key);
+              "
               :aria-invalid="errors.includes(key)"
             />
           </div>
@@ -176,7 +204,10 @@ function toggleMime(mime: string, enabled: boolean | string) {
             <img :src="draft.site.logoUrl" alt="" class="size-10 object-contain" /><Button
               variant="ghost"
               size="sm"
-              @click="draft.site.logoUrl = ''"
+              @click="
+                draft.site.logoUrl = '';
+                clearFieldError('logoUrl');
+              "
               >{{ label('clearLogo') }}</Button
             >
           </div>
@@ -186,11 +217,25 @@ function toggleMime(mime: string, enabled: boolean | string) {
             <FieldLabel :for="key">{{ label(key) }}</FieldLabel
             ><NumberField
               :model-value="draft.security[key]"
-              @update:model-value="draft.security[key] = $event ?? NaN"
+              @update:model-value="
+                draft.security[key] = $event ?? NaN;
+                clearFieldError(key);
+              "
               :min="bounds[0]"
               :max="bounds[1]"
-              ><NumberFieldInput :id="key"
+              ><NumberFieldInput
+                :id="key"
+                :aria-invalid="errors.includes(key)"
+                :aria-describedby="errors.includes(key) ? key + '-error' : undefined"
             /></NumberField>
+            <p
+              v-if="errors.includes(key)"
+              :id="key + '-error'"
+              role="alert"
+              class="text-xs text-destructive"
+            >
+              {{ t('managementFeedback.numberBounds', { min: bounds[0], max: bounds[1] }) }}
+            </p>
           </div>
           <FieldSet class="border-t pt-4"
             ><FieldLegend>{{ label('security') }}</FieldLegend
@@ -202,12 +247,33 @@ function toggleMime(mime: string, enabled: boolean | string) {
           ><FieldLabel for="maxFileSizeMb">{{ label('maxFileSizeMb') }}</FieldLabel
           ><NumberField
             :model-value="draft.upload.maxFileSizeMb"
-            @update:model-value="draft.upload.maxFileSizeMb = $event ?? NaN"
+            @update:model-value="
+              draft.upload.maxFileSizeMb = $event ?? NaN;
+              clearFieldError('maxFileSizeMb');
+            "
             :min="1"
             :max="query.data.value?.defaults.upload.maxFileSizeMb"
-            ><NumberFieldInput id="maxFileSizeMb"
+            ><NumberFieldInput
+              id="maxFileSizeMb"
+              :aria-invalid="errors.includes('maxFileSizeMb')"
+              :aria-describedby="errors.includes('maxFileSizeMb') ? 'size-error' : undefined"
           /></NumberField>
+          <p
+            v-if="errors.includes('maxFileSizeMb')"
+            id="size-error"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{
+              t('managementFeedback.numberBounds', {
+                min: 1,
+                max: query.data.value?.defaults.upload.maxFileSizeMb,
+              })
+            }}
+          </p>
           <FieldSet
+            :aria-invalid="errors.includes('allowedMimeTypes')"
+            :aria-describedby="errors.includes('allowedMimeTypes') ? 'mime-error' : undefined"
             ><FieldLegend>{{ label('allowedMimeTypes') }}</FieldLegend
             ><FieldLabel
               v-for="mime in query.data.value?.defaults.upload.allowedMimeTypes"
@@ -217,15 +283,24 @@ function toggleMime(mime: string, enabled: boolean | string) {
                 :model-value="draft.upload.allowedMimeTypes.includes(mime)"
                 @update:model-value="toggleMime(mime, $event)"
               />{{ mime }}</FieldLabel
-            ></FieldSet
+            >
+            <p
+              v-if="errors.includes('allowedMimeTypes')"
+              id="mime-error"
+              role="alert"
+              class="text-xs text-destructive"
+            >
+              {{ t('managementFeedback.chooseMime') }}
+            </p></FieldSet
           >
         </TabsContent>
       </fieldset>
       <div class="flex gap-2 border-t pt-4">
-        <Button :disabled="saving || readingLogo || !dirty" @click="save">{{
-          label('save')
-        }}</Button
-        ><Button variant="outline" :disabled="saving" @click="resetting = true">{{
+        <Button :disabled="saving || readingLogo || !dirty" @click="save"
+          ><LoaderCircle v-if="saving" class="size-4 animate-spin" aria-hidden="true" />{{
+            saving ? t('common.saving') : label('save')
+          }}</Button
+        ><Button variant="outline" :disabled="saving || readingLogo" @click="resetting = true">{{
           label('reset')
         }}</Button>
       </div>

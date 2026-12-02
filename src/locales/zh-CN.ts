@@ -1,6 +1,11 @@
 import type { LocaleMessages } from './types.ts';
 
 export const zhCN = {
+  managementFeedback: {
+    exporting: '导出中…',
+    numberBounds: '请输入 {min} 至 {max} 范围内的数值。',
+    chooseMime: '至少选择一种文件类型。',
+  },
   moduleActions: { create: '新增', edit: '编辑', remove: '删除', confirm: '确认删除这条记录？' },
   common: {
     confirm: '确认',

@@ -111,6 +111,22 @@ function create(gateway: SessionGateway, storage = memoryStorage()) {
   return session;
 }
 
+test.each(['expired', 'changed', 'pending logout', 'background verification'])(
+  'a recent login cannot skip verification after %s',
+  async (reason) => {
+    vi.useFakeTimers();
+    const storage = memoryStorage();
+    const session = create(gateway({ restore: async () => null }), storage);
+    await session.restore();
+    expect(await session.login(credentials)).toBe(true);
+    if (reason === 'expired') vi.advanceTimersByTime(1500);
+    if (reason === 'changed') session.changedElsewhere();
+    if (reason === 'pending logout') storage.setItem(logoutPendingKey, 'another-context');
+    if (reason === 'background verification') await session.restore(true);
+    expect(session.consumeEntrySession()).toBe(false);
+  },
+);
+
 test('concurrent restoration shares one request and never exposes an unknown identity', async () => {
   let resolve!: (account: AccountSession) => void;
   const restore = vi.fn(

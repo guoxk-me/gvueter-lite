@@ -50,6 +50,28 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       : null,
   );
   let generation = 0;
+  let entrySession: { context: string; deadline: number } | undefined;
+
+  // AI modified: only the immediate entry navigation may reuse a credential response.
+  function rememberEntrySession(session: AccountSession) {
+    entrySession = {
+      context: session.authContext,
+      deadline: Math.min(Date.now() + 1500, session.expiresAt),
+    };
+  }
+
+  function consumeEntrySession() {
+    const entry = entrySession;
+    entrySession = undefined;
+    if (!entry || entry.deadline <= Date.now() || entry.context !== identity.value?.context)
+      return false;
+    try {
+      return !readPending();
+    } catch {
+      return false;
+    }
+  }
+
   let pendingContext: string | null = null;
   let controller: AbortController | undefined;
   let restoration: Promise<void> | undefined;
@@ -57,6 +79,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
 
   let accountRequests = new AbortController();
   function clearAccount() {
+    entrySession = undefined;
     accountRequests.abort();
     accountRequests = new AbortController();
     generation++;
@@ -103,6 +126,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     if (restoration) return restoration;
     if (['signing-out', 'logout-pending', 'changed'].includes(status.value)) return;
     if (!force && status.value !== 'unknown') return;
+    entrySession = undefined;
     try {
       pendingContext = readPending();
       if (pendingContext) {
@@ -170,6 +194,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       if (pendingContext && readPending() === pendingContext) storage?.removeItem(logoutPendingKey);
       pendingContext = null;
       accept(session);
+      rememberEntrySession(session);
       announce();
       return true;
     } catch (error) {
@@ -275,6 +300,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       accountRequests.signal,
     );
     acceptAccountUpdate(updated, current, turn);
+    rememberEntrySession(updated);
     announce();
     return updated;
   }
@@ -303,6 +329,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     isSigningIn: readonly(isSigningIn),
     identity,
     can,
+    consumeEntrySession,
     restore,
     login,
     cancelLogin,

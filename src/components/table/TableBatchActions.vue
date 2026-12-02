@@ -50,10 +50,7 @@ function isActionEnabled(action: TableBatchAction<T>) {
 function setDialogOpen(open: boolean) {
   if (isPending.value) return;
   isOpen.value = open;
-  if (!open) {
-    choice.value = undefined;
-    error.value = '';
-  }
+  // AI modified: retain the chosen action until the closing dialog releases focus.
 }
 function choose(action: TableBatchAction<T>) {
   // AI modified: confirm and submit the same eligible IDs even if a background read updates the list.
@@ -66,14 +63,13 @@ function choose(action: TableBatchAction<T>) {
 }
 async function confirm() {
   const target = choice.value;
-  if (!target || isPending.value || props.disabled) return;
+  if (!isOpen.value || !target || isPending.value || props.disabled) return;
   isPending.value = true;
   error.value = '';
   try {
     await target.action.execute(target.ids);
     if (mounted) {
       isOpen.value = false;
-      choice.value = undefined;
       emit('completed', target.ids, target.action.label);
     }
   } catch (cause) {
@@ -169,7 +165,7 @@ async function confirm() {
     </div>
   </div>
   <Dialog :open="isOpen" @update:open="setDialogOpen">
-    <DialogContent :show-close-button="false">
+    <DialogContent :show-close-button="false" @close-auto-focus="!isOpen && (choice = undefined)">
       <DialogHeader>
         <DialogTitle>{{
           choice

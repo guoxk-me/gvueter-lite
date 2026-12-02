@@ -73,6 +73,8 @@ const tableRef = useTemplateRef<DataTableHandle<AdminUser>>('tableRef');
 const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 
+// AI modified: transfer focus to the credential dialog after the drawer restores focus.
+const showPasswordAfterDrawerClose = shallowRef(false);
 const tempPasswordDialogOpen = shallowRef(false);
 const tempPasswordInfo = shallowRef<{
   username: string;
@@ -394,7 +396,6 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
       mode: 'create',
     };
     copied.value = false;
-    tempPasswordDialogOpen.value = true;
     return created.user;
   }
   const updated = await updateUser(String(context.id), {
@@ -407,6 +408,12 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
   await invalidateUsers();
   toast.success(t('pages.system.users.messages.updated'));
   return updated;
+}
+
+function openCreatedPassword() {
+  if (!showPasswordAfterDrawerClose.value) return;
+  showPasswordAfterDrawerClose.value = false;
+  tempPasswordDialogOpen.value = true;
 }
 
 async function invalidateUsers() {
@@ -587,6 +594,8 @@ async function copyTemporaryPassword() {
       :fields="formFields"
       :load="loadUserForm"
       :submit="submitUserForm"
+      @saved="({ context }) => (showPasswordAfterDrawerClose = context.mode === 'create')"
+      @closed="openCreatedPassword"
     />
 
     <Dialog v-model:open="tempPasswordDialogOpen">

@@ -1,30 +1,30 @@
 <script setup lang="ts">
-// AI modified: explicit imports expose dependencies to type and boundary checks.
-import { Button } from '@/components/ui/button';
-
-import { RouterLink } from 'vue-router';
 import { FileQuestionMark } from '@lucide/vue';
-import { useAppI18n } from '../locales';
+import { RouterLink, useRouter } from 'vue-router';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useAppI18n } from '@/locales';
 const { t } = useAppI18n();
-// AI modified: unknown URLs retain the shell without creating a persistent error tab.
+const router = useRouter();
 </script>
 <template>
-  <!-- AI modified: share the empty canvas rhythm without imposing a tall card on short screens. -->
   <section
     :aria-label="t('nav.notFoundRegion')"
-    class="grid flex-1 grid-rows-[minmax(24px,1fr)_auto_minmax(48px,2fr)]"
+    class="mx-auto my-auto w-full max-w-md rounded-xl border bg-card p-3 text-center sm:p-8 shadow-sm"
   >
-    <div class="row-start-2 flex flex-col items-center gap-3 px-4 text-center">
-      <FileQuestionMark
-        :size="28"
-        :stroke-width="1.25"
-        class="text-muted-foreground/70"
-        aria-hidden="true"
-      />
-      <p class="max-w-xs text-[13px] leading-5 text-muted-foreground">
-        {{ t('nav.notFoundDescription') }}
-      </p>
-      <Button as-child class="mt-1 h-11 md:h-9"
+    <div class="mx-auto mb-2 grid size-9 sm:mb-4 sm:size-12 place-items-center rounded-xl bg-muted">
+      <FileQuestionMark aria-hidden="true" class="size-6 text-muted-foreground" />
+    </div>
+    <Badge variant="outline">404</Badge>
+    <p class="my-3 text-sm text-muted-foreground">{{ t('nav.notFoundDescription') }}</p>
+    <div class="mt-3 flex justify-center sm:mt-5 gap-2">
+      <Button
+        v-if="router.options.history.state.back"
+        class="h-11 md:h-9"
+        variant="outline"
+        @click="router.back()"
+        >{{ t('detail.back') }}</Button
+      ><Button as-child class="h-11 md:h-9"
         ><RouterLink to="/">{{ t('nav.backHome') }}</RouterLink></Button
       >
     </div>

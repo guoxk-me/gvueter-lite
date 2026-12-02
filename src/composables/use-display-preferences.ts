@@ -38,7 +38,17 @@ type ViewTransitionDocument = Document & {
   startViewTransition?: (updateCallback: () => void | Promise<void>) => ThemeViewTransition;
 };
 
+export const accentPresets = ['neutral', 'blue', 'emerald', 'violet', 'amber', 'rose'] as const;
+export const uiDensities = ['comfortable', 'compact'] as const;
+export const visualAssistModes = ['none', 'grayscale', 'color-weak'] as const;
+export type AccentPreset = (typeof accentPresets)[number];
+export type UiDensity = (typeof uiDensities)[number];
+export type VisualAssistMode = (typeof visualAssistModes)[number];
+
 export interface StoredDisplayPreferences {
+  accent?: AccentPreset;
+  density?: UiDensity;
+  visualAssist?: VisualAssistMode;
   collapsed?: boolean;
   showTabs?: boolean;
   colorMode?: ColorMode;
@@ -68,6 +78,12 @@ function parseStoredPreferences(raw: string | null): StoredDisplayPreferences {
     if (typeof record.collapsed === 'boolean') overrides.collapsed = record.collapsed;
     if (typeof record.showTabs === 'boolean') overrides.showTabs = record.showTabs;
     if (isColorMode(record.colorMode)) overrides.colorMode = record.colorMode;
+    const accent = accentPresets.find((preset) => preset === record.accent);
+    const density = uiDensities.find((choice) => choice === record.density);
+    const visualAssist = visualAssistModes.find((mode) => mode === record.visualAssist);
+    if (accent) overrides.accent = accent;
+    if (density) overrides.density = density;
+    if (visualAssist) overrides.visualAssist = visualAssist;
     const locale = normalizeLocale(record.locale);
     if (locale && record.locale === locale) overrides.locale = locale;
     return overrides;
@@ -109,6 +125,9 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
 
   explicitOverrides = readOverridesFromStorage();
 
+  const accent = shallowRef<AccentPreset>(explicitOverrides.accent ?? 'neutral');
+  const density = shallowRef<UiDensity>(explicitOverrides.density ?? 'comfortable');
+  const visualAssist = shallowRef<VisualAssistMode>(explicitOverrides.visualAssist ?? 'none');
   const collapsed = shallowRef(explicitOverrides.collapsed ?? false);
   const showTabs = shallowRef(explicitOverrides.showTabs ?? true);
   const colorMode = shallowRef<ColorMode>(explicitOverrides.colorMode ?? 'system');
@@ -202,6 +221,26 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     if (doc) doc.documentElement.lang = resolvedLocale.value;
   }
 
+  // AI modified: write each explicit appearance choice while applying external changes without echoing them.
+  const appearanceStops = (
+    [
+      ['accent', accent],
+      ['density', density],
+      ['visualAssist', visualAssist],
+    ] as const
+  ).map(([key, choice]) =>
+    watch(
+      choice,
+      (selected, previous) => {
+        if (doc) doc.documentElement.dataset[key] = selected;
+        if (previous === undefined || isApplyingExternalUpdate) return;
+        explicitOverrides = { ...explicitOverrides, [key]: selected };
+        persistOverrides();
+      },
+      { immediate: true, flush: 'sync' },
+    ),
+  );
+
   const stopCollapsedWatch = watch(
     collapsed,
     (value) => {
@@ -270,6 +309,9 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     isApplyingExternalUpdate = true;
     try {
       explicitOverrides = nextOverrides;
+      accent.value = nextOverrides.accent ?? 'neutral';
+      density.value = nextOverrides.density ?? 'comfortable';
+      visualAssist.value = nextOverrides.visualAssist ?? 'none';
       collapsed.value = nextOverrides.collapsed ?? false;
       showTabs.value = nextOverrides.showTabs ?? true;
       colorMode.value = nextOverrides.colorMode ?? 'system';
@@ -365,6 +407,9 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     isApplyingExternalUpdate = true;
     try {
       explicitOverrides = {};
+      accent.value = 'neutral';
+      density.value = 'comfortable';
+      visualAssist.value = 'none';
       collapsed.value = false;
       showTabs.value = true;
       colorMode.value = 'system';
@@ -397,6 +442,7 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
       delete doc.documentElement.dataset.themeTransition;
       doc.documentElement.classList.remove('theme-switching');
     }
+    appearanceStops.forEach((stop) => stop());
     stopCollapsedWatch();
     stopShowTabsWatch();
     stopColorModeWatch();
@@ -413,6 +459,9 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
   }
 
   return {
+    accent,
+    density,
+    visualAssist,
     collapsed,
     showTabs,
     colorMode,

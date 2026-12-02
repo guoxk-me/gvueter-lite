@@ -80,9 +80,9 @@ jobs:
       - name: Install the frontend
         working-directory: gvueter-lite
         run: pnpm install --frozen-lockfile
-      - name: Module scaffold and demo cleanup
+      - name: Project initialization, module scaffold and demo cleanup
         working-directory: gvueter-lite
-        run: pnpm exec node --test scripts/scaffold.test.mjs
+        run: pnpm exec node --test scripts/init-project.test.mjs scripts/scaffold.test.mjs
       - name: Full-stack browser smoke
         working-directory: gvueter-lite
         run: |

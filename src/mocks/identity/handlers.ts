@@ -819,6 +819,52 @@ export const identityHandlers = [
     mockBatch(request, String(params.typeId)),
   ),
   ...settingsHandlers,
+  // AI modified: mirror the real monitor's super-admin gate and directory counts.
+  http.get('/api/system/monitor', async ({ request }) => {
+    const denied = await mockAccess(request);
+    if (denied) return denied;
+    if (!(await accessSessionServer((state) => !!state.session?.user.isSuperAdmin)))
+      return fail(403, 'FORBIDDEN', '权限不足');
+    const uptime = Math.floor(performance.now() / 1000);
+    const used = 160 + (uptime % 30);
+    const mib = 1024 ** 2;
+    return HttpResponse.json({
+      data: {
+        capturedAt: nowIso(),
+        runtime: {
+          nodeVersion: 'v24 (demo)',
+          platform: 'linux',
+          arch: 'x64',
+          pid: 42,
+          uptimeSeconds: uptime,
+        },
+        memory: {
+          rssBytes: used * mib,
+          heapUsedBytes: Math.floor(used / 2) * mib,
+          heapTotalBytes: 128 * mib,
+          systemTotalBytes: 4096 * mib,
+          systemFreeBytes: (2800 - used) * mib,
+        },
+        cpu: { cores: 4, loadAverage: [0.32, 0.28, 0.2] },
+        database: {
+          status: 'up',
+          latencyMs: 3,
+          version: '18 (demo)',
+          databaseSizeBytes: 24 * mib,
+          activeConnections: 3,
+          tables: {
+            users: usersStore.length,
+            roles: rolesStore.length,
+            activeSessions: sessionsStore.length,
+            auditLogs: auditLogsStore.length,
+            storedFiles: filesStore.length,
+            departments: departmentsStore.length,
+          },
+        },
+        storage: { driver: 'local', maxFileSizeMb: readMockSettings().upload.maxFileSizeMb },
+      },
+    });
+  }),
   http.get('/api/dashboard/overview', async ({ request }) => {
     const denied = await mockAccess(request);
     if (denied) return denied;
@@ -1060,7 +1106,9 @@ export const identityHandlers = [
     const filtered = [...(await loginEvents()), ...auditLogsStore].filter((item) => {
       if (
         !scope.owns(item.actorUserId) ||
-        (failuresOnly && (item.action !== 'auth.login' || item.status !== 'failure'))
+        (failuresOnly &&
+          (!['auth.login', 'auth.unlock_screen'].includes(item.action) ||
+            item.status !== 'failure'))
       )
         return false;
       if (url.searchParams.get('reason') && item.detail.reason !== url.searchParams.get('reason'))

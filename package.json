@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "init:project": "node scripts/init-project.mjs",
     "gen:module": "node scripts/gen-module.mjs",
     "clean:demo": "node scripts/clean-demo.mjs",
     "dev": "vp dev",

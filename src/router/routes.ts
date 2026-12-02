@@ -19,6 +19,8 @@ export type ShellIcon =
   | 'profile';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
+  | 'nav.pages.detail'
+  | 'nav.pages.monitor'
   | 'nav.pages.charts'
   | 'nav.pages.home'
   | 'nav.pages.notifications'
@@ -167,6 +169,16 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/components/detail',
+    name: 'detail',
+    meta: {
+      titleKey: 'nav.pages.detail',
+      icon: 'components',
+      group: 'components',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
     path: '/system/users',
     name: 'users',
     meta: {
@@ -269,9 +281,22 @@ export const pageRoutes: ShellPage[] = [
       permission: { action: 'manage', subject: 'File' },
     },
   },
+  {
+    path: '/system/monitor',
+    name: 'monitor',
+    meta: {
+      titleKey: 'nav.pages.monitor',
+      icon: 'sessions',
+      group: 'system',
+      keepAlive: true,
+      permission: { superAdminOnly: true },
+    },
+  },
 ];
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
+  detail: () => import('../pages/components/detail/DetailExamplePage.vue'),
+  monitor: () => import('../pages/system/monitor/SystemMonitorPage.vue'),
   charts: () => import('../pages/components/charts/ChartsPage.vue'),
   home: () => import('../pages/home/HomePage.vue'),
   notifications: () => import('../pages/notifications/NotificationsPage.vue'),

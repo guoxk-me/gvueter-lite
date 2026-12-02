@@ -205,7 +205,8 @@
   --card-foreground: #1e1e2a;
   --popover: #ffffff;
   --popover-foreground: #1e1e2a;
-  --primary: #6d5aec;
+  /* AI modified: preserve violet text contrast on both solid and hovered primary actions. */
+  --primary: #624edc;
   --primary-foreground: #ffffff;
   --secondary: #f3f3f7;
   --secondary-foreground: #2a2a3c;
@@ -232,8 +233,8 @@
   --card-foreground: #f1f1f7;
   --popover: #1e1e2b;
   --popover-foreground: #f1f1f7;
-  --primary: #7462ef;
-  --primary-foreground: #ffffff;
+  --primary: #9988f9;
+  --primary-foreground: #171329;
   --secondary: #232332;
   --secondary-foreground: #e4e4ef;
   --muted: #232332;
@@ -402,7 +403,7 @@
 }
 /* AI modified: 200ms makes the entry fade perceptible without movement or an exit wait. */
 .shell-page {
-  animation: shell-page-in 200ms ease-out;
+  animation: shell-page-in 120ms ease-out;
 }
 @keyframes shell-page-in {
   from {
@@ -514,5 +515,73 @@
   .shell-flyout-enter-active,
   .shell-flyout-leave-active {
     transition: none;
+  }
+}
+
+/* AI modified: selected accents reach both authenticated pages and teleported controls. */
+:root[data-accent='blue'] {
+  --preset-hue: 258;
+}
+:root[data-accent='emerald'] {
+  --preset-hue: 163;
+}
+:root[data-accent='violet'] {
+  --preset-hue: 296;
+}
+:root[data-accent='amber'] {
+  --preset-hue: 65;
+}
+:root[data-accent='rose'] {
+  --preset-hue: 14;
+}
+
+:root:is(
+  [data-accent='blue'],
+  [data-accent='emerald'],
+  [data-accent='violet'],
+  [data-accent='amber'],
+  [data-accent='rose']
+) {
+  --preset-primary: oklch(0.48 0.15 var(--preset-hue));
+  --preset-on-primary: oklch(0.99 0 0);
+  --preset-accent: oklch(0.96 0.025 var(--preset-hue));
+  --preset-on-accent: oklch(0.37 0.13 var(--preset-hue));
+  --preset-ring: oklch(0.57 0.15 var(--preset-hue));
+
+  &.dark {
+    --preset-primary: oklch(0.74 0.13 var(--preset-hue));
+    --preset-on-primary: oklch(0.19 0.035 var(--preset-hue));
+    --preset-accent: oklch(0.27 0.065 var(--preset-hue));
+    --preset-on-accent: oklch(0.86 0.085 var(--preset-hue));
+    --preset-ring: oklch(0.71 0.13 var(--preset-hue));
+  }
+  &,
+  & .shell-theme {
+    --primary: var(--preset-primary);
+    --primary-foreground: var(--preset-on-primary);
+    --sidebar-primary: var(--preset-primary);
+    --sidebar-primary-foreground: var(--preset-on-primary);
+    --accent: var(--preset-accent);
+    --accent-foreground: var(--preset-on-accent);
+    --ring: var(--preset-ring);
+  }
+}
+:root[data-density='compact'] .shell-theme {
+  --shell-content-gutter: 12px;
+}
+:root[data-density='compact'] [data-slot='table-cell'] {
+  padding-block: 0.3rem;
+}
+:root[data-visual-assist='grayscale'] {
+  filter: grayscale(1);
+}
+:root[data-visual-assist='color-weak'] {
+  filter: contrast(1.16) saturate(1.18);
+}
+
+@media print {
+  /* AI modified: omit the locked workspace and any content teleported outside the application. */
+  body:has([data-workspace-locked]) {
+    display: none !important;
   }
 }

@@ -205,6 +205,11 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       if (turn === generation) isSigningIn.value = false;
     }
   }
+  async function refreshAfterUnlock(context: string) {
+    // AI modified: a focus check already in flight may still carry the pre-unlock idle deadline.
+    if (restoration) await restoration;
+    if (identity.value?.context === context) await restore(true);
+  }
   function cancelLogin() {
     if (!isSigningIn.value) return;
     clearAccount();
@@ -331,6 +336,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     can,
     consumeEntrySession,
     restore,
+    refreshAfterUnlock,
     login,
     cancelLogin,
     logout,

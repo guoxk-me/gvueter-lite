@@ -4,6 +4,7 @@ import { ApiError, createHttpClient } from '../../http';
 import { auditLogListSchema, type AuditLogList } from '../audit-logs/contracts';
 import {
   authSessionListSchema,
+  verifiedPasswordSchema,
   sessionSchema,
   type AuthSessionList,
   type ChangePasswordInput,
@@ -154,4 +155,16 @@ export function createRealSessionGateway(): SessionGateway {
         signal,
       }),
   };
+}
+
+export function verifyOwnPassword(password: string, context: string, signal: AbortSignal) {
+  return apiClient.post(
+    '/auth/verify-password',
+    { password },
+    {
+      headers: { 'X-Auth-Context': context },
+      signal,
+      schema: verifiedPasswordSchema,
+    },
+  );
 }

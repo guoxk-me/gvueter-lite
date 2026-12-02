@@ -1,3 +1,4 @@
+import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { expect, test, type Page } from '@playwright/test';
 
 const PREFERENCES_KEY = 'gvueter.display-preferences.v1';
@@ -82,7 +83,7 @@ test('header direct toggles and drawer controls update shell, search, tables and
   await expect(page.getByRole('navigation', { name: 'Open pages', exact: true })).toContainText(
     'Basic Table',
   );
-  await expect(page).toHaveTitle('Basic Table · Gvueter Lite');
+  await expect(page).toHaveTitle(`Basic Table · ${brand.name} ${brand.edition}`);
   await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
 
   // Menu search matches translated English labels case-insensitively
@@ -113,11 +114,13 @@ test('header direct toggles and drawer controls update shell, search, tables and
   await page.getByRole('button', { name: 'Display preferences', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Display preferences', exact: true });
   await expect(drawer).toBeVisible();
+  await expect(drawer.locator('#visual-assist')).toHaveText('None');
   const localeTrigger = drawer.locator('#preference-locale');
   await localeTrigger.click();
   await page.getByRole('option', { name: '简体中文', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '显示偏好', exact: true })).toBeVisible();
 
+  await expect(page.locator('#visual-assist')).toHaveText('无');
   // Close drawer and verify main page heading updated, then verify mobile layout & direct toggle
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: '多级表头', exact: true })).toBeVisible();

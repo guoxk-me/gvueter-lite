@@ -1,13 +1,16 @@
 import { http, HttpResponse } from 'msw/http';
 import { settingsSchema, type SystemSettings } from '@/types/system-settings';
 import { accessSessionServer } from '../auth/mock-store';
+import brandDefaults from '@/config/brand-defaults.json';
 const defaults: SystemSettings = {
   site: {
-    siteName: 'Gvueter',
-    siteEdition: 'Lite',
+    siteName: brandDefaults.name,
+    siteEdition: brandDefaults.edition,
     siteDescription: '',
     logoUrl: '',
     footerText: '',
+    watermarkEnabled: false,
+    watermarkText: '',
   },
   security: {
     sessionIdleTimeoutMinutes: 480,
@@ -36,7 +39,8 @@ const defaults: SystemSettings = {
 const storageKey = 'gvueter-demo-system-settings';
 export function readMockSettings() {
   try {
-    return settingsSchema.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'));
+    const settings = settingsSchema.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'));
+    return { ...settings, site: { ...defaults.site, ...settings.site } };
   } catch {
     return defaults;
   }
@@ -60,16 +64,33 @@ export async function mockAccess(request: Request, subject?: string, action = 'm
   )
     return HttpResponse.json({ code: 'FORBIDDEN', message: '权限不足' }, { status: 403 });
 }
+// AI modified: exercise the same rolling-upgrade contract as the real settings endpoints.
+const legacySite = { watermarkEnabled: undefined, watermarkText: undefined };
+function settingsResponse(request: Request, settings: SystemSettings) {
+  if (new URL(request.url).searchParams.get('include') === 'watermark')
+    return HttpResponse.json({ data: { settings, defaults } });
+  return HttpResponse.json({
+    data: {
+      settings: { ...settings, site: { ...settings.site, ...legacySite } },
+      defaults: { ...defaults, site: { ...defaults.site, ...legacySite } },
+    },
+  });
+}
 export const settingsHandlers = [
-  http.get('/api/settings/public', () => {
+  http.get('/api/settings/public', ({ request }) => {
     const { site, upload } = readMockSettings();
-    return HttpResponse.json({ data: { ...site, upload } });
+    return HttpResponse.json({
+      data: {
+        ...site,
+        ...(new URL(request.url).searchParams.get('include') === 'watermark' ? {} : legacySite),
+        upload,
+      },
+    });
   }),
   http.get(
     '/api/settings',
     async ({ request }) =>
-      (await mockAccess(request, 'Setting')) ??
-      HttpResponse.json({ data: { settings: readMockSettings(), defaults } }),
+      (await mockAccess(request, 'Setting')) ?? settingsResponse(request, readMockSettings()),
   ),
   http.put('/api/settings', async ({ request }) => {
     const denied = await mockAccess(request, 'Setting');
@@ -83,7 +104,8 @@ export const settingsHandlers = [
       )
     )
       return HttpResponse.json({ code: 'VALIDATION_FAILED', message: '参数无效' }, { status: 400 });
-    localStorage.setItem(storageKey, JSON.stringify(input.data));
-    return HttpResponse.json({ data: { settings: input.data, defaults } });
+    const settings = { ...input.data, site: { ...readMockSettings().site, ...input.data.site } };
+    localStorage.setItem(storageKey, JSON.stringify(settings));
+    return settingsResponse(request, settings);
   }),
 ];

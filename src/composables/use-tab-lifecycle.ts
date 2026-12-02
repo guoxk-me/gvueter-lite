@@ -20,7 +20,11 @@ const standaloneActive = shallowRef(true);
 export function providePageTab(name: string) {
   provide(pageNameKey, name);
   const isActive = shallowRef(true);
-  provide(tabActiveKey, isActive);
+  const workspaceActive = useTabActive();
+  provide(
+    tabActiveKey,
+    computed(() => workspaceActive.value && isActive.value),
+  );
   onActivated(() => {
     isActive.value = true;
   });
@@ -30,7 +34,9 @@ export function providePageTab(name: string) {
 }
 
 // AI modified: registrations belong to the page instance that created them, even while another tab is active.
-export function provideTabLifecycle() {
+export function provideTabLifecycle(workspaceActive: Readonly<Ref<boolean>> = standaloneActive) {
+  // AI modified: pause workspace queries and portals while leaving the sibling unlock dialog interactive.
+  provide(tabActiveKey, workspaceActive);
   const editors = shallowReactive(new Map<Ref<boolean>, string>());
   const modals = shallowReactive(new Map<Ref<boolean>, string>());
   const modalTabs = computed(

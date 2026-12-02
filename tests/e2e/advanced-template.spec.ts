@@ -178,3 +178,86 @@ test('a locked account can sign in with its original password immediately after 
   await expect(page).toHaveURL((url) => url.pathname === '/login');
   await login(page, 'lin.wei', 'demo-only');
 });
+
+test('monitor refreshes a privileged snapshot and pauses polling when inactive', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const snapshots: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/system/monitor')) snapshots.push(request.url());
+  });
+  await page.goto('/system/monitor');
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '运行环境' })).toBeVisible();
+  const captured = page.waitForResponse(
+    (response) => response.url().endsWith('/api/system/monitor') && response.ok(),
+  );
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await captured;
+  const polling = page.getByRole('switch', { name: '每 15 秒刷新' });
+  await polling.click();
+  await expect(polling).toBeChecked();
+  const afterManualRefresh = snapshots.length;
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => snapshots.length).toBeGreaterThan(afterManualRefresh);
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '屏幕已锁定' });
+  await expect(dialog).toBeVisible();
+  const beforeLockedInterval = snapshots.length;
+  await page.clock.fastForward(31_000);
+  expect(snapshots).toHaveLength(beforeLockedInterval);
+  await dialog.getByLabel('当前密码').fill('123456');
+  await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => snapshots.length).toBeGreaterThan(beforeLockedInterval);
+  const tabs = page.getByRole('navigation', { name: '已打开的页面' });
+  await tabs.getByRole('link', { name: '首页', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/');
+  const beforeInactiveInterval = snapshots.length;
+  await page.clock.fastForward(16_000);
+  expect(snapshots).toHaveLength(beforeInactiveInterval);
+});
+
+test('locking login security suspends overview and header polling', async ({ page }) => {
+  await login(page);
+  await page.clock.install();
+  await page.goto('/system/login-security');
+  const reads: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (['/api/security/login-overview', '/api/notifications/unread-count'].includes(path))
+      reads.push(path);
+  });
+  await expect(page.getByText('chen.mo', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '屏幕已锁定' });
+  await expect(dialog).toBeVisible();
+  reads.length = 0;
+  await page.clock.fastForward(65_000);
+  expect(reads).toEqual([]);
+  await dialog.getByLabel('当前密码').fill('123456');
+  await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.clock.fastForward(65_000);
+  await expect
+    .poll(() => reads)
+    .toEqual(
+      expect.arrayContaining(['/api/security/login-overview', '/api/notifications/unread-count']),
+    );
+});
+
+test('Escape restores the dictionary workspace with its inline listbox', async ({ page }) => {
+  await login(page);
+  await page.goto('/system/dicts');
+  await expect(page.getByRole('listbox').first()).toBeVisible();
+  const maximize = page.getByRole('button', { name: '最大化内容区' });
+  await maximize.click();
+  await page.getByRole('button', { name: '退出内容全屏' }).press('Escape');
+  await expect(maximize).toBeFocused();
+});

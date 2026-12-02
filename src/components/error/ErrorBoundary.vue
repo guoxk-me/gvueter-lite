@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onErrorCaptured, ref, shallowRef, watch } from 'vue';
+import { TriangleAlert } from '@lucide/vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -37,7 +38,7 @@ async function copy() {
   }
 }
 function goHome() {
-  window.location.assign('/');
+  window.location.assign(import.meta.env.BASE_URL);
 }
 </script>
 <template>
@@ -46,7 +47,9 @@ function goHome() {
     variant="destructive"
     :class="compact ? 'p-3' : 'mx-auto my-6 max-w-2xl p-5'"
   >
-    <AlertTitle>{{ pageTitle || t('clientError.title') }}</AlertTitle>
+    <TriangleAlert aria-hidden="true" /><AlertTitle>{{
+      pageTitle || t('clientError.title')
+    }}</AlertTitle>
     <AlertDescription class="space-y-3">
       <p>{{ t('clientError.hint') }}</p>
       <Badge variant="outline">{{ failure.errorId }}</Badge>

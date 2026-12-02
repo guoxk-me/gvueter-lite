@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 
 import {
   Dialog,
@@ -19,17 +19,23 @@ import {
   InputGroupButton,
 } from '@/components/ui/input-group';
 
+import { useDisplayPreferences } from '@/composables/use-display-preferences';
+import { requestWorkspaceLogoutKey } from './use-shell-navigation';
 import { useOverlayFocus } from './use-overlay-focus';
-import { X, Search } from '@lucide/vue';
+import { Command, X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
 import { menuGroups, pageRoutes } from '../router/routes';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import ShellIcon from './ShellIcon.vue';
+const props = defineProps<{ owner: string; fullscreen: boolean; canFullscreen: boolean }>();
+const emit = defineEmits<{ lock: []; settings: []; fullscreen: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="menu-search"]');
 const { t } = useAppI18n();
 const session = useSession();
+const requestLogout = inject(requestWorkspaceLogoutKey, session.logout);
+const preferences = useDisplayPreferences();
 function focusQuery() {
   document.getElementById('menu-query')?.focus();
 }
@@ -42,25 +48,124 @@ function clearQuery() {
 const activeIndex = shallowRef(0);
 const results = useTemplateRef<HTMLElement>('results');
 const router = useRouter();
-// AI modified: group labels visible in search results also lead to their child pages in the current locale.
-const matches = computed(() => {
-  const keyword = query.value.trim().toLowerCase();
-  return pageRoutes
-    .filter((page) => session.can(page.meta.permission))
-    .map((page) => {
-      const group = menuGroups.find((item) => item.id === page.meta.group);
-      return {
-        page,
-        title: t(page.meta.titleKey),
-        groupTitle: group ? t(group.titleKey) : t('nav.workspace'),
-      };
-    })
-    .filter(
-      ({ title, groupTitle }) =>
-        title.toLowerCase().includes(keyword) || groupTitle.toLowerCase().includes(keyword),
+const historyKey = 'gvueter.recent-pages.v1:' + props.owner;
+function readRecentPages(): string[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(historyKey) ?? '[]');
+    return Array.isArray(saved)
+      ? [...new Set(saved.filter((name): name is string => typeof name === 'string'))].slice(0, 5)
+      : [];
+  } catch {
+    return [];
+  }
+}
+const recent = shallowRef(readRecentPages());
+// AI modified: explicit sign-out discards recent visits for this account in this browser tab.
+watch(
+  session.status,
+  (status) => {
+    if (status !== 'signing-out') return;
+    recent.value = [];
+    try {
+      sessionStorage.removeItem(historyKey);
+    } catch {
+      /* Storage is optional. */
+    }
+  },
+  { flush: 'sync' },
+);
+watch(
+  [() => router.currentRoute.value.name, () => session.account.value],
+  ([name]) => {
+    if (!session.account.value) return;
+    // AI modified: remember only permitted page names, never record parameters or search strings.
+    const pages = pageRoutes.filter((page) => session.can(page.meta.permission));
+    const names = recent.value.filter(
+      (recentName) => recentName !== name && pages.some((page) => page.name === recentName),
     );
+    if (typeof name === 'string' && pages.some((page) => page.name === name)) names.unshift(name);
+    recent.value = names.slice(0, 5);
+    try {
+      if (props.owner) sessionStorage.setItem(historyKey, JSON.stringify(recent.value));
+    } catch {
+      /* The current tab still remembers its visits. */
+    }
+  },
+  { immediate: true },
+);
+
+const actions = computed(() => [
+  {
+    name: 'theme',
+    title: t('workspaceTools.toggleTheme'),
+    perform: () =>
+      preferences.setColorMode(preferences.resolvedColorMode.value === 'dark' ? 'light' : 'dark'),
+  },
+  {
+    name: 'language',
+    title: t('workspaceTools.toggleLocale'),
+    perform: () =>
+      preferences.setLocale(preferences.resolvedLocale.value === 'zh-CN' ? 'en-US' : 'zh-CN'),
+  },
+  ...(props.canFullscreen
+    ? [
+        {
+          name: 'fullscreen',
+          title: t(props.fullscreen ? 'nav.fullscreenExit' : 'nav.fullscreenEnter'),
+          perform: () => emit('fullscreen'),
+        },
+      ]
+    : []),
+  { name: 'preferences', title: t('preferences.title'), perform: () => emit('settings') },
+  { name: 'lock', title: t('workspaceTools.lock'), perform: () => emit('lock') },
+  { name: 'logout', title: t('nav.logout'), perform: () => void requestLogout() },
+]);
+type MenuEntry = {
+  name: string;
+  title: string;
+  groupTitle: string;
+  section: string;
+  icon?: (typeof pageRoutes)[number]['meta']['icon'];
+  perform?: () => void;
+};
+const matches = computed<MenuEntry[]>(() => {
+  const keyword = query.value.trim().toLowerCase();
+  const pages = pageRoutes
+    .filter((page) => session.can(page.meta.permission))
+    .flatMap((page) => {
+      const title = t(page.meta.titleKey);
+      const group = menuGroups.find((item) => item.id === page.meta.group);
+      const groupTitle = group ? t(group.titleKey) : t('nav.workspace');
+      if (
+        ![title, groupTitle, page.path, page.name].some((term) =>
+          term.toLowerCase().includes(keyword),
+        )
+      )
+        return [];
+      return [{ name: page.name, title, groupTitle, icon: page.meta.icon, section: 'pages' }];
+    });
+  const commands = actions.value
+    .filter((action) =>
+      [action.name, action.title].some((term) => term.toLowerCase().includes(keyword)),
+    )
+    .map((action) => ({
+      ...action,
+      name: 'action-' + action.name,
+      section: 'commands',
+      groupTitle: '',
+    }));
+  if (keyword) return [...pages, ...commands];
+  const recentPages = recent.value.flatMap((name) => {
+    const page = pages.find((item) => item.name === name);
+    return page ? [{ ...page, section: 'recent' }] : [];
+  });
+  return [
+    ...recentPages,
+    ...commands,
+    ...pages.filter((page) => !recent.value.includes(page.name)),
+  ];
 });
-const activePage = computed(() => matches.value[activeIndex.value]?.page);
+const activePage = computed(() => matches.value[activeIndex.value]);
 watch(open, (isOpen) => {
   if (isOpen) {
     query.value = '';
@@ -87,11 +192,24 @@ function chooseResult(event: KeyboardEvent) {
       (activeIndex.value + direction + matches.value.length) % matches.value.length;
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    if (activePage.value) void navigate(activePage.value.name);
+    if (activePage.value) void choose(activePage.value);
   }
 }
-async function navigate(name: string) {
-  await router.push({ name });
+let nextOverlay: (() => void) | undefined;
+function finishClose() {
+  if (nextOverlay) {
+    const enter = nextOverlay;
+    nextOverlay = undefined;
+    enter();
+  } else restoreFocus();
+}
+async function choose(entry: MenuEntry) {
+  if (!entry.perform) {
+    await router.push({ name: entry.name });
+  } else if (['action-preferences', 'action-logout', 'action-lock'].includes(entry.name)) {
+    // AI modified: hand focus to the next overlay only after the search dialog has released its trap.
+    nextOverlay = entry.perform;
+  } else entry.perform();
   open.value = false;
 }
 // AI modified: menu search uses only the registered route titles in the active locale, with dialog focus restoration.
@@ -100,7 +218,7 @@ async function navigate(name: string) {
   <Dialog v-model:open="open"
     ><DialogContent
       @open-auto-focus.prevent="focusQuery"
-      @close-auto-focus.prevent="restoreFocus"
+      @close-auto-focus.prevent="finishClose"
       :show-close-button="false"
       overlay-class="shell-overlay"
       class="shell-theme shell-popover shell-search-dialog top-[min(12vh,96px)] flex max-h-[84dvh] translate-y-0 flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[520px]"
@@ -158,26 +276,39 @@ async function navigate(name: string) {
             class="flex flex-col gap-1"
             :aria-label="t('nav.search.resultsLabel')"
           >
-            <Button
-              variant="ghost"
-              v-for="(item, index) in matches"
-              :key="item.page.name"
-              :id="`menu-result-${item.page.name}`"
-              type="button"
-              role="option"
-              :aria-selected="index === activeIndex"
-              :tabindex="-1"
-              class="flex h-auto justify-start shrink-0 items-center gap-3 rounded-lg p-[11px] text-left text-[13px]"
-              :class="
-                index === activeIndex ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-              "
-              @pointermove="activeIndex = index"
-              @mousedown.prevent
-              @click="navigate(item.page.name)"
+            <template v-for="(item, index) in matches" :key="item.name">
+              <div
+                v-if="!index || matches[index - 1]?.section !== item.section"
+                role="presentation"
+                class="px-3 pt-2 text-xs font-medium text-muted-foreground"
+              >
+                {{ t('workspaceTools.' + item.section) }}
+              </div>
+              <Button
+                variant="ghost"
+                :id="`menu-result-${item.name}`"
+                type="button"
+                role="option"
+                :aria-selected="index === activeIndex"
+                :tabindex="-1"
+                class="flex h-auto justify-start shrink-0 items-center gap-3 rounded-lg p-[11px] text-left text-[13px]"
+                :class="
+                  index === activeIndex
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground'
+                "
+                @pointermove="activeIndex = index"
+                @mousedown.prevent
+                @click="choose(item)"
+              >
+                <ShellIcon v-if="item.icon" :name="item.icon" class="size-4" /><Command
+                  v-else
+                  aria-hidden="true"
+                  class="size-4"
+                /><span>{{ item.title }}</span
+                ><small class="ml-auto text-xs text-muted-foreground">{{ item.groupTitle }}</small>
+              </Button></template
             >
-              <ShellIcon :name="item.page.meta.icon" class="size-4" /><span>{{ item.title }}</span
-              ><small class="ml-auto text-xs text-muted-foreground">{{ item.groupTitle }}</small>
-            </Button>
           </div>
           <div
             v-if="!matches.length"

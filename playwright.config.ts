@@ -15,6 +15,7 @@ export default defineConfig({
         'foundation.spec.ts',
         // AI modified: run the schema form examples alongside the other development scenarios.
         'forms.spec.ts',
+        'detail.spec.ts',
         'keep-alive-guard.spec.ts',
         'dashboard-import.spec.ts',
         'advanced-template.spec.ts',

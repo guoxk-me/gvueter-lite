@@ -85,3 +85,6 @@ export interface SessionGateway {
     signal?: AbortSignal,
   ): Promise<AccountSession>;
 }
+
+// AI modified: only explicit verification may release a local screen lock.
+export const verifiedPasswordSchema = z.object({ verified: z.literal(true) });

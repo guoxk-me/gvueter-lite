@@ -13,13 +13,14 @@ import {
   ChevronsUpDown,
   KeyRound,
   LogOut,
+  LockKeyhole,
   MonitorSmartphone,
   UserPen,
   UserRound,
 } from '@lucide/vue';
 import { useSession } from '../auth/session';
 import { useAppI18n } from '../locales';
-import { requestWorkspaceLogoutKey } from './use-shell-navigation';
+import { requestScreenLockKey, requestWorkspaceLogoutKey } from './use-shell-navigation';
 import MySessionsDialog from './MySessionsDialog.vue';
 
 interface PasswordFormValues {
@@ -52,6 +53,12 @@ function restoreAccountFocus(event: Event) {
 }
 // AI modified: account presentation and logout consume the same verified session as the route gate.
 const session = useSession();
+const lockScreen = inject(requestScreenLockKey);
+function requestLock() {
+  isHandingOffFocus = true;
+  isOpen.value = false;
+  lockScreen?.();
+}
 const requestLogout = inject(requestWorkspaceLogoutKey, session.logout);
 async function leaveWorkspace() {
   isHandingOffFocus = true;
@@ -264,6 +271,14 @@ async function submitPassword(values: PasswordFormValues) {
           @click="openSessionsDialog"
         >
           <MonitorSmartphone :size="16" aria-hidden="true" />{{ t('nav.sessions') }}
+        </Button>
+        <Button
+          variant="ghost"
+          type="button"
+          class="flex h-11 w-full justify-start items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-accent active:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-9 motion-reduce:transition-none"
+          @click="requestLock"
+        >
+          <LockKeyhole :size="16" aria-hidden="true" />{{ t('workspaceTools.lock') }}
         </Button>
         <Button
           variant="ghost"

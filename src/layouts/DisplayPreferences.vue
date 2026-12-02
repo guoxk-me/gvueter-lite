@@ -23,8 +23,14 @@ import {
 } from '@/components/ui/select';
 
 import { useOverlayFocus } from './use-overlay-focus';
-import { Monitor, Moon, Sun, X } from '@lucide/vue';
-import { useDisplayPreferences, type ColorMode } from '@/composables/use-display-preferences';
+import { Check, Monitor, Moon, Sun, X } from '@lucide/vue';
+import {
+  accentPresets,
+  uiDensities,
+  visualAssistModes,
+  useDisplayPreferences,
+  type ColorMode,
+} from '@/composables/use-display-preferences';
 import { useAppI18n, type LocalePreference } from '@/locales';
 
 const open = defineModel<boolean>('open', { required: true });
@@ -36,6 +42,20 @@ const emit = defineEmits<{ reset: [] }>();
 
 const { t } = useAppI18n();
 const preferences = useDisplayPreferences();
+
+function updateVisualAssist(choice: unknown) {
+  const mode = visualAssistModes.find((option) => option === choice);
+  if (mode) preferences.visualAssist.value = mode;
+}
+
+const swatch = {
+  neutral: '#6d5aec',
+  blue: '#2563eb',
+  emerald: '#047857',
+  violet: '#7c3aed',
+  amber: '#b45309',
+  rose: '#be123c',
+};
 
 const systemModeLabel = computed(() =>
   preferences.systemColorMode.value === 'dark'
@@ -121,6 +141,73 @@ function updateLocale(value: unknown) {
             <p class="text-xs text-muted-foreground">
               {{ t('preferences.colorMode.systemHint', { mode: systemModeLabel }) }}
             </p>
+          </div>
+          <div class="space-y-2">
+            <p class="text-[13px]">{{ t('workspaceTools.accent') }}</p>
+            <div
+              role="group"
+              :aria-label="t('workspaceTools.accent')"
+              class="grid grid-cols-6 gap-1"
+            >
+              <Button
+                v-for="preset in accentPresets"
+                :key="preset"
+                variant="ghost"
+                size="icon"
+                class="size-full min-h-11"
+                :aria-label="t('workspaceTools.' + preset)"
+                :title="t('workspaceTools.' + preset)"
+                :aria-pressed="preferences.accent.value === preset"
+                @click="preferences.accent.value = preset"
+              >
+                <span
+                  class="grid size-6 place-items-center rounded-full"
+                  :style="{ backgroundColor: swatch[preset] }"
+                  ><Check
+                    v-if="preferences.accent.value === preset"
+                    aria-hidden="true"
+                    class="size-4 text-white"
+                /></span>
+              </Button>
+            </div>
+          </div>
+          <div
+            role="group"
+            :aria-label="t('workspaceTools.density')"
+            class="flex items-center gap-2"
+          >
+            <span class="mr-auto text-[13px]">{{ t('workspaceTools.density') }}</span>
+            <Button
+              v-for="choice in uiDensities"
+              :key="choice"
+              size="sm"
+              :variant="preferences.density.value === choice ? 'secondary' : 'ghost'"
+              :aria-pressed="preferences.density.value === choice"
+              @click="preferences.density.value = choice"
+              >{{ t('workspaceTools.' + choice) }}</Button
+            >
+          </div>
+          <div class="space-y-2">
+            <Label for="visual-assist">{{ t('workspaceTools.visualAssist') }}</Label>
+            <Select
+              :model-value="preferences.visualAssist.value"
+              @update:model-value="updateVisualAssist"
+            >
+              <SelectTrigger id="visual-assist" class="min-h-11 w-full md:min-h-9"
+                ><SelectValue>{{
+                  t('workspaceTools.' + preferences.visualAssist.value)
+                }}</SelectValue></SelectTrigger
+              >
+              <SelectContent position="popper" :collision-padding="8" class="shell-theme"
+                ><SelectItem
+                  class="min-h-11 md:min-h-8"
+                  v-for="mode in visualAssistModes"
+                  :value="mode"
+                  :key="mode"
+                  >{{ t('workspaceTools.' + mode) }}</SelectItem
+                ></SelectContent
+              >
+            </Select>
           </div>
           <div class="space-y-2">
             <Label

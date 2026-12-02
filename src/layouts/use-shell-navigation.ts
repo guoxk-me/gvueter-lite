@@ -23,18 +23,25 @@ export interface PageTab {
   titleKey: PageTitleKey;
   title: string;
   fullPath: string;
+  pinned?: boolean;
 }
 
 interface TabEntry {
   name: string;
   titleKey: PageTitleKey;
   fullPath: string;
+  pinned?: boolean;
 }
 
 export const requestWorkspaceLogoutKey: InjectionKey<() => Promise<void>> =
   Symbol('workspace logout');
+export const requestScreenLockKey: InjectionKey<() => void> = Symbol('screen lock');
 const maxOpenTabs = 20;
-const storedTabsSchema = z.object({ owner: z.string(), paths: z.array(z.unknown()) });
+const storedTabsSchema = z.object({
+  owner: z.string(),
+  paths: z.array(z.unknown()),
+  pinned: z.array(z.string()).optional().catch(undefined),
+});
 export function useShellNavigation(
   dirtyTabs: Readonly<Ref<ReadonlySet<string>>>,
   modalTabs: Readonly<Ref<ReadonlySet<string>>>,
@@ -48,7 +55,13 @@ export function useShellNavigation(
     pageRoutes.find((page) => page.name === route.name),
   );
   const pageTitle = computed(() =>
-    currentPage.value ? t(currentPage.value.meta.titleKey) : t('nav.notFound'),
+    currentPage.value
+      ? t(currentPage.value.meta.titleKey)
+      : route.name === 'forbidden'
+        ? t('nav.forbiddenRegion')
+        : route.matched.length
+          ? t('nav.notFound')
+          : t('workspaceTools.loading'),
   );
   const parentTitle = computed(() => {
     const group = menuGroups.find((item) => item.id === currentPage.value?.meta.group);
@@ -60,7 +73,9 @@ export function useShellNavigation(
   const owner = accountId ? sha256(accountId) : '';
   const storageKey = `gvueter.tabs.v1:${owner}`;
   function restoreTabs(): TabEntry[] {
-    const entries: TabEntry[] = [{ name: 'home', titleKey: 'nav.pages.home', fullPath: '/' }];
+    const entries: TabEntry[] = [
+      { name: 'home', titleKey: 'nav.pages.home', fullPath: '/', pinned: true },
+    ];
     try {
       const saved = storedTabsSchema.safeParse(
         JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'),
@@ -80,20 +95,27 @@ export function useShellNavigation(
           name: page.name,
           titleKey: page.meta.titleKey,
           fullPath: resolved.fullPath,
+          pinned: saved.data.pinned?.includes(page.name),
         });
       }
     } catch {
       /* Storage is optional. */
     }
-    return entries;
+    return entries.sort((first, second) => Number(!!second.pinned) - Number(!!first.pinned));
   }
   const tabEntries = ref(restoreTabs());
   watch(
-    () => tabEntries.value.map((tab) => tab.fullPath),
-    (paths) => {
+    () => ({
+      owner,
+      paths: tabEntries.value.map((tab) => tab.fullPath),
+      pinned: tabEntries.value
+        .filter((tab) => tab.pinned && tab.name !== 'home')
+        .map((tab) => tab.name),
+    }),
+    (workspace) => {
       if (!accountId || session.account.value?.user.id !== accountId) return;
       try {
-        sessionStorage.setItem(storageKey, JSON.stringify({ owner, paths }));
+        sessionStorage.setItem(storageKey, JSON.stringify(workspace));
       } catch {
         /* Keep using the in-memory workspace. */
       }
@@ -105,13 +127,21 @@ export function useShellNavigation(
     const context = session.identity.value?.context;
     if (!context || (dirtyTabs.value.size && !(await confirmDiscard([...dirtyTabs.value])))) return;
     if (session.identity.value?.context !== context) return;
-    try {
-      sessionStorage.removeItem(storageKey);
-    } catch {
-      /* Storage is optional. */
-    }
     await session.logout();
   });
+  // AI modified: both the account menu and the lock screen discard this tab's workspace on explicit exit.
+  watch(
+    session.status,
+    (status) => {
+      if (status !== 'signing-out') return;
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        /* Storage is optional. */
+      }
+    },
+    { flush: 'sync' },
+  );
   // AI modified: revoked pages must disappear from the tab history even if access returns later.
   watch(
     session.account,
@@ -198,9 +228,21 @@ export function useShellNavigation(
     { immediate: true },
   );
 
+  // AI modified: pinned pages stay by Home and survive single and bulk close operations.
+  function togglePinTab(name: string) {
+    if (isClosing.value || name === 'home') return;
+    const tab = tabEntries.value.find((entry) => entry.name === name);
+    if (!tab) return;
+    tab.pinned = !tab.pinned;
+    tabEntries.value.sort((first, second) => Number(!!second.pinned) - Number(!!first.pinned));
+  }
   async function closeTabs(names: string[]) {
     if (isClosing.value) return;
-    const targets = new Set(names.filter((name) => name !== 'home'));
+    const targets = new Set(
+      tabEntries.value
+        .filter((tab) => !tab.pinned && names.includes(tab.name))
+        .map((tab) => tab.name),
+    );
     if (!targets.size) return;
     isClosing.value = true;
     try {
@@ -230,5 +272,5 @@ export function useShellNavigation(
       isClosing.value = false;
     }
   }
-  return { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs };
+  return { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs, togglePinTab, owner };
 }

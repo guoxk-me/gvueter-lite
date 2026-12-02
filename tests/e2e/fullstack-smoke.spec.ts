@@ -24,6 +24,41 @@ test('first login, admin operations, realtime delivery, audit download and logou
   await expect(page.locator('header h1')).toHaveText('首页');
   await expect(page.locator('[data-chart="activity"]')).toBeVisible();
 
+  // AI modified: verify lock persistence and the current password through the real API.
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  await page.reload();
+  const lock = page.getByRole('dialog', { name: '屏幕已锁定' });
+  await lock.getByLabel('当前密码').fill(temporaryPassword);
+  await lock.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(lock.getByRole('alert')).toHaveText('密码不正确，请重试。');
+  await lock.getByLabel('当前密码').fill(password);
+  await lock.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(lock).toBeHidden();
+  await page.goto('/system/monitor');
+  await expect(page.getByRole('heading', { name: 'PostgreSQL' })).toBeVisible();
+  await expect(page.getByText('已连接', { exact: true })).toBeVisible();
+
+  // AI modified: a failed first read must recover the saved watermark without reloading the workspace.
+  await page.goto('/system/settings');
+  await page.getByRole('switch', { name: '显示工作区水印' }).click();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  const watermark = page.locator('[data-slot="app-watermark"]');
+  await expect(watermark).toBeVisible();
+  const publicSettings = (url: URL) => url.pathname === '/api/settings/public';
+  let failedReads = 0;
+  await page.route(publicSettings, (route) => {
+    failedReads++;
+    return route.fulfill({ status: 503, json: { message: 'test outage' } });
+  });
+  await page.reload();
+  await expect(page.getByRole('switch', { name: '显示工作区水印' })).toBeChecked();
+  await expect.poll(() => failedReads).toBeGreaterThanOrEqual(2);
+  await expect(watermark).toHaveCount(0);
+  await page.unroute(publicSettings);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(watermark).toBeVisible();
+
   await page.goto('/system/users');
   await expect(page.getByRole('row').filter({ hasText: 'smoke-admin' })).toBeVisible();
   await page.goto('/system/roles');

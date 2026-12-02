@@ -20,12 +20,14 @@ const pages = [
   'fixed-table',
   'expandable-table',
   'charts',
+  'detail',
 ];
 const names = new Set(pages);
 const dropContacts = !values['keep-contacts'];
 // AI modified: enumerate the shipped examples so user-generated modules in the same group survive.
-for (const dir of ['forms', 'tables', 'charts']) project.remove('src/pages/components/' + dir);
-const demoSpecs = ['forms', 'table-basic', 'table-structures'];
+for (const dir of ['forms', 'tables', 'charts', 'detail'])
+  project.remove('src/pages/components/' + dir);
+const demoSpecs = ['forms', 'table-basic', 'table-structures', 'detail'];
 if (dropContacts) {
   for (const dir of [
     'src/pages/system/contacts',

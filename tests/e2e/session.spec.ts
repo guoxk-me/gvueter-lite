@@ -223,3 +223,143 @@ test('login and logout recover after the mock worker stops', async ({ page, cont
   await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
   await worker.detach();
 });
+
+test('screen lock verifies the account password, preserves the form and survives a tab reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await signIn(page);
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '个人资料', exact: true }).click();
+  const form = page.getByLabel('显示名称', { exact: true });
+  await expect(form).toBeVisible();
+  // Put the profile between two history entries so both directions can be exercised while locked.
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('link', { name: '用户管理', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/system\/users$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/profile$/);
+  await form.fill('尚未提交的显示名');
+  const lock = async () => {
+    await page.getByRole('button', { name: /个人信息：/ }).click();
+    await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  };
+  await lock();
+  const dialog = page.getByRole('dialog', { name: '屏幕已锁定' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  const title = await page.title();
+  for (const direction of [-1, 1]) {
+    await page.evaluate(
+      (delta) =>
+        new Promise<void>((resolve) => {
+          // A rejected popstate schedules another popstate to restore the original history position.
+          window.addEventListener(
+            'popstate',
+            () => {
+              window.addEventListener('popstate', () => resolve(), { once: true });
+            },
+            { once: true },
+          );
+          history.go(delta);
+        }),
+      direction,
+    );
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveTitle(title);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  }
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('main')).toBeHidden();
+  await expect(page.locator('[data-slot="dialog-content"]:visible')).toHaveCount(0);
+  await page.emulateMedia({ media: 'screen' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await dialog.getByLabel('当前密码').fill('incorrect');
+  await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('密码不正确，请重试。');
+  await dialog.getByLabel('当前密码').fill('123456');
+  await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+  await expect(form).toHaveValue('尚未提交的显示名');
+  await lock();
+  await page.reload();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '切换账号' }).click();
+  await dialog.getByRole('button', { name: '退出登录' }).click();
+  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+  // AI modified: a confirmed lock-screen exit also discards previously open pages for this account.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).filter((key) => /^gvueter\.(tabs|recent-pages)\.v1:/.test(key)),
+      ),
+    )
+    .toEqual([]);
+  await page.goto('/login');
+  await signIn(page);
+  await expect(
+    page.getByRole('navigation', { name: '已打开的页面' }).getByRole('link'),
+  ).toHaveCount(1);
+});
+
+test('failed screen verification at the account limit returns to sign-in and preserves the lockout', async ({
+  page,
+}) => {
+  await page.goto('/profile');
+  await signIn(page);
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '屏幕已锁定' });
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const response = page.waitForResponse((reply) =>
+      reply.url().endsWith('/api/auth/verify-password'),
+    );
+    await dialog.getByLabel('当前密码').fill('incorrect');
+    await dialog.getByRole('button', { name: '解锁', exact: true }).click();
+    expect((await response).status()).toBe(attempt === 5 ? 429 : 401);
+  }
+  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  const denied = page.waitForResponse((reply) => reply.url().endsWith('/_mock/auth/login'));
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  expect((await denied).status()).toBe(429);
+});
+
+test('site watermark follows saves across open tabs and survives reload', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/system/settings');
+  await signIn(page);
+  const workspace = await context.newPage();
+  await workspace.goto('/profile');
+  await expect(workspace.getByLabel('显示名称', { exact: true })).toBeVisible();
+  const otherLayer = workspace.locator('[data-slot="app-watermark"]');
+  await expect(otherLayer).toHaveCount(0);
+  const enabled = page.getByRole('switch', { name: '显示工作区水印' });
+  const layer = page.locator('[data-slot="app-watermark"]');
+  await expect(layer).toHaveCount(0);
+  await enabled.click();
+  await page.getByLabel('水印附加文字').fill('QA Internal');
+  const saved = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'PUT' && r.ok(),
+  );
+  await page.getByRole('button', { name: /保存/ }).click();
+  await saved;
+  await expect(layer).toBeVisible();
+  await expect(otherLayer).toBeVisible();
+  await expect(layer).toHaveCSS('pointer-events', 'none');
+  await layer.evaluate((node) => node.remove());
+  await expect(layer).toBeVisible();
+  await page.reload();
+  await expect(layer).toBeVisible();
+  await enabled.click();
+  await page.getByRole('button', { name: /保存/ }).click();
+  await expect(layer).toHaveCount(0);
+  await expect(otherLayer).toHaveCount(0);
+});

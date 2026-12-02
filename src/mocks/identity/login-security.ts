@@ -32,12 +32,55 @@ function event(
     detail: status === 'failure' ? { reason: 'INVALID_CREDENTIALS' } : {},
   };
 }
-export function recordDemoLogin(id: string | null, name: string, status: 'success' | 'failure') {
-  return accessSessionServer((state) => {
-    const events = history(state);
-    events.unshift(event(id, name, status));
-    events.splice(2000);
+// AI modified: use the same ordered events for lockout enforcement and the security overview.
+function failedPasswordAttempts(events: AuditLogRecord[], userId: string) {
+  const attempts: AuditLogRecord[] = [];
+  const windowStart = Date.now() - 15 * 60_000;
+  for (const entry of events) {
+    if (Date.parse(entry.createdAt) <= windowStart) break;
+    if (
+      entry.action === 'admin.login_unlocked' &&
+      entry.status === 'success' &&
+      entry.targetId === userId
+    )
+      break;
+    if (
+      entry.actorUserId !== userId ||
+      !['auth.login', 'auth.unlock_screen'].includes(entry.action)
+    )
+      continue;
+    if (entry.status === 'success') break;
+    if (entry.detail.reason === 'INVALID_CREDENTIALS') attempts.push(entry);
+  }
+  return attempts;
+}
+
+export function recordDemoPasswordAttempt(
+  state: MockSessionState,
+  id: string | null,
+  username: string,
+  action: 'auth.login' | 'auth.unlock_screen',
+  matches: boolean,
+  threshold: number,
+) {
+  const events = history(state);
+  const failures = id ? failedPasswordAttempts(events, id).length : 0;
+  const locked = failures >= threshold;
+  if (locked && action === 'auth.login') return 'locked';
+  const attempt = event(id, username, matches && !locked ? 'success' : 'failure');
+  events.unshift({
+    ...attempt,
+    action,
+    detail: locked ? { reason: 'LOGIN_RETRY_LATER' } : attempt.detail,
   });
+  events.splice(2000);
+  if (locked) return 'locked';
+  if (matches) return 'accepted';
+  if (action === 'auth.unlock_screen' && failures + 1 >= threshold) {
+    state.session = null;
+    return 'locked';
+  }
+  return 'invalid';
 }
 export function unlockDemoLogin(id: string, actor: string) {
   return accessSessionServer((state) => {
@@ -53,6 +96,7 @@ export async function demoSecurityOverview(ids?: Set<string>) {
     threshold = readMockSettings().security.maxLoginFailures;
   const recent = events.filter(
     (e) =>
+      ['auth.login', 'auth.unlock_screen'].includes(e.action) &&
       e.status === 'failure' &&
       Date.parse(e.createdAt) > Date.now() - 86400000 &&
       (!ids || ids.has(e.actorUserId ?? '')),
@@ -60,17 +104,8 @@ export async function demoSecurityOverview(ids?: Set<string>) {
   const accounts = [
     ...new Set(recent.flatMap((e) => (e.actorUserId ? [e.actorUserId] : []))),
   ].flatMap((userId) => {
-    const reset = events.find(
-      (e) =>
-        e.status === 'success' &&
-        ((e.action === 'auth.login' && e.actorUserId === userId) ||
-          (e.action === 'admin.login_unlocked' && e.targetId === userId)),
-    );
-    const after = Math.max(Date.now() - 900000, reset ? Date.parse(reset.createdAt) : 0);
-    const attempts = recent.filter(
-        (e) => e.actorUserId === userId && Date.parse(e.createdAt) > after,
-      ),
-      latest = attempts[0];
+    const attempts = failedPasswordAttempts(events, userId);
+    const latest = attempts[0];
     if (!latest) return [];
     const locking = attempts[threshold - 1];
     return [

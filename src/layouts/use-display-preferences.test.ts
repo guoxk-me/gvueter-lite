@@ -370,3 +370,41 @@ test('unavailable storage keeps display changes usable and reports that they can
   expect(preferences.showTabs.value).toBe(true);
   expect(preferences.colorMode.value).toBe('system');
 });
+
+test('restores, synchronizes and resets color, density and visual assistance independently', () => {
+  localStorage.setItem(
+    displayPreferencesKey,
+    JSON.stringify({ accent: 'rose', density: 'tiny', visualAssist: 'grayscale' }),
+  );
+  const preferences = openPreferences();
+  const appearance = document.documentElement.dataset;
+  expect(appearance).toMatchObject({
+    accent: 'rose',
+    density: 'comfortable',
+    visualAssist: 'grayscale',
+  });
+  preferences.density.value = 'compact';
+  expect(JSON.parse(localStorage.getItem(displayPreferencesKey)!)).toEqual({
+    accent: 'rose',
+    density: 'compact',
+    visualAssist: 'grayscale',
+  });
+  window.dispatchEvent(
+    new StorageEvent('storage', {
+      key: displayPreferencesKey,
+      newValue: JSON.stringify({ accent: 'blue', visualAssist: 'color-weak' }),
+    }),
+  );
+  expect(appearance).toMatchObject({
+    accent: 'blue',
+    density: 'comfortable',
+    visualAssist: 'color-weak',
+  });
+  preferences.resetPreferences();
+  expect(appearance).toMatchObject({
+    accent: 'neutral',
+    density: 'comfortable',
+    visualAssist: 'none',
+  });
+  expect(localStorage.getItem(displayPreferencesKey)).toBeNull();
+});

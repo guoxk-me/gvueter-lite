@@ -6,6 +6,10 @@
     <script>
       (function () {
         var meta = document.querySelector('meta[name="color-scheme"]');
+        var root = document.documentElement;
+        root.dataset.accent = 'neutral';
+        root.dataset.density = 'comfortable';
+        root.dataset.visualAssist = 'none';
         var mode = 'system';
         var locale = '';
         try {
@@ -13,6 +17,12 @@
           if (raw) {
             var parsed = JSON.parse(raw);
             if (parsed && typeof parsed === 'object') {
+              // Restore appearance before the stylesheet is painted.
+              if (['neutral', 'blue', 'emerald', 'violet', 'amber', 'rose'].includes(parsed.accent))
+                root.dataset.accent = parsed.accent;
+              if (parsed.density === 'compact') root.dataset.density = parsed.density;
+              if (['grayscale', 'color-weak'].includes(parsed.visualAssist))
+                root.dataset.visualAssist = parsed.visualAssist;
               if (
                 parsed.colorMode === 'light' ||
                 parsed.colorMode === 'dark' ||

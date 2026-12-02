@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/context-menu';
 import { Button } from '@/components/ui/button';
 
-import { House, X } from '@lucide/vue';
+import { House, Pin, X, Expand } from '@lucide/vue';
 import { useResizeObserver } from '@vueuse/core';
 import { RouterLink } from 'vue-router';
 import { useAppI18n } from '../locales';
@@ -23,7 +23,12 @@ const props = defineProps<{
   dirtyTabs: ReadonlySet<string>;
   refreshableTabs: ReadonlySet<string>;
 }>();
-const emit = defineEmits<{ close: [names: string[]]; refresh: [name: string] }>();
+const emit = defineEmits<{
+  close: [names: string[]];
+  refresh: [name: string];
+  togglePin: [name: string];
+  maximize: [];
+}>();
 const { t } = useAppI18n();
 const tabbar = useTemplateRef<HTMLElement>('tabbar');
 // AI modified: removed tabs and closing menus return focus to a surviving page link, not the document body.
@@ -85,7 +90,7 @@ function revealActiveTab() {
 }
 useResizeObserver(tabbar, revealActiveTab);
 watch(
-  () => [props.activeName, props.tabs.length],
+  () => [props.activeName, ...props.tabs.map((tab) => tab.name)],
   async () => {
     await nextTick();
     revealActiveTab();
@@ -105,7 +110,7 @@ watch(
       class="relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
     >
       <!-- AI modified: each context menu targets the clicked tab, including inactive tabs, without navigating first. -->
-      <ContextMenu v-for="tab in tabs" :key="tab.name">
+      <ContextMenu v-for="(tab, index) in tabs" :key="tab.name">
         <ContextMenuTrigger as-child>
           <div
             :data-page-tab="tab.name"
@@ -124,8 +129,11 @@ watch(
               :data-tab-name="tab.name"
               :aria-current="tab.name === activeName ? 'page' : undefined"
               class="flex h-full items-center gap-1.5 rounded-md px-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              :class="tab.name !== 'home' && 'pr-9 md:pr-8'"
-              ><House v-if="tab.name === 'home'" :size="13.5" aria-hidden="true" />{{ tab.title
+              :class="!tab.pinned && 'pr-9 md:pr-8'"
+              ><House v-if="tab.name === 'home'" :size="13.5" aria-hidden="true" /><Pin
+                v-else-if="tab.pinned"
+                :size="12"
+                aria-hidden="true" />{{ tab.title
               }}<span
                 v-if="dirtyTabs.has(tab.name)"
                 class="size-1.5 rounded-full bg-primary"
@@ -135,7 +143,7 @@ watch(
             <!-- AI modified: reserve more room for touch close controls without crowding the page label. -->
             <Button
               variant="ghost"
-              v-if="tab.name !== 'home'"
+              v-if="!tab.pinned"
               type="button"
               :aria-label="t('nav.tabs.closeTabLabel', { title: tab.title })"
               :disabled="busy"
@@ -159,6 +167,13 @@ watch(
         >
           <ContextMenuGroup>
             <ContextMenuItem
+              class="min-h-11 md:min-h-0"
+              v-if="tab.name !== 'home'"
+              :disabled="busy"
+              @select="emit('togglePin', tab.name)"
+              >{{ t(tab.pinned ? 'workspaceTools.unpin' : 'workspaceTools.pin') }}</ContextMenuItem
+            >
+            <ContextMenuItem
               v-if="activeName === tab.name && refreshableTabs.has(tab.name)"
               class="min-h-11 md:min-h-0"
               :disabled="busy"
@@ -169,15 +184,14 @@ watch(
             <!-- AI modified: touch menu rows match the 44px mobile actions while desktop stays compact. -->
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
-              :disabled="busy || tab.name === 'home'"
+              :disabled="busy || tab.pinned"
               @select="emit('close', [tab.name])"
               >{{ t('nav.tabs.closeCurrent') }}</ContextMenuItem
             >
             <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
               :disabled="
-                busy ||
-                !tabs.some((pageTab) => pageTab.name !== 'home' && pageTab.name !== tab.name)
+                busy || !tabs.some((pageTab) => !pageTab.pinned && pageTab.name !== tab.name)
               "
               @select="
                 emit(
@@ -190,8 +204,30 @@ watch(
               >{{ t('nav.tabs.closeOthers') }}</ContextMenuItem
             >
             <ContextMenuItem
+              class="min-h-11 md:min-h-0"
+              :disabled="busy || !tabs.slice(0, index).some((entry) => !entry.pinned)"
+              @select="
+                emit(
+                  'close',
+                  tabs.slice(0, index).map((entry) => entry.name),
+                )
+              "
+              >{{ t('workspaceTools.closeLeft') }}</ContextMenuItem
+            >
+            <ContextMenuItem
+              class="min-h-11 md:min-h-0"
+              :disabled="busy || !tabs.slice(index + 1).some((entry) => !entry.pinned)"
+              @select="
+                emit(
+                  'close',
+                  tabs.slice(index + 1).map((entry) => entry.name),
+                )
+              "
+              >{{ t('workspaceTools.closeRight') }}</ContextMenuItem
+            >
+            <ContextMenuItem
               class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
-              :disabled="busy || tabs.length === 1"
+              :disabled="busy || !tabs.some((tab) => !tab.pinned)"
               @select="
                 emit(
                   'close',
@@ -204,6 +240,16 @@ watch(
         >
       </ContextMenu>
     </nav>
+    <Button
+      size="icon"
+      variant="ghost"
+      class="ml-1 size-8 shrink-0"
+      data-content-maximize
+      :aria-label="t('workspaceTools.maximize')"
+      :title="t('workspaceTools.maximize')"
+      @click="emit('maximize')"
+      ><Expand :size="15"
+    /></Button>
     <!-- AI modified: subtle non-interactive edges expose hidden tabs without consuming toolbar space. -->
     <span
       v-if="canScrollLeft"
@@ -215,7 +261,7 @@ watch(
       v-if="canScrollRight"
       aria-hidden="true"
       data-scroll-edge="end"
-      class="pointer-events-none absolute inset-y-px right-[var(--shell-content-gutter)] w-3 bg-linear-to-l from-card to-transparent"
+      class="pointer-events-none absolute inset-y-px right-[calc(var(--shell-content-gutter)+36px)] w-3 bg-linear-to-l from-card to-transparent"
     />
   </div>
 </template>

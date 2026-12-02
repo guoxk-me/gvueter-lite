@@ -1,3 +1,4 @@
+import { shallowRef } from 'vue';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { createAppRouter } from './index';
@@ -54,7 +55,8 @@ test('anonymous deep links keep their destination and authenticated login visits
   });
   sessions.push(session);
   const router = createAppRouter(createMemoryHistory());
-  installSessionNavigation(router, session);
+  const locked = shallowRef(false);
+  installSessionNavigation(router, session, locked);
   await router.push('/system/departments?mode=first#details');
   expect(router.currentRoute.value.name).toBe('login');
   expect(router.currentRoute.value.query.redirect).toBe('/system/departments?mode=first#details');
@@ -66,6 +68,12 @@ test('anonymous deep links keep their destination and authenticated login visits
   expect(restore).toHaveBeenCalledOnce();
   await router.push('/login?redirect=%2Fsystem%2Fdepartments%3Fmode%3Dfirst%23details');
   expect(router.currentRoute.value.fullPath).toBe('/system/departments?mode=first#details');
+  locked.value = true;
+  restore.mockClear();
+  await router.push('/login?redirect=/profile');
+  await router.push('/session');
+  expect(router.currentRoute.value.fullPath).toBe('/system/departments?mode=first#details');
+  expect(restore).not.toHaveBeenCalled();
 });
 
 test('mustChangePassword redirects authenticated users to /change-password until cleared', async () => {

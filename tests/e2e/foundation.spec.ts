@@ -1,3 +1,4 @@
+import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { expect, test } from '@playwright/test';
 import type { AccountSession } from '../../src/api/auth/contracts.js';
 // AI modified: shell regressions now enter through the Mock login instead of a hard-coded identity.
@@ -464,7 +465,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       expect(
         frames.filter((frame) => frame.title === '首页').every((frame) => frame.opacity === 1),
       ).toBe(true);
-      expect(frames.every((frame) => frame.duration === '0.2s')).toBe(true);
+      expect(frames.every((frame) => frame.duration === '0.12s')).toBe(true);
       expect(
         frames.some(
           (frame) => frame.title === '基础表单' && frame.opacity > 0 && frame.opacity < 1,
@@ -1071,7 +1072,9 @@ test('collapsed link hints support keyboard focus, Escape and pointer hover', as
   await page.getByRole('button', { name: '折叠侧栏', exact: true }).click();
   const home = navigation.getByRole('link', { name: '首页', exact: true });
   const hint = page.getByRole('tooltip', { name: '首页', exact: true });
-  await sidebar.getByRole('link', { name: /Gvueter Lite/ }).press('Tab');
+  await sidebar
+    .getByRole('link', { name: `${brand.name} ${brand.edition} 首页`, exact: true })
+    .press('Tab');
   await expect(home).toBeFocused();
   await expect(hint).toBeVisible();
   await home.press('Escape');
@@ -1125,4 +1128,132 @@ test('not-found canvas keeps the return action reachable on a short mobile viewp
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.height);
   await home.click();
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
+});
+
+test('command actions and appearance presets work across reloads and smaller screens', async ({
+  page,
+}) => {
+  const query = page.locator('#menu-query');
+  async function command(keyword: string) {
+    await page.keyboard.press('ControlOrMeta+k');
+    await query.fill(keyword);
+    await query.press('Enter');
+  }
+  await command('/system/users');
+  await expect(page).toHaveURL(/\/system\/users$/);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('option', { selected: true })).toContainText('用户管理');
+  await query.press('Escape');
+  await command('theme');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await command('preferences');
+  const preferences = page.getByRole('dialog', { name: '显示偏好' });
+  await expect(preferences).toBeVisible();
+  const themes = preferences.getByRole('group', { name: '主题色' });
+  await expect(themes.getByRole('button')).toHaveCount(6);
+  const frame = page.locator('.shell-frame');
+  const primaryColor = () =>
+    frame.evaluate((shell) => getComputedStyle(shell).getPropertyValue('--primary'));
+  const originalColor = await primaryColor();
+  await themes.getByRole('button', { name: '紫色' }).click();
+  await expect.poll(primaryColor).not.toBe(originalColor);
+  await preferences.getByRole('button', { name: '紧凑' }).click();
+  const assist = preferences.getByRole('combobox', { name: '视觉辅助' });
+  await assist.press('Enter');
+  const none = page.getByRole('option', { name: '无', exact: true });
+  const grayscale = page.getByRole('option', { name: '灰阶', exact: true });
+  await expect(none).toBeFocused();
+  await none.press('ArrowDown');
+  await expect(grayscale).toBeFocused();
+  await grayscale.press('Enter');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-visual-assist', 'grayscale');
+  await expect(root).toHaveCSS('filter', 'grayscale(1)');
+  await expect(frame).toHaveCSS('--shell-content-gutter', '12px');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-accent', 'violet');
+  await expect(root).toHaveAttribute('data-density', 'compact');
+  await expect(root).toHaveAttribute('data-visual-assist', 'grayscale');
+  await expect(page.getByRole('heading', { name: '用户管理', level: 1 })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '显示偏好', exact: true }).click();
+  await assist.click();
+  await page.getByRole('option', { name: '增强色彩对比' }).click();
+  await expect(root).toHaveAttribute('data-visual-assist', 'color-weak');
+});
+
+test('pinned tabs survive directional and bulk close and content maximization preserves the current page', async ({
+  page,
+}) => {
+  const sidebar = page.getByRole('navigation', { name: '主导航' });
+  const tabs = page.getByRole('navigation', { name: '已打开的页面' });
+  for (const name of ['基础表单', '基础表格', '用户管理']) {
+    await sidebar.getByRole('link', { name, exact: true }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  }
+  const table = tabs.getByRole('link', { name: '基础表格', exact: true });
+  await table.press('Shift+F10');
+  await page.getByRole('menuitem', { name: '固定标签', exact: true }).click();
+  await page.reload();
+  await expect(table).toBeVisible();
+  await expect(tabs.getByRole('link').nth(1)).toHaveText('基础表格');
+  const users = tabs.getByRole('link', { name: '用户管理', exact: true });
+  await users.press('Shift+F10');
+  await page.getByRole('menuitem', { name: '关闭左侧标签' }).click();
+  await expect(tabs.getByRole('link', { name: '基础表单', exact: true })).toHaveCount(0);
+  await expect(table).toBeVisible();
+  await table.press('Shift+F10');
+  await page.getByRole('menuitem', { name: '关闭右侧标签' }).click();
+  await expect(users).toHaveCount(0);
+  await expect(page).toHaveURL(/\/components\/tables$/);
+  await table.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: '关闭全部' })).toHaveAttribute(
+    'data-disabled',
+    '',
+  );
+  await page.keyboard.press('Escape');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const maximize = page.getByRole('button', { name: '最大化内容区', exact: true });
+    await maximize.click();
+    await expect(tabs).toBeHidden();
+    await expect(page.locator('header').first()).toBeHidden();
+    const restore = page.getByRole('button', { name: '退出内容全屏' });
+    await expect(restore).toBeFocused();
+    await restore.press('Escape');
+    await expect(maximize).toBeFocused();
+    await expect(table).toBeVisible();
+  }
+  await table.press('Shift+F10');
+  await page.getByRole('menuitem', { name: '取消固定' }).click();
+  await expect(tabs.getByRole('button', { name: /关闭.*基础表格/ })).toBeVisible();
+});
+
+test('a slow route keeps the current page visible and finishes its progress indicator', async ({
+  page,
+}) => {
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname.endsWith('/BasicTablePage.vue'),
+    async (request) => {
+      await waiting;
+      await request.continue();
+    },
+  );
+  const progress = page.getByRole('progressbar', { name: '页面加载中' });
+  try {
+    await page
+      .getByRole('navigation', { name: '主导航' })
+      .getByRole('link', { name: '基础表格' })
+      .click();
+    await expect(progress).toBeVisible();
+    await expect(page.getByRole('heading', { name: '首页', level: 1 })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: '基础表格', level: 1 })).toBeVisible();
+  await expect(progress).toBeHidden();
 });

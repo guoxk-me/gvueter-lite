@@ -10,10 +10,16 @@ export type AuthScenario =
   | 'logout-failure'
   | 'logout-unknown'
   | 'slow-restore';
+export interface DemoPassword {
+  salt: string;
+  digest: string;
+}
 export interface MockSessionState {
   loginEvents?: AuditLogRecord[];
+  passwords?: Record<string, DemoPassword>;
   directory?: { roles: RoleRecord[]; users: AdminUser[]; departments?: DepartmentRecord[] };
   session: AccountSession | null;
+  sessionPolicy?: { idleMs: number; absoluteExpiresAt: number };
   scenario: AuthScenario;
 }
 let database: Promise<IDBDatabase> | undefined;
@@ -27,7 +33,7 @@ function openDatabase() {
   return database;
 }
 // AI modified: dev-only atomic storage models a shared server session across refreshes and tabs.
-// It is not credential storage and does not simulate HttpOnly Cookie security or browser-close behavior.
+// Demo password verifiers and sessions are local to the simulated server.
 export async function accessSessionServer<T>(visit: (state: MockSessionState) => T): Promise<T> {
   const db = await openDatabase();
   return new Promise<T>((resolve, reject) => {

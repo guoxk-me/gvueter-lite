@@ -11,6 +11,8 @@ import {
   unavailableSessionGateway,
 } from './auth/session';
 import { configureApiAuthBridge, createRealSessionGateway } from './api/auth';
+import { routeProgressKey, trackRouteProgress } from './router/navigation-progress';
+import { useScreenLock, screenLockKey } from './layouts/use-screen-lock';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -19,8 +21,6 @@ import {
 import { i18n, t } from './locales';
 import './styles/main.css';
 import 'vue-sonner/style.css';
-import { getPublicSettings } from './api/settings';
-import { applySiteBrand } from './config/brand';
 import { createAppRouter } from './router';
 
 // AI modified: initialize display preferences early so locale and color mode apply before mount.
@@ -36,11 +36,6 @@ async function start() {
   } else if (apiMode === 'real') {
     gateway = createRealSessionGateway();
   }
-  // AI modified: branding is optional, including during an outage of the public endpoint.
-  if (gateway !== unavailableSessionGateway)
-    void getPublicSettings()
-      .then(applySiteBrand)
-      .catch(() => {});
   let storage: Storage | undefined;
   try {
     storage = sessionStorage;
@@ -74,9 +69,16 @@ async function start() {
   const { default: App } = await import('./App.vue');
   // AI modified: resolve direct URLs before mounting so navigation never flashes the wrong page.
   const router = createAppRouter();
-  installSessionNavigation(router, session);
-  const app = createApp(App)
+  const progress = trackRouteProgress(router);
+  const screenLock = useScreenLock(
+    computed(() => session.account.value?.authContext),
+    session.status,
+  );
+  installSessionNavigation(router, session, screenLock.locked);
+  const app = createApp(App, { hasPublicSettings: gateway !== unavailableSessionGateway })
     .provide(displayPreferencesKeySymbol, preferences)
+    .provide(routeProgressKey, progress)
+    .provide(screenLockKey, screenLock)
     .provide(sessionKey, session)
     .provide(queryRuntimeKey, runtime)
     .use(i18n)

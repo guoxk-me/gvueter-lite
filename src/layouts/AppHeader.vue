@@ -6,13 +6,24 @@ import { Button } from '@/components/ui/button';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
 
-import { ChevronRight, Search, SlidersHorizontal, Maximize, Minimize, Menu } from '@lucide/vue';
+import {
+  ChevronRight,
+  Search,
+  SlidersHorizontal,
+  Maximize,
+  Minimize,
+  Menu,
+  Expand,
+} from '@lucide/vue';
 import { useFullscreen } from '@vueuse/core';
 import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import HeaderNotifications from './HeaderNotifications.vue';
-defineProps<{ title: string; parent: string; isNavigationOpen: boolean }>();
-const emit = defineEmits<{ search: []; settings: []; menu: [] }>();
+defineProps<{ title: string; parent: string; isNavigationOpen: boolean; showMaximize: boolean }>();
+const emit = defineEmits<{ search: []; settings: []; menu: []; maximize: [] }>();
+// AI modified: unmount the bell to close its event stream and fallback poller during a screen lock.
+const workspaceActive = useTabActive();
 const { t } = useAppI18n();
 const { isFullscreen, isSupported, toggle } = useFullscreen();
 // AI modified: advertise the platform's search modifier without changing the existing shortcut behavior.
@@ -38,6 +49,7 @@ async function toggleFullscreen() {
     isFullscreenPending.value = false;
   }
 }
+defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
 // AI modified: a compact, borderless header groups the quiet breadcrumb with the page tabs below.
 </script>
 <template>
@@ -87,7 +99,18 @@ async function toggleFullscreen() {
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
-        <HeaderNotifications />
+        <Button
+          v-if="showMaximize"
+          variant="ghost"
+          size="icon"
+          data-content-maximize
+          class="size-9 text-muted-foreground"
+          :aria-label="t('workspaceTools.maximize')"
+          :title="t('workspaceTools.maximize')"
+          @click="emit('maximize')"
+          ><Expand aria-hidden="true"
+        /></Button>
+        <HeaderNotifications v-if="workspaceActive" />
         <LocaleSwitcher with-tooltip />
         <ColorModeSwitcher with-tooltip />
         <Tooltip>

@@ -1,3 +1,5 @@
+import { computed, effectScope } from 'vue';
+import brand from './config/brand-defaults.json';
 import { sha256 } from 'js-sha256';
 import { flushPromises, mount } from '@vue/test-utils';
 import { VueQueryPlugin } from '@tanstack/vue-query';
@@ -9,6 +11,7 @@ import App from './App.vue';
 import { apiClient } from './api/auth';
 import { createSession, sessionKey } from './auth/session';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
+import { useScreenLock, screenLockKey } from './layouts/use-screen-lock';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -84,7 +87,15 @@ async function openApp(path = '/') {
     },
     logout: async () => undefined,
   });
-  installSessionNavigation(router, session);
+  const scope = effectScope();
+  cleanups.push(() => scope.stop());
+  const screenLock = scope.run(() =>
+    useScreenLock(
+      computed(() => session.account.value?.authContext),
+      session.status,
+    ),
+  )!;
+  installSessionNavigation(router, session, screenLock.locked);
   const runtime = createQueryRuntime({
     identity: session.identity,
     notify: () => undefined,
@@ -97,6 +108,7 @@ async function openApp(path = '/') {
     global: {
       plugins: [router, i18n, [VueQueryPlugin, { queryClient: runtime.client }]],
       provide: {
+        [screenLockKey as symbol]: screenLock,
         [sessionKey as symbol]: session,
         [queryRuntimeKey as symbol]: runtime,
         [displayPreferencesKeySymbol as symbol]: preferences,
@@ -118,14 +130,14 @@ test('login has a standalone layout and returning home restores the existing she
   expect(wrapper.get('h1').text()).toBe('登录');
   expect(wrapper.find('aside').exists()).toBe(false);
   expect(wrapper.find('nav[aria-label="已打开的页面"]').exists()).toBe(false);
-  expect(document.title).toBe('登录 · Gvueter Lite');
+  expect(document.title).toBe(`登录 · ${brand.name} ${brand.edition}`);
   await session.login({ username: 'demo-user', password: 'demo-only', remember: false });
   await router.replace('/');
   await flushPromises();
   expect(wrapper.get('h1').text()).toBe('首页');
   expect(wrapper.find('aside').exists()).toBe(true);
   expect(wrapper.get('nav[aria-label="已打开的页面"]').findAll('a')).toHaveLength(1);
-  expect(document.title).toBe('首页 · Gvueter Lite');
+  expect(document.title).toBe(`首页 · ${brand.name} ${brand.edition}`);
 });
 test('direct links render the page and equivalent addresses reuse its tab and instance', async () => {
   const { wrapper, router } = await openApp('/system/sessions?mode=first');

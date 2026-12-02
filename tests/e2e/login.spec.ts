@@ -1,3 +1,4 @@
+import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { expect, test } from '@playwright/test';
 
 // AI modified: verify standalone entry and form interactions in both dev and production builds.
@@ -5,7 +6,7 @@ test('login supports validation, password visibility and keyboard help without m
   page,
 }) => {
   await page.goto('/login');
-  await expect(page).toHaveTitle('登录 · Gvueter Lite');
+  await expect(page).toHaveTitle(`登录 · ${brand.name} ${brand.edition}`);
   await expect(page.locator('aside')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: '已打开的页面' })).toHaveCount(0);
   const username = page.getByLabel('用户名', { exact: true });

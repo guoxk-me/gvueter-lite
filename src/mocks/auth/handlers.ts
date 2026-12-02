@@ -1,9 +1,11 @@
 import { demoDirectoryUser } from '../identity/handlers';
-import { demoSecurityOverview, recordDemoLogin } from '../identity/login-security';
+import { readMockSettings } from '../identity/settings';
+import { recordDemoPasswordAttempt } from '../identity/login-security';
 import { http, HttpResponse } from 'msw/http';
 import { delay } from 'msw';
 import { z } from 'zod';
 import { pickMockCopy, resolveRequestLocale } from '../locale';
+import { checkDemoPassword, createDemoPassword } from './demo-password';
 import { accessSessionServer } from './mock-store';
 
 const credentialsSchema = z.object({
@@ -68,38 +70,31 @@ export const authHandlers = [
     const requested = credentials.success ? credentials.data.username : '';
     const directory = demoDirectoryUser(requested);
     const accountId = directory?.id ?? (requested === 'other-user' ? 'other-user' : null);
-    if (
-      accountId &&
-      (await demoSecurityOverview()).accounts.some((a) => a.userId === accountId && a.locked)
-    )
-      return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
-    if (
-      !credentials.success ||
-      !(
-        (credentials.data.username === 'admin' && credentials.data.password === '123456') ||
-        ((credentials.data.username === 'other-user' ||
-          (requested === 'lin.wei' && directory?.enabled)) &&
-          credentials.data.password === 'demo-only')
-      )
-    ) {
-      await recordDemoLogin(accountId, requested, 'failure');
-      return fail(
-        401,
-        'INVALID_CREDENTIALS',
-        pickMockCopy(
-          lang,
-          '用户名或密码不正确，请重试。',
-          'Incorrect username or password. Please try again.',
-        ),
-      );
-    }
-    await recordDemoLogin(accountId, requested, 'success');
-    const { username, remember } = credentials.data;
+    const matches =
+      credentials.success &&
+      (requested !== 'lin.wei' || !!directory?.enabled) &&
+      (await checkDemoPassword(requested, credentials.data.password));
+    const username = requested;
+    const remember = credentials.success && credentials.data.remember;
     const isSuperAdmin = username === 'admin';
+    const { security } = readMockSettings();
     const session = await accessSessionServer((state) => {
+      const decision = recordDemoPasswordAttempt(
+        state,
+        accountId,
+        requested,
+        'auth.login',
+        matches,
+        security.maxLoginFailures,
+      );
+      if (decision !== 'accepted') return decision;
+      const now = Date.now();
+      const idleMs = remember ? 7 * 86_400_000 : security.sessionIdleTimeoutMinutes * 60_000;
+      const absoluteExpiresAt = now + (remember ? security.rememberMeDays : 1) * 86_400_000;
+      state.sessionPolicy = { idleMs, absoluteExpiresAt };
       state.session = {
         authContext: crypto.randomUUID(),
-        expiresAt: Date.now() + (remember ? 7 * 24 : 8) * 60 * 60 * 1000,
+        expiresAt: Math.min(now + idleMs, absoluteExpiresAt),
         mustChangePassword: false,
         user: {
           id: username,
@@ -119,19 +114,75 @@ export const authHandlers = [
       };
       return state.session;
     });
+    if (session === 'locked') return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
+    if (session === 'invalid')
+      return fail(
+        401,
+        'INVALID_CREDENTIALS',
+        pickMockCopy(
+          lang,
+          '用户名或密码不正确，请重试。',
+          'Incorrect username or password. Please try again.',
+        ),
+      );
     return HttpResponse.json({ data: session });
+  }),
+  http.post('/api/auth/verify-password', async ({ request }) => {
+    const context = request.headers.get('X-Auth-Context');
+    const session = await accessSessionServer((state) => state.session);
+    if (!session || session.expiresAt <= Date.now()) return fail(401, 'UNAUTHORIZED', '请先登录。');
+    if (session.authContext !== context)
+      return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
+    const input = z.object({ password: z.string().min(1) }).safeParse(await request.json());
+    if (!input.success) return fail(400, 'VALIDATION_FAILED', '请输入密码。');
+    const matches = await checkDemoPassword(session.user.username, input.data.password);
+    const threshold = readMockSettings().security.maxLoginFailures;
+    // AI modified: audit, revoke or renew only the still-current session in one storage transaction.
+    const outcome = await accessSessionServer((state) => {
+      const { session: current, sessionPolicy } = state;
+      const now = Date.now();
+      if (!current || current.expiresAt <= now) return 'expired';
+      if (context !== current.authContext) return 'changed';
+      const decision = recordDemoPasswordAttempt(
+        state,
+        current.user.id,
+        current.user.username,
+        'auth.unlock_screen',
+        matches,
+        threshold,
+      );
+      if (decision !== 'accepted') return decision;
+      if (sessionPolicy)
+        current.expiresAt = Math.min(now + sessionPolicy.idleMs, sessionPolicy.absoluteExpiresAt);
+      return 'verified';
+    });
+    if (outcome === 'locked') return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
+    if (outcome === 'invalid') return fail(401, 'INVALID_CREDENTIALS', '密码不正确。');
+    if (outcome === 'expired') return fail(401, 'UNAUTHORIZED', '请先登录。');
+    if (outcome === 'changed') return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
+    return HttpResponse.json({ data: { verified: true } });
   }),
   http.post('/_mock/auth/change-password', async ({ request }) => {
     const lang = resolveRequestLocale(request);
     const context = request.headers.get('X-Auth-Context');
     const body = (await request.json()) as { currentPassword?: string; newPassword?: string };
     await delay(200);
+    const current = await accessSessionServer((state) => state.session);
+    if (!current) return fail(401, 'UNAUTHORIZED', '请先登录。');
+    if (current.authContext !== context)
+      return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
+    if (
+      !body.currentPassword ||
+      !(await checkDemoPassword(current.user.username, body.currentPassword))
+    )
+      return fail(401, 'INVALID_CREDENTIALS', '密码不正确。');
+    if (!body.newPassword || body.newPassword.length < 8 || body.newPassword.length > 64)
+      return fail(400, 'INVALID_PASSWORD', '密码长度须在 8 至 64 位之间。');
+    const replacement = await createDemoPassword(body.newPassword);
     const updated = await accessSessionServer((state) => {
       if (!state.session) return 'unauthorized' as const;
       if (state.session.authContext !== context) return 'mismatch' as const;
-      if (!body.currentPassword || !body.newPassword || body.newPassword.length < 8) {
-        return 'invalid' as const;
-      }
+      (state.passwords ??= {})[state.session.user.username] = replacement;
       state.session = { ...state.session, mustChangePassword: false };
       return state.session;
     });
@@ -142,12 +193,6 @@ export const authHandlers = [
         409,
         'AUTH_CONTEXT_MISMATCH',
         pickMockCopy(lang, '登录状态已变化。', 'Sign-in state has changed.'),
-      );
-    if (updated === 'invalid')
-      return fail(
-        400,
-        'INVALID_PASSWORD',
-        pickMockCopy(lang, '密码至少 8 位。', 'Password must be at least 8 characters.'),
       );
     return HttpResponse.json({ data: updated });
   }),

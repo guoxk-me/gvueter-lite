@@ -13,6 +13,9 @@ export const siteSchema = z.strictObject({
         (url.length <= 512 && !/[\\\s]/.test(url) && /^(?:\/(?!\/)|https:\/\/)/i.test(url)),
     ),
   footerText: z.string().max(160),
+  // AI modified: an older server omits these fields and rejects them on writes.
+  watermarkEnabled: z.boolean().optional(),
+  watermarkText: z.string().trim().max(64).optional(),
 });
 const uploadPolicySchema = z.strictObject({
   maxFileSizeMb: z.number().positive().max(100),

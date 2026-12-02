@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const AUDIT_ACTIONS = [
   'auth.login',
+  'auth.unlock_screen',
   'audit.exported',
   'admin.login_unlocked',
   'settings.update',

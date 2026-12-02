@@ -54,6 +54,20 @@ test('previews, generates and compiles the paired module, and cleans only a temp
   try {
     copyProject(root, front);
     copyProject(resolve(root, '../gnester-lite'), back);
+    // AI modified: exercise the installed brand in the same unit suite as a downstream project.
+    run('init-project', [
+      '--name',
+      'my-admin',
+      '--brand',
+      'MyAdmin',
+      '--edition',
+      'Pro',
+      '--db-name',
+      'my_admin',
+      '--port',
+      '3100',
+      '--apply',
+    ]);
     const routes = () => readFileSync(join(front, 'src/router/routes.ts'), 'utf8');
     const original = routes();
     const flags = [...feature, '--with-backend', '--apply-backend-wiring'];
@@ -72,6 +86,14 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.ok(!existsSync(join(front, 'src/pages/system/contacts')));
     assert.doesNotMatch(routes(), /import\('\.\.\/pages\/components\//);
     assert.match(routes(), /ProjectsPage/);
+    assert.ok(!existsSync(join(front, 'src/pages/components/detail')));
+    assert.ok(existsSync(join(front, 'src/components/descriptions/Descriptions.vue')));
+    assert.match(routes(), /SystemMonitorPage/);
+    assert.ok(!existsSync(join(front, 'tests/e2e/detail.spec.ts')));
+    assert.doesNotMatch(readFileSync(join(front, 'playwright.config.ts'), 'utf8'), /detail\.spec/);
+    const retainedSpec = readFileSync(join(front, 'tests/e2e/advanced-template.spec.ts'), 'utf8');
+    assert.doesNotMatch(retainedSpec, /\/components\/detail/);
+    assert.match(retainedSpec, /\/system\/monitor/);
     command(front, 'vp', ['run', 'type-check']);
     command(front, 'vp', ['run', 'check:boundaries']);
     command(front, 'vp', ['test', 'run', '--maxWorkers=2']);

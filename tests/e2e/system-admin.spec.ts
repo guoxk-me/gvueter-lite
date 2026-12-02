@@ -1,3 +1,4 @@
+import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -172,7 +173,7 @@ test('settings explains temporary passwords for both account creation and reset'
   await expect(page.getByLabel('站点名称')).toHaveValue('运营中心');
   await page.getByRole('button', { name: '恢复默认' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '恢复默认' }).click();
-  await expect(page.getByLabel('站点名称')).toHaveValue('Gvueter');
+  await expect(page.getByLabel('站点名称')).toHaveValue(brand.name);
   await page.getByRole('tab', { name: '安全策略' }).click();
   const policy = page.getByRole('group', { name: '安全策略' });
   await expect(policy).toContainText('新建账号或重置密码');
@@ -191,6 +192,7 @@ test('non-super-admin does not see the system menu', async ({ page }) => {
 
 // AI modified: each direct entry restores the app and session, so give each route its own test deadline.
 for (const section of [
+  'monitor',
   'users',
   'sessions',
   'settings',

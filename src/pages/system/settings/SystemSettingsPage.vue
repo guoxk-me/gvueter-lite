@@ -8,6 +8,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { Input } from '@/components/ui/input';
 import { NumberField, NumberFieldInput } from '@/components/ui/number-field';
+import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,7 +36,7 @@ import {
   type SystemSettings,
 } from '@/api/settings';
 import { useQueryRuntime } from '@/query/runtime';
-import { applySiteBrand } from '@/config/brand';
+import { siteSettingsEventKey } from '@/config/brand';
 const { t } = useAppI18n();
 const label = (key: string) => t('pages.system.settings.' + key);
 const runtime = useQueryRuntime();
@@ -91,14 +92,21 @@ async function save() {
   saving.value = true;
   try {
     const response = await updateSystemSettings(checked.data);
+    // AI modified: a read started before this save must not overwrite the new site policy.
+    const publicKey = [context, 'public-settings'];
+    await runtime.client.cancelQueries({ queryKey: publicKey, exact: true });
     if (context !== runtime.identity.value?.context) return;
     accept(response.settings);
     runtime.client.setQueryData(queryKey.value, response);
-    runtime.client.setQueryData([context, 'public-settings'], {
+    runtime.client.setQueryData(publicKey, {
       ...response.settings.site,
       upload: response.settings.upload,
     });
-    applySiteBrand(response.settings.site);
+    try {
+      localStorage.setItem(siteSettingsEventKey, crypto.randomUUID());
+    } catch {
+      /* Other windows also refresh the policy when they return to the foreground. */
+    }
     toast.success(label('saved'));
   } catch (error) {
     toast.error(error instanceof Error ? error.message : label('invalid'));
@@ -190,6 +198,19 @@ function toggleMime(mime: string, enabled: boolean | string) {
                 clearFieldError(key);
               "
               :aria-invalid="errors.includes(key)"
+            />
+          </div>
+          <div v-if="draft.site.watermarkEnabled !== undefined" class="flex items-center gap-3">
+            <Switch id="watermarkEnabled" v-model="draft.site.watermarkEnabled" />
+            <FieldLabel for="watermarkEnabled">{{ t('screenProtection.watermark') }}</FieldLabel>
+          </div>
+          <div v-if="draft.site.watermarkEnabled" class="space-y-1">
+            <FieldLabel for="watermarkText">{{ t('screenProtection.watermarkText') }}</FieldLabel>
+            <Input
+              id="watermarkText"
+              :model-value="draft.site.watermarkText"
+              @update:model-value="draft.site.watermarkText = String($event)"
+              :maxlength="64"
             />
           </div>
           <FileUploadTrigger

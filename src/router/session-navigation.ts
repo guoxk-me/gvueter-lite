@@ -1,6 +1,6 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { watch } from 'vue';
-import type { Router } from 'vue-router';
+import { watch, type Ref } from 'vue';
+import type { Router, NavigationGuard } from 'vue-router';
 import type { RoutePermission } from '../auth/permissions';
 import type { Session } from '../auth/session';
 import { pageRoutes } from './routes';
@@ -27,7 +27,30 @@ export function safeReturnPath(candidate: unknown): string {
     return '/';
   }
 }
-export function installSessionNavigation(router: Router, session: Session) {
+export function installSessionNavigation(
+  router: Router,
+  session: Session,
+  workspaceLocked?: Readonly<Ref<boolean>>,
+) {
+  // AI modified: reject history moves before redirects, and recheck if the screen locked during a lazy navigation.
+  const guardWorkspace: NavigationGuard = (to, from) => {
+    if (
+      !workspaceLocked?.value ||
+      session.status.value !== 'authenticated' ||
+      !from.matched.length ||
+      from.meta.layout === 'standalone'
+    )
+      return;
+    if (to.name === 'change-password' && session.account.value?.mustChangePassword) return;
+    if (
+      to.name === 'forbidden' &&
+      !session.can(from.meta.permission as RoutePermission | undefined)
+    )
+      return;
+    return false;
+  };
+  router.beforeEach(guardWorkspace);
+  router.beforeResolve(guardWorkspace);
   let pendingNavigations = 0;
   router.beforeEach(async (to, from) => {
     pendingNavigations++;

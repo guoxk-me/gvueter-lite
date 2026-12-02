@@ -1,5 +1,7 @@
 # Phase 2：核心组件与 Mock 完整流程
 
+> 历史阶段交付记录。当前系统能力与验收入口见[产品规范](../prd.md)。
+
 > 2026-10-26 当前入口修订：用户决定取消独立 examples 目录和模式。联系人已迁入 src/pages/system/contacts，API 与契约在 src/api/contacts，查询组合在页面 queries.ts，MSW 与故障控制在 src/mocks。普通 `vp run dev` 访问 `/`，生产也包含联系人页面；仅开发 Mock 被排除。下文最初验收的隔离结果属于当时的历史证据，当前入口以本修订为准。
 
 日期：2026-10-16。状态：本方案规定的 Phase 2 已实施并完成本地验收；实际记录见第 8 节。后续首版能力及真实联调不计为完成。返回 [PRD](../prd.md)。承接 [Q226](../decisions/226-frontend-delivery-order.md) 与 [Phase 1](frontend-foundation.md)。

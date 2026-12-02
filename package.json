@@ -1,7 +1,9 @@
 {
   "name": "gvueter-lite",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
+  "description": "Vue 3 and TypeScript admin template with a paired NestJS API and standalone mock demo.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "init:project": "node scripts/init-project.mjs",

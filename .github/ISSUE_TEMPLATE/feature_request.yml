@@ -1,0 +1,16 @@
+name: Feature request
+description: Describe a template use case
+title: '[Feature] '
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Who needs this and what are they trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior and acceptance criteria
+    validations:
+      required: true

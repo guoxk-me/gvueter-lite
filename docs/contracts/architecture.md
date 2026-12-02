@@ -1,6 +1,6 @@
 # 工程目录、依赖与运行契约
 
-返回 [PRD](../prd.md)。依据：前端 Q36–43、Q187–195；后端 Q1–54、整体复查 Q56。前端目录为已确认方案，Phase 1 已创建最小源码并完成本地验收，详见 [基础工程记录](frontend-foundation.md)；后端基础工程有历史交付记录，业务目录仍为设计。本文不将目录树视为实际文件清单。
+返回 [PRD](../prd.md)。依据：前端 Q36–43、Q187–195；后端 Q1–54、整体复查 Q56。本文保留早期目录示意和运行设计。当前前端分层与命令见[二开手册](../guides/getting-started.md)，后端业务模块和运行方式见[配套后端](https://github.com/guoxk-me/gnester-lite)。Phase 1 交付记录见[基础工程记录](frontend-foundation.md)。
 
 ## 1. 前端目录
 

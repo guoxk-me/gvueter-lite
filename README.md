@@ -4,6 +4,19 @@
 
 在线体验可使用账号 `admin`、密码 `123456` 登录。[打开 Vercel Mock 演示站](https://gvueter-lite-mock.vercel.app/)
 
+## v1.0 导航
+
+[二开手册 / Getting started](docs/guides/getting-started.md) · [首屏体积报告](docs/guides/bundle-size.md) · [产品与接口契约](docs/prd.md) · [生产 HTTPS 部署](https://github.com/guoxk-me/gnester-lite/blob/master/docs/deployment.md) · [版本记录](CHANGELOG.md) · [MIT 协议](LICENSE)
+
+```mermaid
+flowchart LR
+    Browser[浏览器] --> Edge[Caddy 或 Nginx · HTTPS]
+    Edge --> Web[Vue 静态页面]
+    Edge --> API[NestJS 同源 API]
+    API --> DB[(PostgreSQL)]
+    API --> Files[本地卷或 S3]
+```
+
 ## 登录安全与数据范围
 
 在「系统管理 → 登录安全」查看近 24 小时的登录失败次数、来源 IP 和当前锁定账号。具有审计读取权限的用户可以查看其数据范围内的记录。超级管理员可确认解锁，系统保留失败历史并记录操作人。

@@ -1,6 +1,6 @@
 # 表单与编辑容器契约
 
-状态：行为已确认；[Phase 2](frontend-phase-2.md) 已实现 SchemaForm 的 input／switch、字段扩展和 FormDialog，并验证相应类型、交互与失败分支。本文其余控件、FormDrawer、远程选项与联动等仍待实现，不能按整份契约宣称完成。返回 [PRD](../prd.md)。依据：前端 Q21、Q24–28、Q146–163、Q196–212，整体复查 Q55；[历史原文](../decisions/interview-archive-2026-10-15.md#legacy-9-82)。
+当前通用入口包括 SchemaForm、FormDialog 和 FormDrawer。内置控件见 [SchemaFieldControl](../../src/components/form/SchemaFieldControl.vue)，异步选项与联动见 [useSelectOptions](../../src/components/form/use-select-options.ts)。[Phase 2](frontend-phase-2.md) 记录初版交付范围。返回 [PRD](../prd.md)。依据：前端 Q21、Q24–28、Q146–163、Q196–212，整体复查 Q55；[历史原文](../decisions/interview-archive-2026-10-15.md#legacy-9-82)。
 
 ## 1. 默认入口与所有权
 
@@ -130,8 +130,8 @@ FormDrawer 使用同一核心契约。普通父级关闭也通过统一 requestC
 
 表单公开只读 isDirty／isSubmitting；编辑容器另有 isLoading／isReady。默认操作区、插槽与 ref 共用同一入口。未挂载／未就绪／关闭时不能伪装执行成功，重复调用不重复写。没有默认绕过保护的 close、任意 setValues 或完整引擎可变对象；必要原生能力从明确扩展入口接入。
 
-## 10. 待验证与验收
+## 10. 类型与交互验收
 
-待定义完整泛型、深字段路径、条件省略推导、动态配置降级、跨字段参与与错误优先级、必填标记来源、输出转换契约、服务端字段错误及未知路径兜底、插槽和方法返回类型、初始化代次／取消协议。不得以示意接口宣称这些已解决。
+公开类型以[表单定义](../../src/components/form/types.ts)为准，[类型用例](../../src/components/form/types.test.ts)覆盖字段路径与提交约束。
 
-原型验收须覆盖合法与负向类型样例、九类控件清空／0／false／日期往返、隐藏与只读提交差异、非法中间输入关闭保护、初始化和用户级联区别、过时选项响应、保存失败／未知／成功后的刷新失败、关闭快速重开、自定义控件锁定／错误关联／聚焦，以及默认按钮与 ref／插槽共用行为。
+回归验收须覆盖合法与负向类型样例、九类控件清空／0／false／日期往返、隐藏与只读提交差异、非法中间输入关闭保护、初始化和用户级联区别、过时选项响应、保存失败／未知／成功后的刷新失败、关闭快速重开、自定义控件锁定／错误关联／聚焦，以及默认按钮与 ref／插槽共用行为。

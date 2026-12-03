@@ -1,3 +1,4 @@
+import { mockJobHandlers } from './jobs';
 import { dataScopeSchema, type DataScope } from '../../types/data-scope';
 import { demoSecurityOverview, loginEvents, unlockDemoLogin } from './login-security';
 import { userImportSchema, dictImportSchema, type BatchReport } from '@/types/table-import';
@@ -819,6 +820,7 @@ export const identityHandlers = [
     mockBatch(request, String(params.typeId)),
   ),
   ...settingsHandlers,
+  ...mockJobHandlers((entry) => auditLogsStore.unshift(entry)),
   // AI modified: mirror the real monitor's super-admin gate and directory counts.
   http.get('/api/system/monitor', async ({ request }) => {
     const denied = await mockAccess(request);

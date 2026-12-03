@@ -4,6 +4,7 @@
 
 ### Added
 
+- Super-admin scheduled jobs page with UTC cron presets, local-time previews, manual runs and filterable history.
 - Responsive admin shell with permission-aware navigation, per-account workspace tabs, screen locking, watermarking, display preferences and Chinese/English translation.
 - Schema-driven forms, dialogs, drawers and data tables with validation, query states, filters, import and export.
 - Built-in user, role, department, session, audit, settings, dictionary, file, announcement, notification and monitoring pages.

@@ -68,6 +68,7 @@ import type {
 const props = withDefaults(
   defineProps<{
     tableId: string;
+    errorRole?: 'alert' | 'status';
     legacyTableIds?: readonly string[];
     label?: string;
     summaryLabel?: string;
@@ -1250,7 +1251,8 @@ defineExpose({
           class="flex min-h-40 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground"
         >
           <template v-if="error || isRetrying">
-            <p role="status">
+            <!-- AI modified: operational screens can announce failed reads immediately. -->
+            <p :role="isRetrying ? 'status' : (errorRole ?? 'status')">
               {{ isRetrying ? t('table.retryingList') : t('table.loadFailed') }}
             </p>
             <Button variant="outline" :disabled="isFetching" @click="retryRead">{{

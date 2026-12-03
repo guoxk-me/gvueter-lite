@@ -2,6 +2,7 @@ import type { RouteRecordRaw } from 'vue-router';
 import type { RoutePermission } from '../auth/permissions';
 
 export type ShellIcon =
+  | 'jobs'
   | 'home'
   | 'components'
   | 'form'
@@ -19,6 +20,7 @@ export type ShellIcon =
   | 'profile';
 export type MenuGroup = 'components' | 'system';
 export type PageTitleKey =
+  | 'nav.pages.jobs'
   | 'nav.pages.detail'
   | 'nav.pages.monitor'
   | 'nav.pages.charts'
@@ -282,6 +284,16 @@ export const pageRoutes: ShellPage[] = [
     },
   },
   {
+    path: '/system/jobs',
+    name: 'jobs',
+    meta: {
+      titleKey: 'nav.pages.jobs',
+      icon: 'jobs',
+      group: 'system',
+      permission: { superAdminOnly: true },
+    },
+  },
+  {
     path: '/system/monitor',
     name: 'monitor',
     meta: {
@@ -296,6 +308,7 @@ export const pageRoutes: ShellPage[] = [
 
 const componentPages: Record<string, RouteRecordRaw['component']> = {
   detail: () => import('../pages/components/detail/DetailExamplePage.vue'),
+  jobs: () => import('../pages/system/jobs/JobsPage.vue'),
   monitor: () => import('../pages/system/monitor/SystemMonitorPage.vue'),
   charts: () => import('../pages/components/charts/ChartsPage.vue'),
   home: () => import('../pages/home/HomePage.vue'),

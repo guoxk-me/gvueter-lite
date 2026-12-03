@@ -11,6 +11,82 @@ async function signIn(page: Page, username: string, password: string) {
   await expect(page.locator('header h1')).toHaveText('首页');
 }
 
+test('scheduled jobs support UTC editing, manual execution and filtered history', async ({
+  page,
+}) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/jobs');
+  await expect(page.locator('tbody tr')).toHaveCount(4);
+  const row = page.getByRole('row').filter({ hasText: 'cleanup_expired_sessions' });
+  await row.getByRole('button', { name: /编辑配置/ }).click();
+  const editor = page.getByRole('dialog');
+  const preset = editor.getByRole('combobox', { name: '周期预设' });
+  await preset.focus();
+  await preset.press('Enter');
+  await expect(page.getByRole('option')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await preset.click();
+  await page.getByRole('option', { name: '每小时', exact: true }).click();
+  await expect(editor.getByLabel('UTC Cron', { exact: true })).toHaveValue('0 * * * *');
+  await editor.getByLabel('保留天数', { exact: true }).fill('9');
+  await editor.getByRole('button', { name: /保存/ }).click();
+  await expect(editor).toBeHidden();
+  await expect(row).toContainText('0 * * * *');
+  await expect(row.getByText('9', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: /立即执行/ }).click();
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('button', { name: '立即执行', exact: true }).click();
+  await expect(confirm.getByRole('button').last()).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await row.getByRole('button', { name: /执行记录/ }).click();
+  const history = page.getByRole('dialog');
+  await expect(history.getByText('admin', { exact: true })).toBeVisible();
+  await history.getByRole('combobox', { name: '执行状态' }).click();
+  await page.getByRole('option', { name: '失败', exact: true }).click();
+  await history.getByRole('button', { name: '查询', exact: true }).click();
+  await expect(history.getByText('admin', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+});
+test('scheduled job presets are touch-sized and validate custom UTC expressions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/jobs');
+  const row = page.getByRole('row').filter({ hasText: 'cleanup_job_runs' });
+  await row.getByRole('button', { name: /编辑配置/ }).click();
+  const drawer = page.getByRole('dialog');
+  await drawer.getByRole('combobox', { name: '周期预设' }).click();
+  const custom = page.getByRole('option', { name: '自定义', exact: true });
+  await expect
+    .poll(async () => (await custom.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await custom.click();
+  const cron = drawer.getByLabel('UTC Cron', { exact: true });
+  await cron.fill('0 0 30 2 *');
+  await drawer.getByRole('button', { name: /保存/ }).click();
+  await expect(cron).toHaveAttribute('aria-invalid', 'true');
+  await expect(cron).toBeFocused();
+  await cron.fill('0 3 * * 1');
+  await drawer.getByRole('button', { name: /保存/ }).click();
+  await expect(drawer).toBeHidden();
+  await row.getByRole('button', { name: /执行记录/ }).click();
+  const history = page.getByRole('dialog');
+  await history.getByRole('combobox', { name: '执行状态' }).click();
+  const option = page.getByRole('option', { name: '运行中', exact: true });
+  await expect
+    .poll(async () => (await option.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await option.click();
+});
+test('scheduled jobs deny direct navigation for a standard account', async ({ page }) => {
+  await signIn(page, 'lin.wei', 'demo-only');
+  await page.goto('/system/jobs');
+  await expect(page).toHaveURL(/\/forbidden$/);
+});
+
 test('super admin can manage custom roles and system role stays protected', async ({ page }) => {
   await signIn(page, 'admin', '123456');
   await page.goto('/system/roles');

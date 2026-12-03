@@ -35,6 +35,33 @@ test('first login, admin operations, realtime delivery, audit download and logou
   await lock.getByLabel('当前密码').fill(password);
   await lock.getByRole('button', { name: '解锁', exact: true }).click();
   await expect(lock).toBeHidden();
+  // AI modified: exercise the actual PostgreSQL scheduler and its persisted execution history.
+  const jobsEndpoint = (url: URL) => url.pathname === '/api/jobs';
+  await page.route(jobsEndpoint, (route) =>
+    route.fulfill({ status: 503, json: { message: 'test outage' } }),
+  );
+  await page.goto('/system/jobs');
+  await expect(page.getByRole('alert').filter({ hasText: '列表加载失败' })).toBeVisible();
+  await page.unroute(jobsEndpoint);
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  const maintenanceJob = page.getByRole('row').filter({ hasText: 'cleanup_expired_sessions' });
+  await maintenanceJob.getByRole('button', { name: /立即执行/ }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: '立即执行', exact: true })
+    .click();
+  await expect(page.getByRole('alertdialog')).toBeHidden();
+  const runsEndpoint = (url: URL) =>
+    url.pathname.startsWith('/api/jobs/') && url.pathname.endsWith('/runs');
+  await page.route(runsEndpoint, (route) =>
+    route.fulfill({ status: 503, json: { message: 'test outage' } }),
+  );
+  await maintenanceJob.getByRole('button', { name: /执行记录/ }).click();
+  const runsDrawer = page.getByRole('dialog');
+  await expect(runsDrawer.getByRole('alert')).toBeVisible();
+  await page.unroute(runsEndpoint);
+  await runsDrawer.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByRole('dialog').getByText('smoke-admin', { exact: true })).toBeVisible();
   await page.goto('/system/monitor');
   await expect(page.getByRole('heading', { name: 'PostgreSQL' })).toBeVisible();
   await expect(page.getByText('已连接', { exact: true })).toBeVisible();

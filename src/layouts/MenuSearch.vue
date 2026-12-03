@@ -268,12 +268,15 @@ async function choose(entry: MenuEntry) {
           </InputGroupAddon>
         </InputGroup>
         <!-- AI modified: results and empty-state recovery share the same bounded scroll area. -->
-        <div class="shell-search-results mt-3 min-h-0 overflow-y-auto [scrollbar-width:thin]">
+        <!-- AI modified: leave one scrollable pixel for fractional-height keyboard results. -->
+        <div
+          class="shell-search-results mt-3 min-h-0 scroll-pb-px overflow-y-auto [scrollbar-width:thin]"
+        >
           <div
             id="menu-results"
             ref="results"
             role="listbox"
-            class="flex flex-col gap-1"
+            class="flex flex-col gap-1 pb-px"
             :aria-label="t('nav.search.resultsLabel')"
           >
             <template v-for="(item, index) in matches" :key="item.name">

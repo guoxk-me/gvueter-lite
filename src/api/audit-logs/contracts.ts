@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 export const AUDIT_ACTIONS = [
+  'admin.job_updated',
+  'admin.job_triggered',
   'auth.login',
   'auth.unlock_screen',
   'audit.exported',

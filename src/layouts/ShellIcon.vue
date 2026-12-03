@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // AI modified: route icon names share the existing Lucide library without embedding SVG strings.
 import {
+  CalendarClock,
   House,
   Blocks,
   FileText,
@@ -20,6 +21,7 @@ import {
 import type { ShellIcon } from '../router/routes';
 defineProps<{ name: ShellIcon }>();
 const icons = {
+  jobs: CalendarClock,
   home: House,
   components: Blocks,
   form: FileText,

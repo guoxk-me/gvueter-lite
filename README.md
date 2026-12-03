@@ -62,6 +62,7 @@ pnpm run init:project -- --name my-admin --brand MyAdmin --edition Pro --db-name
   - 表格体系（`/components/tables`、`/components/tree-table`、`/components/grouped-table`、`/components/fixed-table`、`/components/expandable-table`）：`DataTable`、`TableRowActions`、URL 同步、列设置、批量操作、行拖拽与 CSV 导出。
 - **认证与权限**：Cookie 会话恢复、同源 CSRF、`X-Auth-Context` 一致性校验、首次登录强制改密（`/change-password`）。菜单和路由按当前账号权限开放，直接访问受限页面会进入 `/forbidden`。
 - **系统管理**：
+  - 超级管理员在定时任务（`/system/jobs`）配置五段 UTC Cron、预览本地执行时间、启停或手动运行任务，并在执行记录抽屉中按状态和触发方式筛选历史。
   - 超级管理员在系统监控（`/system/monitor`）查看 Node.js、内存、CPU、PostgreSQL 和文件存储指标。可手动刷新或开启每 15 秒刷新，切换到其他页面后暂停轮询。
   - 系统设置中的站点水印默认关闭。开启后在工作区显示账号、日期和配置的文字。
   - 超级管理员可管理用户（`/system/users`）、角色（`/system/roles`）和全局在线会话（`/system/sessions`）。

@@ -32,7 +32,7 @@ __FIELDS__
 );
 const columns = computed<readonly DataTableColumn<ModuleRecord>[]>(() => [
 __COLUMNS__
-  { id: 'actions', title: t('pages.system.roles.columns.actions'), exportable: false },
+  { id: 'actions', title: t('common.actions'), exportable: false },
 ]);
 const query = (request: TableRequest<Record<string, never>, undefined>) => ({
   queryKey: [...__QUERY_KEYS__.list(runtime.identity.value?.context ?? ''), request.page, request.pageSize],

@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
 } from 'node:fs';
@@ -76,10 +77,59 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.ok(!existsSync(join(front, 'src/api/projects')));
     run('gen-module', flags);
     assert.throws(() => run('gen-module', flags), /exists/);
+    // AI modified: compile both flavors together to catch permission and wiring collisions.
+    const scoped = [
+      '--name',
+      'contracts-demo',
+      '--label',
+      'Contracts',
+      '--subject',
+      'Contract',
+      '--fields',
+      'title:string:required',
+      '--with-data-scope',
+    ];
+    assert.throws(() => run('gen-module', scoped), /--with-data-scope requires --with-backend/);
+    const scopedFlags = [...scoped, '--with-backend', '--apply-backend-wiring'];
+    assert.throws(
+      () =>
+        run(
+          'gen-module',
+          scopedFlags.map((argument) =>
+            argument === 'title:string:required' ? 'createdByUserId:string' : argument,
+          ),
+        ),
+      /Invalid or duplicate field/,
+    );
+    const afterProjects = routes();
+    assert.match(run('gen-module', [...scopedFlags, '--dry-run']), /CreateContractsDemoTable/);
+    assert.equal(routes(), afterProjects);
+    assert.ok(!existsSync(join(back, 'src/modules/contracts-demo')));
+    run('gen-module', scopedFlags);
+    assert.throws(
+      () => run('gen-module', [...flags, '--force', '--with-data-scope']),
+      /requires a new migration/,
+    );
+    const schema = readFileSync(join(front, 'src/api/contracts-demo/contracts.ts'), 'utf8');
+    assert.match(
+      schema,
+      /recordSchema[\s\S]+createdByUserId:z.uuid\(\),departmentId:z.uuid\(\).nullable\(\)/,
+    );
+    assert.doesNotMatch(schema.split('export type RecordInput')[0], /createdByUserId|departmentId/);
+    const migration = readdirSync(join(back, 'src/database/migrations')).find((name) =>
+      name.endsWith('-CreateContractsDemoTable.ts'),
+    );
+    const sql = readFileSync(join(back, 'src/database/migrations', migration), 'utf8');
+    assert.match(sql, /"created_by_user_id" uuid NOT NULL/);
+    assert.match(sql, /CREATE INDEX "IDX_contracts_demo_department"/);
     command(back, 'pnpm', ['typecheck']);
     command(back, 'pnpm', ['lint']);
     command(back, 'pnpm', ['test']);
     command(back, 'pnpm', ['run', 'openapi:export']);
+    if (process.env.SCAFFOLD_TEST_POSTGRES === '1') {
+      cpSync(join(root, 'scripts/fixtures/scoped-module.mjs'), join(back, 'scoped-module.mjs'));
+      command(back, process.execPath, ['scoped-module.mjs', migration.replace(/\.ts$/, '.js')]);
+    }
     run('check-api-contract', ['--strict']);
     command(back, 'pnpm', ['check:boundaries']);
     assert.match(run('clean-demo', []), /delete/);

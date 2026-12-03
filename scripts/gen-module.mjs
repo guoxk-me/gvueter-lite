@@ -12,12 +12,15 @@ const options = Object.fromEntries(
     { type: 'string' },
   ]),
 );
-for (const key of ['dry-run', 'force', 'with-backend', 'apply-backend-wiring'])
+for (const key of ['dry-run', 'force', 'with-backend', 'with-data-scope', 'apply-backend-wiring'])
   options[key] = { type: 'boolean' };
 const { values } = parseArgs({
   options,
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
 });
+const withDataScope = values['with-data-scope'] === true;
+if (withDataScope && !values['with-backend'])
+  throw Error('--with-data-scope requires --with-backend');
 const project = new ProjectChanges(process.cwd());
 const templates = resolve(dirname(fileURLToPath(import.meta.url)), 'templates');
 const prompts = {
@@ -48,6 +51,11 @@ if (
 )
   throw Error('Supply --name --label --subject and --fields. Group must be system or components.');
 const seen = new Set(['id', 'constructor', 'prototype', 'toString', '__proto__']);
+// AI modified: ownership is assigned by the session and cannot be declared as an editable field.
+if (withDataScope) {
+  seen.add('createdByUserId');
+  seen.add('departmentId');
+}
 const fields = definition.split(',').map((part) => {
   const match =
     /^([a-z][a-zA-Z0-9]*):(string|number|boolean|enum\(([a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)*)\))(:required)?$/.exec(
@@ -104,7 +112,7 @@ export const inputSchema = z.object({
 ${fields.map((f) => '  ' + f.key + ': ' + rule(f) + ',').join('\n')}
 });
 export type RecordInput = z.infer<typeof inputSchema>;
-export const recordSchema=inputSchema.extend({id:z.string()});
+export const recordSchema=inputSchema.extend({id:z.string()${withDataScope ? ',createdByUserId:z.uuid(),departmentId:z.uuid().nullable()' : ''}});
 export type ModuleRecord=z.infer<typeof recordSchema>;
 export const listSchema=z.object({records:z.array(recordSchema),total:z.number().int().nonnegative()});`,
 );
@@ -188,6 +196,16 @@ if (values['with-backend']) {
   projects.push(backend);
   const folder = 'src/modules/' + name;
   const table = name.replaceAll('-', '_');
+  const scopeColumns = withDataScope
+    ? `
+  @Index('IDX_${table}_created_by')
+  @Column({ name: 'created_by_user_id', type: 'uuid' })
+  createdByUserId!: string;
+
+  @Index('IDX_${table}_department')
+  @Column({ name: 'department_id', type: 'uuid', nullable: true })
+  departmentId!: string | null;`
+    : '';
   const columns = fields
     .map(
       (f) =>
@@ -197,11 +215,11 @@ if (values['with-backend']) {
   create(
     backend,
     folder + '/' + name + '.entity.ts',
-    `import {Column,Entity,PrimaryGeneratedColumn} from 'typeorm';
+    `import {Column,Entity,${withDataScope ? 'Index,' : ''}PrimaryGeneratedColumn} from 'typeorm';
 @Entity({name:'${table}'})
 export class ${model}Entity {
   @PrimaryGeneratedColumn('uuid') id!: string;
-${columns}
+${columns}${scopeColumns}
 }`,
   );
   create(
@@ -225,7 +243,27 @@ ${fields
  return {${fields.map((f) => f.key + ':field_' + f.key + (f.type === 'string' ? '.trim()' : '')).join(',')}};
 }`,
   );
-  create(backend, folder + '/' + name + '.service.ts', render('module-service.ts.tpl', {}));
+  create(
+    backend,
+    folder + '/' + name + '.service.ts',
+    render('module-service.ts.tpl', {
+      IN_IMPORT: withDataScope ? ', In' : '',
+      SCOPE_PARAM: withDataScope ? ', allowedUserIds: readonly string[] | undefined' : '',
+      SCOPE_ARG: withDataScope ? ', allowedUserIds' : '',
+      OWNER_INPUT: withDataScope
+        ? ` & Pick<${model}Entity, 'createdByUserId' | 'departmentId'>`
+        : '',
+      SCOPE_WHERE: withDataScope
+        ? `
+  // Apply ownership in the SQL predicate for both reads and writes.
+  private ownership(allowedUserIds: readonly string[] | undefined) {
+    return allowedUserIds === undefined ? {} : { createdByUserId: In([...allowedUserIds]) };
+  }`
+        : '',
+      LIST_WHERE: withDataScope ? '\n      where: this.ownership(allowedUserIds),' : '',
+      RECORD_WHERE: withDataScope ? '{ id, ...this.ownership(allowedUserIds) }' : '{ id }',
+    }),
+  );
   create(
     backend,
     folder + '/' + name + '.module.ts',
@@ -233,38 +271,78 @@ ${fields
 import {${model}Service} from './${name}.service.js';
 @Module({providers:[${model}Service],exports:[${model}Service]}) export class ${model}Module {}`,
   );
+  const requestParam = withDataScope ? '@Req() req: AuthenticatedRequest, ' : '';
+  const scopeArg = withDataScope ? ', await this.allowedCreators(req)' : '';
   create(
     backend,
     'src/modules/identity/' + name + '.controller.ts',
-    `import {Body,Controller,Delete,Get,Inject,Param,ParseUUIDPipe,Patch,Post,Query} from '@nestjs/common';
-import {ApiTags} from '@nestjs/swagger';
-import {RequirePermission} from '../../common/auth-decorators.js';
-import {parsePagination} from '../../common/request-parsers.js';
-import {${model}Service} from '../${name}/${name}.service.js';
-import {read${model}} from '../${name}/${name}.types.js';
-@ApiTags('${name}') @RequirePermission('manage','${subject}') @Controller('api/${name}')
-export class ${model}Controller {
- constructor(@Inject(${model}Service) private readonly records:${model}Service){}
- @Get() async list(@Query('page') page?:string,@Query('pageSize') size?:string){const pagination=parsePagination({page,pageSize:size},{maxPage:100000}); return {data:await this.records.list(pagination.page,pagination.pageSize)};}
- @Get(':id') async get(@Param('id',ParseUUIDPipe) id:string){return {data:await this.records.get(id)};}
- @Post() async create(@Body() body:unknown){return {data:await this.records.create(read${model}(body))};}
- @Patch(':id') async update(@Param('id',ParseUUIDPipe) id:string,@Body() body:unknown){return {data:await this.records.update(id,read${model}(body))};}
- @Delete(':id') async remove(@Param('id',ParseUUIDPipe) id:string){return {data:await this.records.remove(id)};}
-}`,
+    render('module-controller.ts.tpl', {
+      SUBJECT: subject,
+      REQ_IMPORT: withDataScope ? ', Req' : '',
+      SCOPE_IMPORTS: withDataScope
+        ? "\nimport { DataScopeService } from './data-scope.service.js';\nimport type { AuthenticatedRequest } from './identity.types.js';"
+        : '',
+      SCOPE_INJECTION: withDataScope
+        ? '\n    @Inject(DataScopeService) private readonly dataScope: DataScopeService,'
+        : '',
+      SCOPE_RESOLUTION: withDataScope
+        ? `
+  private async allowedCreators(req: AuthenticatedRequest) {
+    const scope = await this.dataScope.resolveDataScope(req.principal!);
+    return scope.mode === 'all' ? undefined : (scope.userIds ?? []);
+  }
+`
+        : '',
+      REQUEST: requestParam,
+      SCOPE_ARG: scopeArg,
+      UPDATE_SCOPE_CHECK: withDataScope
+        ? `
+    const allowedCreators = await this.allowedCreators(req);
+    // Resolve visibility before reporting field errors for a record.
+    await this.records.get(id, allowedCreators);`
+        : '',
+      UPDATE_SCOPE_ARG: withDataScope ? ', allowedCreators' : '',
+      CREATE_INPUT: withDataScope
+        ? `{ ...read${model}(body), createdByUserId: req.principal!.user.id, departmentId: req.principal!.user.departmentId }`
+        : `read${model}(body)`,
+    }),
   );
   const migrations = 'src/database/migrations';
   const existing = readdirSync(backend.path(migrations));
   const suffix = '-Create' + model + 'Table.ts';
   const previous = existing.find((file) => file.endsWith(suffix));
+  if (previous && values.force) {
+    const existingSql = backend.read(migrations + '/' + previous);
+    if (existingSql.includes('created_by_user_id') !== withDataScope)
+      throw Error('Changing ownership on an existing module requires a new migration.');
+  }
   const timestamp = previous
     ? Number(previous.split('-')[0])
     : Math.max(Date.now(), ...existing.map((file) => Number(file.split('-')[0]) || 0)) + 1;
+  const tableColumns = fields.map((field) => {
+    const sqlType = {
+      number: 'double precision',
+      boolean: 'boolean',
+      string: 'varchar(255)',
+      enum: 'varchar(255)',
+    }[field.type];
+    return '"' + field.key + '" ' + sqlType + ' NOT NULL';
+  });
+  if (withDataScope)
+    tableColumns.push('"created_by_user_id" uuid NOT NULL', '"department_id" uuid');
+  const indexSql = withDataScope
+    ? `
+    await queryRunner.query('CREATE INDEX "IDX_${table}_created_by" ON "${table}" ("created_by_user_id")');
+    await queryRunner.query('CREATE INDEX "IDX_${table}_department" ON "${table}" ("department_id")');`
+    : '';
   create(
     backend,
     migrations + '/' + timestamp + suffix,
     `import type { MigrationInterface, QueryRunner } from 'typeorm';
 export class Create${model}Table${timestamp} implements MigrationInterface {
- async up(queryRunner:QueryRunner){await queryRunner.query(${json('CREATE TABLE "' + table + '" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ' + fields.map((f) => '"' + f.key + '" ' + (f.type === 'number' ? 'double precision' : f.type === 'boolean' ? 'boolean' : 'varchar(255)') + ' NOT NULL').join(', ') + ')')});}
+ async up(queryRunner:QueryRunner) {
+    await queryRunner.query('CREATE TABLE "${table}" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ${tableColumns.join(', ')})');${indexSql}
+ }
  async down(queryRunner:QueryRunner){await queryRunner.query('DROP TABLE "${table}"');}
 }`,
   );

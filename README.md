@@ -1,5 +1,7 @@
 # gvueter-lite
 
+中文 | [English](README.en.md)
+
 基于 Vite Plus（Vue 3 + TypeScript + shadcn-vue + TanStack Form/Query/Table + Zod + vue-i18n）的现代 Admin 全栈模板前端，可独立在 MSW 开发 Mock 模式下运行，也可通过 `VITE_API_MODE=real` 直接联调同级目录的 [gnester-lite](https://github.com/guoxk-me/gnester-lite) 后端。
 
 在线体验可使用账号 `admin`、密码 `123456` 登录。[打开 Vercel Mock 演示站](https://gvueter-lite-mock.vercel.app/)
@@ -45,7 +47,7 @@ pnpm run clean:demo -- --dry-run
 pnpm run init:project -- --name my-admin --brand MyAdmin --edition Pro --db-name my_admin --port 3100 --dry-run
 ```
 
-生成模块时移除 `--dry-run` 即可写入 CRUD 页面、接口、实体与迁移。默认配套后端路径是 `../gnester-lite`，可用 `--backend-dir` 覆盖。`--apply-backend-wiring` 同时登记模块、权限和实体，省略时打印手工接入位置。生成的接口使用 `manage:<Subject>` 功能权限，可按业务模型补充所有者或部门字段以接入行级数据范围。
+生成模块时移除 `--dry-run` 即可写入 CRUD 页面、接口、实体与迁移。默认配套后端路径是 `../gnester-lite`，可用 `--backend-dir` 覆盖。`--apply-backend-wiring` 同时登记模块、权限和实体，省略时打印手工接入位置。生成的接口使用 `manage:<Subject>` 功能权限，加上 `--with-data-scope` 可由服务端记录创建者和创建时的部门，并按创建者当前所属的数据范围限制列表、详情、更新与删除。
 
 `init:project` 默认预览，加 `--apply` 后写入项目名称和指定的品牌、开发数据库名及 API 端口。默认识别同级 `../gnester-lite`，可用 `--backend <路径>` 指定后端。生产 Compose 的前端构建目录按两个仓库的实际位置写入。已有开发环境的本地 `.env` 由开发者维护。
 
@@ -85,7 +87,7 @@ pnpm run test:e2e:fullstack
 
 ## 开发与联调
 
-Node 24.22.0，pnpm 12.11.2。项目版本由 `.node-version`、`package.json` 和 `pnpm-lock.yaml` 共同记录。
+Node 24.22.0，pnpm 12.25.1。项目版本由 `.node-version`、`package.json` 和 `pnpm-lock.yaml` 共同记录。
 
 ```sh
 vp install --frozen-lockfile

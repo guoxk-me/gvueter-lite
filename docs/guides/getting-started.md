@@ -2,7 +2,7 @@
 
 ## 本地准备
 
-安装 Node 24.22.0、pnpm 12.11.2 和 Vite Plus。真实联调还需要 Docker。在用于存放两个仓库的父目录运行以下命令。安装完成后，当前目录为前端仓库。
+安装 Node 24.22.0、pnpm 12.25.1 和 Vite Plus。真实联调还需要 Docker。在用于存放两个仓库的父目录运行以下命令。安装完成后，当前目录为前端仓库。
 
 ```sh
 git clone https://github.com/guoxk-me/gvueter-lite.git
@@ -42,7 +42,19 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 pnpm dev
 
 ## 接入业务范围
 
-生成器登记 `manage:Project`。如果项目归属部门，需要在自己的迁移和实体中增加归属字段，在后端 identity 编排层通过 DataScopeService 取得操作者范围，将条件同时应用到列表、总数、详情与写入。参考后端的 `src/modules/identity/users-admin.service.ts`。验收时使用两个不同部门的账号，覆盖有权限且在范围内、具备功能权限但超出范围、缺少功能权限三种情况。
+上面的 Projects 默认只校验 `manage:Project`。如果新模块需要行级权限，在首次生成时加入 `--with-data-scope`。下面用另一个模块演示，先预览，确认后移除 `--dry-run` 再运行。
+
+```sh
+pnpm run gen:module -- --name contracts --label 合同管理 --subject Contract --fields 'title:string:required' --with-backend --apply-backend-wiring --with-data-scope --dry-run
+```
+
+创建者和创建时的部门由登录会话写入 `created_by_user_id`、`department_id`。读写权限按**当前角色可见的创建者**判断，部门列保留创建时的归属。归属字段只出现在返回记录中。已部署的模块如需增加归属，应新增迁移并为已有记录确定创建者。
+
+用真实 API 验收 `/system/contracts`：
+
+1. 给两个不同部门的账号分配 `manage:Contract` 和“本部门”范围，各建一条合同。列表与总数应只包含本部门可见创建者的合同。
+2. 用账号 A 读取、修改、删除账号 B 的合同 ID，均应得到 `404 RECORD_NOT_FOUND`。回到账号 B 核对原记录仍在。
+3. 把账号 A 切换为“全部”，应能读取两个部门的合同。移除功能权限后，受保护的接口应返回 403。
 
 | 修改位置 | 约定 |
 | --- | --- |
@@ -51,8 +63,8 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 pnpm dev
 | 弹层 | 分别保存打开状态和数据快照，异步提交期间拦截重复点击，等关闭动画结束再释放数据 |
 | 文案 | 同步维护 zh-CN 和 en-US。首屏与语言切换由公共语言加载器处理 |
 
-后端运行 `pnpm run openapi:export && pnpm run openapi:check`。前端运行 `vp run verify && vp run test && pnpm run check:contract -- --strict`。本地新增数据表前先检查生成迁移。
+后端运行 `pnpm run openapi:export && pnpm run openapi:check`。前端运行 `vp run verify && vp run test && pnpm run check:contract -- --strict`。本地新增数据表前先检查生成迁移。联动变更先推 `gnester-lite/master`，确认后端 CI 通过后再推 `gvueter-lite/main`。前端的 `paired` 作业检出后端默认分支，测试模块生成和真实浏览器联调。
 
 ## English quick start
 
-Clone both repositories side by side and run the install commands above. Use the mock login to explore the built-in admin pages. In your project branch, preview initialization and demo cleanup before applying them. Generate the Projects module with backend wiring, migrate your development database and start the real API. Open the frontend with the matching API target and visit `/system/projects` to create, edit and delete a record. Generated modules enforce the registered permission. Add ownership or department filtering to each read and write when your business requires row-level access.
+Clone both repositories side by side and run the install commands above. Use the mock login to explore the built-in admin pages. In your project branch, preview initialization and demo cleanup before applying them. Generate the Projects module with backend wiring, migrate your development database and start the real API. Open the frontend with the matching API target and visit `/system/projects` to create, edit and delete a record. Generated modules enforce the registered permission. Add `--with-data-scope` to `--with-backend` for owner-scoped reads and writes. Out-of-scope IDs return 404. Push the backend first and wait for its CI before pushing the frontend.

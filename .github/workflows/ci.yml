@@ -18,7 +18,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.11.2
+          version: 12.25.1
 
       - uses: actions/setup-node@v4
         with:
@@ -73,7 +73,7 @@ jobs:
           node-version: 24
       - uses: pnpm/action-setup@v4
         with:
-          version: 12.11.2
+          version: 12.25.1
       - name: Install the backend
         working-directory: gnester-lite
         run: pnpm install --frozen-lockfile
@@ -81,6 +81,8 @@ jobs:
         working-directory: gvueter-lite
         run: pnpm install --frozen-lockfile
       - name: Project initialization, module scaffold and demo cleanup
+        env:
+          SCAFFOLD_TEST_POSTGRES: '1'
         working-directory: gvueter-lite
         run: pnpm exec node --test scripts/init-project.test.mjs scripts/scaffold.test.mjs
       - name: Full-stack browser smoke

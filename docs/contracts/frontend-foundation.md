@@ -90,7 +90,7 @@ Inspected：项目由官方 Vue＋TypeScript 模板生成，保留 Vite Plus 的
 
 | 工具或能力 | 实际版本 |
 | --- | --- |
-| Node／pnpm | 24.22.0／12.11.2 |
+| Node／pnpm | 24.22.0／12.25.1 |
 | 全局／本地 Vite Plus | 均为 1.2.0 |
 | 配套 Vite／Vitest | 8.3.4／5.0.4 |
 | 配套 Oxlint／Oxfmt | 1.88.0／0.73.0 |

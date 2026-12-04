@@ -204,6 +204,13 @@ export const zhCN = {
   },
   auth: {
     login: {
+      demoAccounts: {
+        label: '演示账号快捷填充',
+        superAdmin: '超级管理员',
+        superAdminScope: '全部数据',
+        specialist: '业务专员',
+        specialistScope: '受限范围',
+      },
       title: '登录',
       subtitle: '使用你的账号进入管理后台',
       verifying: '正在验证账号，请稍候…',

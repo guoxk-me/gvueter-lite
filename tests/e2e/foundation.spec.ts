@@ -532,28 +532,38 @@ test('sidebar and submenu motion can reverse without remounting menu content', a
     const group = sidebar.querySelector<HTMLButtonElement>('button[aria-label="组件中心"]')!;
     const submenu = document.getElementById('inline-menu-components')!;
     const link = submenu.querySelector('a')!;
-    const frameAfter = (duration: number) =>
-      new Promise<void>((resolve) => {
-        const started = performance.now();
-        function frame() {
-          if (performance.now() - started >= duration) resolve();
-          else requestAnimationFrame(frame);
-        }
-        requestAnimationFrame(frame);
-      });
+    // AI modified: sample the CSS transition timeline independently of runner frame rate.
+    async function sampleTransition(element: Element, property: string, progress: number) {
+      await Promise.resolve();
+      const transition = element
+        .getAnimations()
+        .find(
+          (animation) =>
+            animation instanceof CSSTransition && animation.transitionProperty === property,
+        );
+      if (!transition?.effect) throw Error('Missing transition for ' + property);
+      const duration = Number(transition.effect.getComputedTiming().duration);
+      transition.currentTime = duration * progress;
+    }
+    const frame = sidebar.closest('.shell-frame')!;
+    const submenuGrid = submenu.parentElement!;
     toggle.click();
-    await frameAfter(70);
+    await sampleTransition(frame, 'grid-template-columns', 0.35);
     const midwayWidth = sidebar.getBoundingClientRect().width;
     const hiddenDuringCollapse = submenu.closest('[inert]') !== null;
     toggle.click();
-    await frameAfter(280);
+    await Promise.resolve();
+    await Promise.all(
+      frame.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})),
+    );
     const restoredWidth = sidebar.getBoundingClientRect().width;
     group.click();
-    await frameAfter(60);
+    await sampleTransition(submenuGrid, 'grid-template-rows', 0.35);
     const midwayHeight = submenu.getBoundingClientRect().height;
     const hiddenDuringClose = submenu.closest('[inert]') !== null;
     group.click();
-    await frameAfter(240);
+    await Promise.resolve();
+    await Promise.all(submenuGrid.getAnimations().map((animation) => animation.finished));
     return {
       midwayWidth,
       restoredWidth,

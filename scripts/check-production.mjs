@@ -9,7 +9,7 @@ for (const filename of files) {
   if (!/\.(js|html|css|json)$/.test(filename)) continue;
   const content = await readFile(join('dist', filename), 'utf8');
   if (
-    /_mock\/(?:contacts|auth)|contact1@example\.test|gvueter-contact-example|gvueter-auth-mock|demo-only|mockServiceWorker|模拟场景|重置模拟数据/.test(
+    /_mock\/(?:contacts|auth)|contact1@example\.test|gvueter-contact-example|gvueter-auth-mock|demo-only|lin\.wei|mockServiceWorker|模拟场景|重置模拟数据/.test(
       content,
     )
   ) {

@@ -1,6 +1,41 @@
-# gvueter-lite
+<div align="center">
 
-中文 | [English](README.en.md)
+<img src="public/logo.svg" width="64" height="64" alt="" />
+
+<h1>Gvueter Lite</h1>
+
+可独立体验、可连接真实 API 的 Vue 管理后台。
+
+[中文](README.md) · [English](README.en.md)
+
+![CI](https://github.com/guoxk-me/gvueter-lite/actions/workflows/ci.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-2563eb) ![Node 24](https://img.shields.io/badge/Node-24-417e38) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) ![Vue-3.5%2B](https://img.shields.io/badge/Vue-3.5%2B-475569) ![shadcn-vue](https://img.shields.io/badge/shadcn--vue-475569) ![Vite_Plus](https://img.shields.io/badge/Vite_Plus-475569) ![pnpm-12.25.1](https://img.shields.io/badge/pnpm-12.25.1-475569)
+
+[在线演示](https://gvueter-lite-mock.vercel.app) · [使用模板](https://github.com/guoxk-me/gvueter-lite/generate) · [文档中心](docs/README.md) · [Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fguoxk-me%2Fgvueter-lite) · [Gnester Lite](https://github.com/guoxk-me/gnester-lite) · [变更记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全上报](SECURITY.md)
+
+</div>
+
+## 界面预览
+
+| 浅色首页                                             | 深色首页                                            |
+| ---------------------------------------------------- | --------------------------------------------------- |
+| ![浅色首页](docs/assets/preview-dashboard-light.png) | ![深色首页](docs/assets/preview-dashboard-dark.png) |
+
+| 用户管理                                         | 显示偏好                                         | 移动端                                    |
+| ------------------------------------------------ | ------------------------------------------------ | ----------------------------------------- |
+| ![用户管理](docs/assets/preview-users-table.png) | ![显示偏好](docs/assets/preview-preferences.png) | ![移动端](docs/assets/preview-mobile.png) |
+
+## 选择这个模板的理由
+
+| 能力       | 实现                                                         |
+| ---------- | ------------------------------------------------------------ |
+| 会话与契约 | 同源 Cookie、CSRF 校验与 OpenAPI 快照对照。                  |
+| 权限       | CASL 控制操作入口，后端按五档数据范围过滤记录。              |
+| 二次开发   | 初始化品牌、生成 CRUD 模块、清理演示页。                     |
+| 工程检查   | Vite Plus、Oxlint 与目录依赖检查。                           |
+| 首屏性能   | 分别限制中英文登录页和首页的压缩体积。                       |
+| 测试       | MSW 可独立演示，配套 CI 使用真实 PostgreSQL 运行浏览器冒烟。 |
+
+在演示登录页选择「超级管理员」或「业务专员」填充账号，再点「登录」。
 
 基于 Vite Plus（Vue 3 + TypeScript + shadcn-vue + TanStack Form/Query/Table + Zod + vue-i18n）的现代 Admin 全栈模板前端，可独立在 MSW 开发 Mock 模式下运行，也可通过 `VITE_API_MODE=real` 直接联调同级目录的 [gnester-lite](https://github.com/guoxk-me/gnester-lite) 后端。
 
@@ -167,3 +202,7 @@ HTTP 使用原生 Axios 实例与拦截器，提供 `get/post/put/patch/delete`�
 - [11 月 30 日代码审查](docs/code-review-2026-11-30.md) 记录七项问题、前后端修复，以及 12 月 1 日的复验结果。
 
 开发检出执行 `pnpm install` 后，Husky 会在提交前运行静态检查。紧急情况下可使用 `git commit --no-verify` 跳过本次检查。
+
+## 参与贡献与安全上报
+
+[贡献指南](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [私密安全上报](SECURITY.md) · [开源协议](LICENSE)

@@ -1,6 +1,41 @@
-# Gvueter Lite
+<div align="center">
 
-[中文](README.md) | English
+<img src="public/logo.svg" width="64" height="64" alt="" />
+
+<h1>Gvueter Lite</h1>
+
+A Vue admin workspace with standalone demo data and a paired API.
+
+[中文](README.md) · [English](README.en.md)
+
+![CI](https://github.com/guoxk-me/gvueter-lite/actions/workflows/ci.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-2563eb) ![Node 24](https://img.shields.io/badge/Node-24-417e38) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6) ![Vue-3.5%2B](https://img.shields.io/badge/Vue-3.5%2B-475569) ![shadcn-vue](https://img.shields.io/badge/shadcn--vue-475569) ![Vite_Plus](https://img.shields.io/badge/Vite_Plus-475569) ![pnpm-12.25.1](https://img.shields.io/badge/pnpm-12.25.1-475569)
+
+[Live demo](https://gvueter-lite-mock.vercel.app) · [Use template](https://github.com/guoxk-me/gvueter-lite/generate) · [Guides](docs/README.md) · [Deploy with Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fguoxk-me%2Fgvueter-lite) · [Gnester Lite](https://github.com/guoxk-me/gnester-lite) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+</div>
+
+## Preview
+
+| Light dashboard                                             | Dark dashboard                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------- |
+| ![Light dashboard](docs/assets/preview-dashboard-light.png) | ![Dark dashboard](docs/assets/preview-dashboard-dark.png) |
+
+| Users                                         | Preferences                                         | Mobile                                    |
+| --------------------------------------------- | --------------------------------------------------- | ----------------------------------------- |
+| ![Users](docs/assets/preview-users-table.png) | ![Preferences](docs/assets/preview-preferences.png) | ![Mobile](docs/assets/preview-mobile.png) |
+
+## What the template includes
+
+| Capability             | Implementation                                                          |
+| ---------------------- | ----------------------------------------------------------------------- |
+| Sessions and contracts | Same-origin cookie sessions, CSRF checks and OpenAPI verification.      |
+| Access control         | CASL gates actions and the API enforces five record scopes.             |
+| Scaffolding            | Initialize a brand, generate CRUD modules and remove example pages.     |
+| Tooling                | Vite Plus, Oxlint and automated module boundary checks.                 |
+| Bundle budgets         | Gzip budgets cover sign-in and dashboard assets in both locales.        |
+| Testing                | Standalone MSW demo plus paired Playwright smoke tests with PostgreSQL. |
+
+Choose Admin or Specialist on the demo sign-in page to fill the credentials, then select Sign in.
 
 Gvueter Lite is the Vue frontend of a full-stack admin template. It uses Vite Plus, TypeScript, shadcn-vue, TanStack Form/Query/Table, Zod and vue-i18n. You can explore the built-in pages with MSW or connect to the companion NestJS API. Sign in to the public demo with `admin` / `123456`. [Live mock demo](https://gvueter-lite-mock.vercel.app/) · [Gnester Lite](https://github.com/guoxk-me/gnester-lite)
 
@@ -105,3 +140,7 @@ Import components and Vue APIs explicitly. Shared modules cannot depend on featu
 The development-only contacts fixture at `/tests/fixtures/contacts.html` demonstrates paging, sorting, editing and recovery from lost write responses. Its data lives in IndexedDB. The HTTP client supports schema validation, downloads, raw responses and repeated-key array parameters. [HTTP client design](docs/contracts/http-client-redesign.md) · [Contacts example](src/pages/system/contacts/ContactsPage.vue)
 
 [Product requirements](docs/prd.md) · [Shell design](docs/contracts/application-shell.md) · [Code review](docs/code-review-2026-11-30.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+
+## Contributing and security
+
+[Contribution guide](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Private vulnerability reporting](SECURITY.md) · [License](LICENSE)

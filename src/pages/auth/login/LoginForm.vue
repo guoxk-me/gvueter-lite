@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/input-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 
 import { Eye, EyeOff, Info, LoaderCircle, CircleAlert } from '@lucide/vue';
@@ -37,6 +38,28 @@ const isHelpOpen = shallowRef(false);
 const form = useTemplateRef<HTMLFormElement>('form');
 const usernameError = computed(() => hasSubmitted.value && !username.value.trim());
 const passwordError = computed(() => hasSubmitted.value && !password.value);
+
+// AI modified: compile sample credentials only into builds that start the mock session gateway.
+const demoAccounts =
+  import.meta.env.MODE === 'mock-demo' ||
+  (import.meta.env.DEV && import.meta.env.VITE_API_MODE !== 'real')
+    ? ([
+        { username: 'admin', password: '123456', role: 'superAdmin', scope: 'superAdminScope' },
+        {
+          username: 'lin.wei',
+          password: 'demo-only',
+          role: 'specialist',
+          scope: 'specialistScope',
+        },
+      ] as const)
+    : [];
+
+function selectDemoAccount(account: (typeof demoAccounts)[number]) {
+  username.value = account.username;
+  password.value = account.password;
+  hasSubmitted.value = false;
+  errorMessage.value = '';
+}
 
 // AI modified: await the session gateway before navigating; preserve input on failure and cancel stale UI work.
 onBeforeUnmount(() => session.cancelLogin());
@@ -232,5 +255,27 @@ async function submitLogin() {
             : t('auth.login.submit')
       }}
     </Button>
+    <section v-if="demoAccounts.length" aria-labelledby="demo-accounts-label" class="grid gap-2">
+      <Separator />
+      <p id="demo-accounts-label" class="text-xs text-muted-foreground">
+        {{ t('auth.login.demoAccounts.label') }}
+      </p>
+      <div class="grid grid-cols-2 gap-2">
+        <Button
+          v-for="account in demoAccounts"
+          :key="account.username"
+          type="button"
+          variant="outline"
+          size="sm"
+          :disabled="isSubmitting || hasSession"
+          @click="selectDemoAccount(account)"
+        >
+          <span>{{ t(`auth.login.demoAccounts.${account.role}`) }}</span>
+          <span class="text-xs text-muted-foreground">{{
+            t(`auth.login.demoAccounts.${account.scope}`)
+          }}</span>
+        </Button>
+      </div>
+    </section>
   </form>
 </template>

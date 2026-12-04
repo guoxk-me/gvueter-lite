@@ -105,3 +105,13 @@ test('leaving the form cancels pending demo navigation', async () => {
   await vi.advanceTimersByTimeAsync(1000);
   expect(enterAccount).not.toHaveBeenCalled();
 });
+
+test('choosing a demo role clears validation and waits for explicit submission', async () => {
+  const { wrapper, enterAccount } = await openForm();
+  await wrapper.get('form').trigger('submit');
+  await wrapper.get('section button:last-child').trigger('click');
+  expect(wrapper.get<HTMLInputElement>('#login-username').element.value).toBe('lin.wei');
+  expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('demo-only');
+  expect(wrapper.findAll('[role="alert"]')).toHaveLength(0);
+  expect(enterAccount).not.toHaveBeenCalled();
+});

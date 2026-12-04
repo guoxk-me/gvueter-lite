@@ -126,12 +126,15 @@ test('a slow destination keeps successful login busy without showing a password 
   const destination = new Promise<void>((resolve) => {
     releaseDestination = resolve;
   });
-  const requested = page.waitForRequest((url) =>
-    new URL(url.url()).pathname.endsWith('/HomePage.vue'),
-  );
-  await page.route(
+  // AI modified: block the worker-owned module fetch before asserting the pending UI.
+  let markRequested!: () => void;
+  const requested = new Promise<void>((resolve) => {
+    markRequested = resolve;
+  });
+  await page.context().route(
     (url) => url.pathname.endsWith('/HomePage.vue'),
     async (route) => {
+      markRequested();
       await destination;
       await route.continue();
     },
@@ -148,5 +151,23 @@ test('a slow destination keeps successful login busy without showing a password 
   } finally {
     releaseDestination();
   }
+  await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
+});
+
+test('demo account choices follow the active login gateway', async ({ page }, testInfo) => {
+  await page.goto('/login');
+  const accounts = page.getByRole('region', { name: '演示账号快捷填充' });
+  if (testInfo.project.name === 'production') {
+    await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+    await expect(accounts).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /超级管理员|业务专员/ })).toHaveCount(0);
+    return;
+  }
+  await accounts.getByRole('button', { name: /业务专员/ }).click();
+  await expect(page.getByLabel('用户名', { exact: true })).toHaveValue('lin.wei');
+  await expect(page.getByLabel('密码', { exact: true })).toHaveValue('demo-only');
+  await accounts.getByRole('button', { name: /超级管理员/ }).click();
+  await expect(page.getByLabel('用户名', { exact: true })).toHaveValue('admin');
+  await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '首页', exact: true })).toBeVisible();
 });

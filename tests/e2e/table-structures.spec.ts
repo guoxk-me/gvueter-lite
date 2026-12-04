@@ -798,6 +798,8 @@ for (const width of [390, 1280]) {
   test(`business filters combine and reset without applying drafts at ${width}px`, async ({
     page,
   }) => {
+    // AI modified: this case navigates four independently loaded pages on shared CI runners.
+    test.slow();
     await page.setViewportSize({ width, height: 844 });
     for (const path of ['fixed-table', 'expandable-table']) {
       await openScene(page, path);
@@ -874,6 +876,8 @@ for (const viewport of [
   test(`visible filter controls align and remain operable at ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
+    // AI modified: this case navigates four independently loaded pages on shared CI runners.
+    test.slow();
     await page.setViewportSize(viewport);
     for (const [path, , label] of scenes) {
       await openScene(page, path);
@@ -1044,6 +1048,8 @@ for (const width of [390, 1280]) {
   test(`filter dropdowns use styled options and preserve keyboard focus at ${width}px`, async ({
     page,
   }) => {
+    // AI modified: this case navigates four independently loaded pages on shared CI runners.
+    test.slow();
     await page.setViewportSize({ width, height: 568 });
     for (const [path] of scenes) {
       await openScene(page, path);

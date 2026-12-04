@@ -213,6 +213,13 @@ export const enUS: LocaleMessages<MessageSchema> = {
   },
   auth: {
     login: {
+      demoAccounts: {
+        label: 'Demo quick fill',
+        superAdmin: 'Admin',
+        superAdminScope: 'All data',
+        specialist: 'Specialist',
+        specialistScope: 'Scoped',
+      },
       title: 'Sign in',
       subtitle: 'Use your account to access the admin console',
       verifying: 'Verifying your account, please wait…',

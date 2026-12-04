@@ -1,0 +1,11 @@
+{
+  "name": "gvueter-lite",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "postCreateCommand": "sudo corepack enable && corepack install && pnpm install --frozen-lockfile",
+  "forwardPorts": [5173, 4173],
+  "customizations": {
+    "vscode": {
+      "extensions": ["Vue.volar", "bradlc.vscode-tailwindcss", "oxc.oxc-vscode"]
+    }
+  }
+}

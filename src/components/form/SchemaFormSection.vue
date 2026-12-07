@@ -17,12 +17,10 @@ function gridClassForColumns(cols: FormColumns): string | undefined {
     :data-group-id="groupId"
     class="flex min-w-0 flex-col gap-3 border-0 p-0 m-0"
   >
-    <div class="flex flex-col gap-0.5">
-      <legend class="text-sm font-semibold text-foreground">{{ title }}</legend>
-      <p v-if="description" class="text-xs text-muted-foreground">
-        {{ description }}
-      </p>
-    </div>
+    <legend class="text-sm font-semibold text-foreground">{{ title }}</legend>
+    <p v-if="description" class="-mt-2.5 text-xs text-muted-foreground">
+      {{ description }}
+    </p>
     <div
       data-slot="form-grid"
       :data-columns="columns"

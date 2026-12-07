@@ -31,6 +31,7 @@ test('the same tab retains its lock after reload and recovery but a new context 
     expect(sessionStorage.length).toBe(1);
     status.value = 'logout-pending';
     status.value = 'anonymous';
+    expect(restored.locked.value).toBe(false);
     expect(sessionStorage.length).toBe(1);
     status.value = 'authenticated';
     expect(restored.locked.value).toBe(true);

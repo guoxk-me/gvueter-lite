@@ -149,3 +149,46 @@ test('non-super-admin users are redirected to /forbidden when visiting super-adm
   await router.push('/system/roles');
   expect(router.currentRoute.value.name).toBe('forbidden');
 });
+
+test('background restore flipping mustChangePassword redirects open pages and preserves redirect on exit', async () => {
+  const initial = {
+    authContext: 'ctx-1',
+    expiresAt: Date.now() + 60_000,
+    mustChangePassword: false,
+    user: {
+      id: 'user-1',
+      username: 'admin',
+      displayName: '管理员',
+      email: 'admin@example.com',
+      roleId: 'role-admin',
+      roleCode: 'super_admin',
+      roleName: '超级管理员',
+      isSuperAdmin: true,
+      permissions: [],
+    },
+  };
+  let currentSession: typeof initial | null = initial;
+  const restore = vi.fn(async () => currentSession);
+  const session = createSession({
+    restore,
+    login: async () => initial,
+    logout: async () => undefined,
+  });
+  sessions.push(session);
+  const router = createAppRouter(createMemoryHistory());
+  installSessionNavigation(router, session);
+  await router.push('/system/users');
+  expect(router.currentRoute.value.name).toBe('users');
+  currentSession = { ...initial, mustChangePassword: true };
+  await session.restore(true);
+  await vi.waitFor(() => {
+    expect(router.currentRoute.value.name).toBe('change-password');
+  });
+  expect(router.currentRoute.value.query.redirect).toBe('/system/users');
+  currentSession = null;
+  await session.restore(true);
+  await vi.waitFor(() => {
+    expect(router.currentRoute.value.name).toBe('login');
+  });
+  expect(router.currentRoute.value.query.redirect).toBe('/system/users');
+});

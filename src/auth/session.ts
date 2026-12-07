@@ -10,6 +10,7 @@ import type {
 } from '../api/auth/contracts';
 import { ApiError } from '../http';
 import { t } from '../locales';
+import { createClientId } from '../utils';
 import { createAppAbility } from './ability';
 import { hasRoutePermission, type RoutePermission } from './permissions';
 
@@ -76,6 +77,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
   let controller: AbortController | undefined;
   let restoration: Promise<void> | undefined;
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  let isChangingPassword = false;
 
   let accountRequests = new AbortController();
   function clearAccount() {
@@ -85,6 +87,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     generation++;
     controller?.abort();
     restoration = undefined;
+    isChangingPassword = false;
     clearTimeout(expiryTimer);
     account.value = null;
     isSigningIn.value = false;
@@ -92,7 +95,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
   function announce() {
     // Notifications invalidate other windows; they never carry identity or prove authentication.
     try {
-      storage?.setItem(sessionEventKey, crypto.randomUUID());
+      storage?.setItem(sessionEventKey, createClientId());
     } catch {
       /* Focus checks remain available. */
     }
@@ -122,7 +125,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     );
   }
   async function restore(force = false): Promise<void> {
-    if (isSigningIn.value) return;
+    if (isSigningIn.value || isChangingPassword) return;
     if (restoration) return restoration;
     if (['signing-out', 'logout-pending', 'changed'].includes(status.value)) return;
     if (!force && status.value !== 'unknown') return;
@@ -299,15 +302,25 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       throw new Error(t('auth.session.loginUnavailable'));
     }
     const turn = generation;
-    const updated = await gateway.changePassword(
-      current.authContext,
-      input,
-      accountRequests.signal,
-    );
-    acceptAccountUpdate(updated, current, turn);
-    rememberEntrySession(updated);
-    announce();
-    return updated;
+    // AI modified: pause background restores while password change may rotate authContext on the server.
+    if (restoration) {
+      controller?.abort();
+      restoration = undefined;
+    }
+    isChangingPassword = true;
+    try {
+      const updated = await gateway.changePassword(
+        current.authContext,
+        input,
+        accountRequests.signal,
+      );
+      acceptAccountUpdate(updated, current, turn);
+      rememberEntrySession(updated);
+      announce();
+      return updated;
+    } finally {
+      if (turn === generation) isChangingPassword = false;
+    }
   }
   async function updateProfile(input: UpdateProfileInput): Promise<AccountSession> {
     const current = account.value;

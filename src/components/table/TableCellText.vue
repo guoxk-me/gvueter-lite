@@ -87,7 +87,13 @@ function handleTooltipOpenChange(open: boolean) {
           "
           :aria-expanded="isExpanded"
           @click="isExpanded = !isExpanded"
-          @keydown.esc.prevent="isExpanded = false"
+          @keydown.esc="
+            (event: KeyboardEvent) => {
+              if (!isExpanded) return;
+              event.preventDefault();
+              isExpanded = false;
+            }
+          "
         >
           <span
             ref="label"

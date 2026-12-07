@@ -342,5 +342,101 @@ export default {
     resultHeading: 'Last Submitted Payload',
     resultEmpty:
       'Submit the form to inspect the exact JSON payload passed to submit (hidden fields are omitted).',
+    extended: {
+      subtitle:
+        'Covers 8 extended controls: radio group, checkbox group, slider, tags input, PIN input, time/datetime, and tree select.',
+      departments: {
+        tech: 'Engineering Center',
+        platform: 'Platform Architecture',
+        frontend: 'Frontend Core',
+        backend: 'Backend Core',
+        data: 'Data Engineering',
+        product: 'Product & Design',
+        design: 'Interaction Design',
+        research: 'User Research',
+      },
+      groups: {
+        choiceAndRangeTitle: 'Choices, Slider & Structured Inputs',
+        choiceAndRangeDesc:
+          'Demonstrates radio-group (cards), checkbox-group (select all), slider, tags-input, and pin-input.',
+        timeAndTreeTitle: 'Time & Tree Selection',
+        timeAndTreeDesc:
+          'Demonstrates timezone-free calendar/time inputs (time / datetime) and searchable leaf-only tree-select.',
+      },
+      fields: {
+        deployStrategy: 'Deployment Strategy (RadioGroup Cards)',
+        notifyChannels: 'Notification Channels (CheckboxGroup)',
+        cpuWeight: 'Canary Traffic Weight (Slider)',
+        keywords: 'Search Tags (TagsInput)',
+        verifyCode: 'Security Code (PinInput)',
+        dailySyncTime: 'Daily Sync Time (Time)',
+        releaseAt: 'Scheduled Release (DateTime)',
+        departmentId: 'Department (Leaf-only TreeSelect)',
+        scopeDeptIds: 'Visibility Scope (Multi TreeSelect)',
+      },
+      options: {
+        canary: 'Canary Release',
+        canaryDesc: 'Route 10% traffic first to verify metrics before full rollout',
+        blueGreen: 'Blue-Green Deploy',
+        blueGreenDesc: 'Run two environments in parallel with instant rollback',
+        rolling: 'Rolling Update',
+        rollingDesc: 'Gradually replace existing instances in batches',
+        inbox: 'In-app Inbox',
+        email: 'Email',
+        webhook: 'Webhook',
+        sms: 'SMS Alert',
+      },
+      validation: {
+        channelRequired: 'Select at least one notification channel',
+        verifyCodeLength: 'Enter the full 6-digit verification code',
+      },
+    },
+    complex: {
+      subtitle:
+        'Covers file upload (Upload), dynamic sub-forms (FieldArray), and Tiptap rich text editing (RichText).',
+      defaults: {
+        title: '2026 Q4 Architecture Upgrade Proposal',
+        contactName: 'Lin An',
+        content:
+          '<h2>Upgrade Goals</h2><p>Manage complex dynamic forms, file uploads, and rich text editing with <strong>SchemaForm</strong>.</p>',
+      },
+      groups: {
+        basicTitle: 'Document & Attachments',
+        basicDesc:
+          'Demonstrates protocol-decoupled upload (drag-and-drop, progress, size/count limits, and submit lock during upload).',
+        dynamicListTitle: 'Dynamic Sub-form (FieldArray)',
+        dynamicListDesc:
+          'Supports declarative sub-fields, dynamic add/remove, reordering, and per-row validation.',
+        richEditorTitle: 'Rich Text Content (Tiptap)',
+        richEditorDesc:
+          'Built on Tiptap 3 + StarterKit with formatting toolbar, undo/redo, and character counter.',
+      },
+      fields: {
+        title: 'Proposal Title',
+        titlePlaceholder: 'Enter title',
+        attachments: 'Attachments (Upload)',
+        attachmentsHint: 'Max 5MB per file, up to 5 files',
+        contacts: 'Project Members',
+        addContact: 'Add Member',
+        content: 'Proposal Content',
+        contactName: 'Member Name',
+        contactNamePlaceholder: 'Enter name',
+        contactRole: 'Role',
+        contactRolePlaceholder: 'Select role',
+        contactQuota: 'Effort Budget',
+        contactQuotaSuffix: 'days',
+        contactPrimary: 'Primary Owner',
+      },
+      roles: {
+        techLead: 'Tech Lead',
+        productManager: 'Product Manager',
+        qaLead: 'QA Lead',
+      },
+      validation: {
+        titleRequired: 'Please enter a proposal title',
+        contactNameRequired: 'Please enter a member name',
+        contentRequired: 'Please enter content',
+      },
+    },
   },
 } as const;

@@ -1,6 +1,6 @@
 import samplePdf from './fixtures/architecture.pdf?url';
 import sampleImage from './fixtures/brand-banner.png?url';
-import { mockAccess, readMockSettings } from './settings';
+import { checkMockSession, mockAccess, readMockSettings } from './settings';
 import { http, HttpResponse } from 'msw/http';
 import type { StoredFile } from '@/api/files/contracts';
 import type { AnnouncementItem, AnnouncementTargetScope } from '@/api/notifications/contracts';
@@ -8,13 +8,13 @@ import {
   writeReceipts,
   receiptKey,
   nowIso,
+  nextMockId,
   getMockDepartmentSubtreeIds,
   fileBlobsStore,
   filesStore,
   announcementsStore,
   mailboxes,
   mailbox,
-  currentMailbox,
   rolesStore,
   usersStore,
   fail,
@@ -23,14 +23,18 @@ import {
 } from './state';
 
 export const notificationsFilesHandlers = [
-  http.get('/api/notifications/unread-count', async () => {
-    const notificationsStore = await currentMailbox();
+  http.get('/api/notifications/unread-count', async ({ request }) => {
+    const user = await checkMockSession(request);
+    if (user instanceof Response) return user;
+    const notificationsStore = mailbox(user.id);
     const unreadCount = notificationsStore.filter((item) => !item.isRead).length;
     return HttpResponse.json({ data: { unreadCount } });
   }),
 
   http.get('/api/notifications', async ({ request }) => {
-    const notificationsStore = await currentMailbox();
+    const user = await checkMockSession(request);
+    if (user instanceof Response) return user;
+    const notificationsStore = mailbox(user.id);
     const url = new URL(request.url);
     const status = url.searchParams.get('status') ?? 'all';
     const category = url.searchParams.get('category')?.trim() ?? '';
@@ -68,8 +72,10 @@ export const notificationsFilesHandlers = [
     });
   }),
 
-  http.post('/api/notifications/read-all', async () => {
-    const notificationsStore = await currentMailbox();
+  http.post('/api/notifications/read-all', async ({ request }) => {
+    const user = await checkMockSession(request);
+    if (user instanceof Response) return user;
+    const notificationsStore = mailbox(user.id);
     let updated = 0;
     const timestamp = nowIso();
     for (const item of notificationsStore) {
@@ -82,8 +88,10 @@ export const notificationsFilesHandlers = [
     return HttpResponse.json({ data: { updated } });
   }),
 
-  http.post('/api/notifications/:id/read', async ({ params }) => {
-    const notificationsStore = await currentMailbox();
+  http.post('/api/notifications/:id/read', async ({ params, request }) => {
+    const user = await checkMockSession(request);
+    if (user instanceof Response) return user;
+    const notificationsStore = mailbox(user.id);
     const target = notificationsStore.find((item) => item.id === params.id);
     if (!target) return fail(404, 'NOTIFICATION_NOT_FOUND', '通知不存在');
     if (!target.isRead) {
@@ -93,8 +101,10 @@ export const notificationsFilesHandlers = [
     return HttpResponse.json({ data: target });
   }),
 
-  http.delete('/api/notifications/:id', async ({ params }) => {
-    const notificationsStore = await currentMailbox();
+  http.delete('/api/notifications/:id', async ({ params, request }) => {
+    const user = await checkMockSession(request);
+    if (user instanceof Response) return user;
+    const notificationsStore = mailbox(user.id);
     const index = notificationsStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'NOTIFICATION_NOT_FOUND', '通知不存在');
     notificationsStore.splice(index, 1);
@@ -226,7 +236,7 @@ export const notificationsFilesHandlers = [
     }
 
     const createdAt = nowIso();
-    const id = `announcement-${Date.now()}`;
+    const id = nextMockId('announcement');
     const created: AnnouncementItem = {
       id,
       title,
@@ -245,7 +255,7 @@ export const notificationsFilesHandlers = [
     announcementsStore.unshift(created);
     for (const recipient of recipients)
       mailbox(recipient.id).unshift({
-        id: `notif-${Date.now()}`,
+        id: nextMockId('notif'),
         announcementId: id,
         category,
         title,
@@ -260,13 +270,12 @@ export const notificationsFilesHandlers = [
   }),
 
   http.delete('/api/admin/announcements/:id', async ({ params, request }) => {
-    const scope = await scopeForSession();
-    if (!scope.owns(announcementsStore.find((post) => post.id === params.id)?.senderId))
-      return scopeDenied();
     const denial = await mockAccess(request, 'Announcement', 'manage');
     if (denial) return denial;
+    const scope = await scopeForSession();
     const index = announcementsStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'ANNOUNCEMENT_NOT_FOUND', '公告不存在');
+    if (!scope.owns(announcementsStore[index]!.senderId)) return scopeDenied();
     const [removed] = announcementsStore.splice(index, 1);
     for (const notificationsStore of mailboxes.values())
       for (let i = notificationsStore.length - 1; i >= 0; i -= 1) {
@@ -286,12 +295,14 @@ export const notificationsFilesHandlers = [
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const category = url.searchParams.get('category')?.trim() ?? '';
+    const mimePrefix = url.searchParams.get('mimePrefix')?.trim().toLowerCase() ?? '';
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const pageSize = Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20);
 
     const filtered = filesStore.filter((item) => {
       if (!scope.owns(item.uploaderId)) return false;
       if (category && item.category !== category) return false;
+      if (mimePrefix && !item.mimeType.toLowerCase().startsWith(mimePrefix)) return false;
       if (
         keyword &&
         !item.originalName.toLowerCase().includes(keyword) &&
@@ -313,7 +324,8 @@ export const notificationsFilesHandlers = [
   }),
 
   http.post('/api/files/upload', async ({ request }) => {
-    const scope = await scopeForSession();
+    const caller = await checkMockSession(request);
+    if (caller instanceof Response) return caller;
     const formData = await request.formData();
     const file = formData.get('file');
     if (!(file instanceof File)) {
@@ -355,8 +367,8 @@ export const notificationsFilesHandlers = [
       sizeBytes: file.size,
       sha256,
       category,
-      uploaderId: scope.user?.id ?? null,
-      uploaderName: scope.user?.displayName ?? '',
+      uploaderId: caller.id,
+      uploaderName: caller.displayName,
       url: `/api/files/${id}/content`,
       downloadUrl: `/api/files/${id}/content?download=1`,
       createdAt: nowIso(),
@@ -375,10 +387,9 @@ export const notificationsFilesHandlers = [
     const supplied = request.headers.get('X-Auth-Context');
     if (supplied !== null && supplied.trim() !== scope.session.authContext)
       return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化');
-    if (!scope.owns(filesStore.find((file) => file.id === params.id)?.uploaderId))
-      return scopeDenied();
     const record = filesStore.find((item) => item.id === params.id);
     if (!record) return fail(404, 'FILE_NOT_FOUND', '文件不存在');
+    if (!scope.owns(record.uploaderId)) return scopeDenied();
     // AI modified: starter records serve real contents so desktop and mobile previews can open them.
     const fixture = record.id === 'file-starter-image' ? sampleImage : samplePdf;
     const blob = fileBlobsStore.get(record.id) ?? (await (await fetch(fixture)).blob());
@@ -392,13 +403,12 @@ export const notificationsFilesHandlers = [
   }),
 
   http.delete('/api/files/:id', async ({ params, request }) => {
-    const scope = await scopeForSession();
-    if (!scope.owns(filesStore.find((file) => file.id === params.id)?.uploaderId))
-      return scopeDenied();
     const denial = await mockAccess(request, 'File', 'manage');
     if (denial) return denial;
+    const scope = await scopeForSession();
     const index = filesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'FILE_NOT_FOUND', '文件不存在');
+    if (!scope.owns(filesStore[index]!.uploaderId)) return scopeDenied();
     filesStore.splice(index, 1);
     fileBlobsStore.delete(String(params.id));
     return HttpResponse.json({ data: { deleted: true } });

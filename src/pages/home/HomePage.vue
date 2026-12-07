@@ -153,6 +153,15 @@ async function refreshDashboard() {
   }
 }
 
+const hasMetricsError = computed(
+  () =>
+    sessionsQuery.isError.value ||
+    (isSuperAdmin.value &&
+      (usersSummaryQuery.isError.value ||
+        enabledUsersSummaryQuery.isError.value ||
+        rolesSummaryQuery.isError.value)),
+);
+
 usePageRefresh(refreshDashboard);
 </script>
 
@@ -192,6 +201,23 @@ usePageRefresh(refreshDashboard);
         </Button>
       </div>
     </section>
+
+    <div
+      v-if="hasMetricsError"
+      role="alert"
+      class="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-2.5 text-xs text-destructive"
+    >
+      <span>{{ t('form.loadFailed') }}</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        :disabled="isRefreshing"
+        @click="refreshDashboard"
+      >
+        {{ t('common.retry') }}
+      </Button>
+    </div>
 
     <!-- KPI summary grid -->
     <section

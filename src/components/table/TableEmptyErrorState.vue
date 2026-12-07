@@ -20,7 +20,7 @@ const { t } = useAppI18n();
   >
     <template v-if="hasError || isRetrying">
       <!-- AI modified: operational screens can announce failed reads immediately. -->
-      <p :role="isRetrying ? 'status' : (errorRole ?? 'status')">
+      <p :role="isRetrying ? 'status' : (errorRole ?? 'alert')">
         {{ isRetrying ? t('table.retryingList') : t('table.loadFailed') }}
       </p>
       <Button variant="outline" :disabled="isFetching" @click="emit('retry', $event)">{{

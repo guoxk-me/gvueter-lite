@@ -19,6 +19,7 @@ const props = defineProps<{
   actions: readonly TableRowAction[];
   rowLabel?: string;
 }>();
+const emit = defineEmits<{ confirmClosed: [actionId: string] }>();
 
 const visibleActions = computed(() => props.actions.filter((action) => action.visible !== false));
 const hasConfirmableActions = computed(() =>
@@ -85,6 +86,13 @@ function closeConfirm() {
   confirmOpen.value = false;
 }
 
+function handleConfirmClosed() {
+  if (confirmOpen.value) return;
+  const closedId = confirmSnapshot.value?.id;
+  confirmSnapshot.value = null;
+  if (closedId) emit('confirmClosed', closedId);
+}
+
 async function confirmAction() {
   if (!confirmOpen.value || isRunning.value) return;
   const action = pendingConfirm.value;
@@ -135,7 +143,7 @@ async function confirmAction() {
         }
       "
     >
-      <AlertDialogContent @close-auto-focus="!confirmOpen && (confirmSnapshot = null)">
+      <AlertDialogContent @close-auto-focus="handleConfirmClosed">
         <AlertDialogHeader>
           <AlertDialogTitle>{{ confirmSnapshot?.confirm?.title }}</AlertDialogTitle>
           <AlertDialogDescription v-if="confirmSnapshot?.confirm?.description">

@@ -383,3 +383,31 @@ test('a restore started before saving a profile cannot roll back the saved name'
   await background;
   expect(session.account.value?.user.displayName).toBe('新姓名');
 });
+
+test('concurrent background restore cannot abort changePassword or trigger changed when context rotates', async () => {
+  const initial = account('ctx-old');
+  const rotated = { ...initial, authContext: 'ctx-new' };
+  let finishChange!: (updated: AccountSession) => void;
+  const pendingChange = new Promise<AccountSession>((resolve) => {
+    finishChange = resolve;
+  });
+  const restore = vi.fn().mockResolvedValueOnce(initial).mockResolvedValue(rotated);
+  const session = create(
+    gateway({
+      restore,
+      changePassword: () => pendingChange,
+    }),
+  );
+  await session.restore();
+  const changing = session.changePassword({
+    currentPassword: 'old',
+    newPassword: 'NewPassword123',
+  });
+  await session.restore(true);
+  expect(restore).toHaveBeenCalledTimes(1);
+  expect(session.status.value).toBe('authenticated');
+  finishChange(rotated);
+  await changing;
+  expect(session.status.value).toBe('authenticated');
+  expect(session.identity.value?.context).toBe('ctx-new');
+});

@@ -8,6 +8,7 @@ import {
   revokeOtherAuthSessions,
   revokeAllAuthSessions,
 } from '@/api/auth';
+import { sessionsQueryKeys } from '@/api/sessions';
 import { useSession } from '@/auth/session';
 import { Button } from '@/components/ui/button';
 import {
@@ -86,7 +87,10 @@ async function revoke() {
       toast.success(t('pages.home.sessions.revokedOthers', { count: revokedCount }));
     }
     isOpen.value = false;
-    await runtime.client.invalidateQueries({ queryKey: authQueryKeys.sessions(context) });
+    await Promise.all([
+      runtime.client.invalidateQueries({ queryKey: authQueryKeys.sessions(context) }),
+      runtime.client.invalidateQueries({ queryKey: sessionsQueryKeys.list(context) }),
+    ]);
   } catch {
     if (generation === runtime.generation.value) toast.error(t('pages.profile.deviceRevokeFailed'));
   } finally {

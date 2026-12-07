@@ -112,10 +112,12 @@ export function toDepartmentTreeOptions(
 
 export const departmentsQueryKeys = {
   tree: (context: string | undefined) => [context ?? '', 'departments-tree'] as const,
-  roleTree: (context: string | undefined) => [context ?? '', 'role-departments'] as const,
+  // AI modified: nest under departments-tree so department mutations automatically invalidate the role picker.
+  roleTree: (context: string | undefined) => [context ?? '', 'departments-tree', 'role'] as const,
   members: (context: string | undefined) => [context ?? '', 'department-members'] as const,
   unassigned: (context: string | undefined) =>
     [context ?? '', 'departments-unassigned-count'] as const,
-  candidates: (context: string) => [context, 'department-member-candidates'] as const,
+  candidates: (context: string | undefined) =>
+    [context ?? '', 'department-member-candidates'] as const,
   leaders: (context: string | undefined) => [context ?? '', 'department-leader-options'] as const,
 };

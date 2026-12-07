@@ -88,7 +88,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       class="min-w-0 flex-1"
       @update:model-value="handleUpdate"
     >
-      <TagsInputItem v-for="tag in context.value" :key="tag" :value="tag">
+      <TagsInputItem v-for="(tag, index) in context.value" :key="`${index}-${tag}`" :value="tag">
         <TagsInputItemText />
         <TagsInputItemDelete
           v-if="!isDisabled"

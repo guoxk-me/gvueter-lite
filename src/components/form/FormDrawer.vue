@@ -51,8 +51,10 @@ const props = withDefaults(
 const { t } = useAppI18n();
 const resolvedTitle = computed(() => props.title ?? t('form.defaultEditTitle'));
 const resolvedDescription = computed(() => props.description ?? t('form.dialogDescription'));
-const slots = defineSlots<FormSlots<T, R>>();
-const fieldSlotNames = computed(() => Object.keys(slots) as (keyof FormSlots<T, R> & string)[]);
+const slots = defineSlots<FormSlots<T, R> & { notice?: () => unknown }>();
+const fieldSlotNames = computed(
+  () => Object.keys(slots).filter((key) => key !== 'notice') as (keyof FormSlots<T, R> & string)[],
+);
 const emit = defineEmits<{
   'update:open': [open: boolean];
   closed: [];
@@ -128,6 +130,7 @@ defineExpose({
         ><SheetDescription>{{ resolvedDescription }}</SheetDescription></SheetHeader
       >
       <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+        <slot name="notice" />
         <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
         <div v-else-if="loadError" class="flex flex-col gap-3">
           <p role="alert">{{ loadError }}</p>

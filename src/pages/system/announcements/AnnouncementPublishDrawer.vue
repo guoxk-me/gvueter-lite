@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
+import { Button } from '@/components/ui/button';
 import {
   FormDrawer,
   type EditorContext,
@@ -10,6 +11,7 @@ import {
   type SelectPaginatedOptionsSource,
 } from '@/components/form';
 import { useAppI18n } from '@/locales';
+import { isSafeInternalPath } from '@/utils';
 import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
 import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
@@ -50,7 +52,7 @@ const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const departmentsQuery = useQuery({
   queryKey: computed(() => [...departmentsQueryKeys.tree(authContextKey.value), 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
+  enabled: computed(() => Boolean(authContextKey.value) && drawerOpen.value),
 });
 
 function recipientOptions(
@@ -172,7 +174,7 @@ const formFields = computed(
           .string()
           .trim()
           .refine(
-            (val) => !val || val.startsWith('/'),
+            (val) => !val || isSafeInternalPath(val),
             t('pages.system.announcements.validation.linkUrlInvalid'),
           ),
         props: { placeholder: t('pages.system.announcements.form.linkUrlPlaceholder') },
@@ -245,5 +247,24 @@ async function handleSubmit(values: AnnouncementFormValues) {
     :fields="formFields"
     :load="loadAnnouncementForm"
     :submit="handleSubmit"
-  />
+  >
+    <template #notice>
+      <div
+        v-if="departmentsQuery.isError.value"
+        role="alert"
+        class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+      >
+        <span>{{ t('form.loadFailed') }}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          :disabled="departmentsQuery.isFetching.value"
+          @click="departmentsQuery.refetch()"
+        >
+          {{ t('common.retry') }}
+        </Button>
+      </div>
+    </template>
+  </FormDrawer>
 </template>

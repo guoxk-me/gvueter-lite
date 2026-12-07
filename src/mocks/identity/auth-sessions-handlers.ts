@@ -96,6 +96,9 @@ export const authSessionsHandlers = [
         revokedCount++;
       }
     }
+    await accessSessionServer((state) => {
+      if (state.session?.user.id === user.id) state.session = null;
+    });
     return HttpResponse.json({ data: { revokedCount } });
   }),
 
@@ -106,11 +109,19 @@ export const authSessionsHandlers = [
       (item) => item.id === params.id && item.userId === user.id,
     );
     if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在');
-    sessionsStore.splice(index, 1);
+    const [removed] = sessionsStore.splice(index, 1);
+    if (removed?.current) {
+      await accessSessionServer((state) => {
+        if (state.session?.user.id === user.id) state.session = null;
+      });
+    }
     return HttpResponse.json({ data: { revoked: true } });
   }),
 
-  http.get('/api/sessions', ({ request }) => {
+  http.get('/api/sessions', async ({ request }) => {
+    const caller = await checkMockSession(request);
+    if (caller instanceof Response) return caller;
+    if (!caller.isSuperAdmin) return fail(403, 'FORBIDDEN', '权限不足');
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -134,18 +145,28 @@ export const authSessionsHandlers = [
     });
   }),
 
-  http.delete('/api/sessions/:id', ({ params }) => {
+  http.delete('/api/sessions/:id', async ({ params, request }) => {
+    const caller = await checkMockSession(request);
+    if (caller instanceof Response) return caller;
+    if (!caller.isSuperAdmin) return fail(403, 'FORBIDDEN', '权限不足');
     const index = sessionsStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在或已失效');
-    sessionsStore.splice(index, 1);
+    const [removed] = sessionsStore.splice(index, 1);
+    if (removed?.current && removed.userId === caller.id) {
+      await accessSessionServer((state) => {
+        if (state.session?.user.id === caller.id) state.session = null;
+      });
+    }
     return HttpResponse.json({ data: { revoked: true } });
   }),
 
-  http.get('/api/auth/write-receipts/:operation/:id', ({ request, params }) =>
-    HttpResponse.json({
+  http.get('/api/auth/write-receipts/:operation/:id', async ({ request, params }) => {
+    const caller = await checkMockSession(request);
+    if (caller instanceof Response) return caller;
+    return HttpResponse.json({
       data: writeReceipts.has(receiptKey(request, String(params.operation), String(params.id))),
-    }),
-  ),
+    });
+  }),
   // --- Personal Activity ---
 
   http.get('/api/auth/activity', async ({ request }) => {

@@ -45,7 +45,7 @@ function isRecord(body: unknown): body is Record<string, unknown> {
   return typeof body === 'object' && body !== null && !Array.isArray(body);
 }
 
-async function readErrorBody(body: unknown, contentType: unknown): Promise<unknown> {
+export async function readErrorBody(body: unknown, contentType: unknown): Promise<unknown> {
   // AI modified: file endpoints can return small JSON errors instead of the requested binary.
   if (typeof contentType !== 'string' || !/\bjson\b/i.test(contentType)) return body;
   let text: string;

@@ -419,9 +419,14 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
                 class="flex flex-col items-center gap-2 px-3 py-4 text-center"
               >
                 <p class="text-xs text-destructive">{{ errorMessage }}</p>
-                <Button type="button" variant="outline" size="sm" @click="retry">{{
-                  t('form.select.retryOptions')
-                }}</Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  :disabled="isLoading || isFetchingNextPage"
+                  @click="retry"
+                  >{{ t('form.select.retryOptions') }}</Button
+                >
               </div>
               <template v-else>
                 <ComboboxGroup>
@@ -461,9 +466,14 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
                   class="flex items-center justify-between gap-2 border-t px-2.5 py-1.5 text-xs text-destructive"
                 >
                   <span class="truncate">{{ errorMessage }}</span>
-                  <Button type="button" variant="ghost" size="sm" @click="retry">{{
-                    t('form.select.retryOptions')
-                  }}</Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="isLoading || isFetchingNextPage"
+                    @click="retry"
+                    >{{ t('form.select.retryOptions') }}</Button
+                  >
                 </div>
                 <div v-if="hasNextPage" class="border-t p-1.5">
                   <Button
@@ -557,9 +567,14 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           class="flex flex-col items-center gap-2 px-3 py-3 text-center"
         >
           <p class="text-xs text-destructive">{{ errorMessage }}</p>
-          <Button type="button" variant="outline" size="sm" @click="retry">{{
-            t('form.select.retryOptions')
-          }}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="isLoading || isFetchingNextPage"
+            @click="retry"
+            >{{ t('form.select.retryOptions') }}</Button
+          >
         </div>
         <template v-else>
           <SelectGroup>
@@ -574,6 +589,22 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               >{{ option.label }}</SelectItem
             >
           </SelectGroup>
+          <div
+            v-if="isError && normalizedOptions.length"
+            data-slot="select-append-error"
+            role="alert"
+            class="mt-1 flex items-center justify-between gap-2 border-t px-2.5 py-1.5 text-xs text-destructive"
+          >
+            <span class="truncate">{{ errorMessage }}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              :disabled="isLoading || isFetchingNextPage"
+              @click="retry"
+              >{{ t('form.select.retryOptions') }}</Button
+            >
+          </div>
           <div v-if="hasNextPage" class="mt-1 border-t pt-1">
             <Button
               type="button"

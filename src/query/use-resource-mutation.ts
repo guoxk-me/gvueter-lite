@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { onlineManager, useMutation } from '@tanstack/vue-query';
 import { ApiError } from '@/http';
 import { t } from '@/locales';
+import { createClientId } from '@/utils';
 import { isDefiniteRejection } from './error-policy';
 import { useQueryRuntime } from './runtime';
 import type { OperationScope, PendingOperation } from './operation-registry';
@@ -86,7 +87,7 @@ export function useResourceMutation<TInput, TSaved>(
           throw new ApiError({ message: t('query.cannotSend'), kind: 'not-executed' });
         const operation: PendingOperation = {
           ...options.scope(input),
-          operationId: crypto.randomUUID(),
+          operationId: createClientId(),
           accountId: identity.accountId,
           status: 'pending',
           verificationAttempted: false,

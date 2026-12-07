@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { toast } from 'vue-sonner';
 import { z } from 'zod';
 
+import { PageContainer } from '@/components/layout';
 import {
   SchemaForm,
   type FormField,
@@ -27,6 +28,13 @@ interface ComplexFormValues {
 
 const { t } = useAppI18n();
 let uploadSeq = 0;
+const createdObjectUrls = new Set<string>();
+
+onBeforeUnmount(() => {
+  if (typeof URL.revokeObjectURL !== 'function') return;
+  for (const url of createdObjectUrls) URL.revokeObjectURL(url);
+  createdObjectUrls.clear();
+});
 
 async function mockUploadFile(
   file: File,
@@ -37,75 +45,90 @@ async function mockUploadFile(
     options.onProgress(step);
     await new Promise((resolve) => setTimeout(resolve, 60));
   }
+  let url: string | undefined;
+  if (file.type.startsWith('image/') && typeof URL.createObjectURL === 'function') {
+    url = URL.createObjectURL(file);
+    createdObjectUrls.add(url);
+  }
   return {
     id: `file-${++uploadSeq}`,
     name: file.name,
     size: file.size,
     type: file.type,
-    url:
-      file.type.startsWith('image/') && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(file)
-        : undefined,
+    url,
   };
 }
 
-const initialValues: ComplexFormValues = {
-  title: '2026 Q4 架构升级方案',
+const initialValues = computed<ComplexFormValues>(() => ({
+  title: t('pages.forms.complex.defaults.title'),
   attachments: [
     { id: 'seed-1', name: 'architecture-v2.pdf', size: 245_760, type: 'application/pdf' },
   ],
-  contacts: [{ name: '林安', role: '技术负责人', quota: 30, primary: true }],
-  content:
-    '<h2>升级目标</h2><p>通过 <strong>SchemaForm</strong> 统一管理复杂动态表单、文件上传与富文本编辑。</p>',
-};
-
-const contactSubFields = [
-  {
-    name: 'name',
-    label: '成员姓名',
-    control: 'input',
-    rule: z.string().min(1, '请输入成员姓名'),
-    props: { placeholder: '请输入姓名' },
-  },
-  {
-    name: 'role',
-    label: '职责角色',
-    control: 'select',
-    props: {
-      options: ['技术负责人', '产品经理', '测试负责人'],
-      placeholder: '选择角色',
+  contacts: [
+    {
+      name: t('pages.forms.complex.defaults.contactName'),
+      role: 'tech-lead',
+      quota: 30,
+      primary: true,
     },
-  },
-  {
-    name: 'quota',
-    label: '人天预算',
-    control: 'number',
-    props: { min: 0, max: 365, suffix: '天' },
-  },
-  {
-    name: 'primary',
-    label: '主责人',
-    control: 'switch',
-  },
-] as const satisfies readonly FormField<ContactItem>[];
+  ],
+  content: t('pages.forms.complex.defaults.content'),
+}));
+
+const contactSubFields = computed(
+  () =>
+    [
+      {
+        name: 'name',
+        label: t('pages.forms.complex.fields.contactName'),
+        control: 'input',
+        rule: z.string().min(1, t('pages.forms.complex.validation.contactNameRequired')),
+        props: { placeholder: t('pages.forms.complex.fields.contactNamePlaceholder') },
+      },
+      {
+        name: 'role',
+        label: t('pages.forms.complex.fields.contactRole'),
+        control: 'select',
+        props: {
+          options: [
+            { label: t('pages.forms.complex.roles.techLead'), value: 'tech-lead' },
+            { label: t('pages.forms.complex.roles.productManager'), value: 'product-manager' },
+            { label: t('pages.forms.complex.roles.qaLead'), value: 'qa-lead' },
+          ],
+          placeholder: t('pages.forms.complex.fields.contactRolePlaceholder'),
+        },
+      },
+      {
+        name: 'quota',
+        label: t('pages.forms.complex.fields.contactQuota'),
+        control: 'number',
+        props: { min: 0, max: 365, suffix: t('pages.forms.complex.fields.contactQuotaSuffix') },
+      },
+      {
+        name: 'primary',
+        label: t('pages.forms.complex.fields.contactPrimary'),
+        control: 'switch',
+      },
+    ] as const satisfies readonly FormField<ContactItem>[],
+);
 
 const groups = computed<readonly FormGroup[]>(() => [
   {
     id: 'basic',
-    title: '文档与附件',
-    description: '演示协议解耦的 upload 上传控件（拖拽、进度、大小/数量校验与上传中锁定提交）。',
+    title: t('pages.forms.complex.groups.basicTitle'),
+    description: t('pages.forms.complex.groups.basicDesc'),
     columns: 1,
   },
   {
     id: 'dynamicList',
-    title: '动态子表单（FieldArray）',
-    description: '支持声明式子字段、动态增删、上下排序与逐行独立校验。',
+    title: t('pages.forms.complex.groups.dynamicListTitle'),
+    description: t('pages.forms.complex.groups.dynamicListDesc'),
     columns: 1,
   },
   {
     id: 'richEditor',
-    title: '富文本内容（Tiptap）',
-    description: '基于 Tiptap 3 + StarterKit，支持常用格式工具栏、撤销/重做与字数统计。',
+    title: t('pages.forms.complex.groups.richEditorTitle'),
+    description: t('pages.forms.complex.groups.richEditorDesc'),
     columns: 1,
   },
 ]);
@@ -115,15 +138,15 @@ const fields = computed(
     [
       {
         name: 'title',
-        label: '方案标题',
+        label: t('pages.forms.complex.fields.title'),
         group: 'basic',
         control: 'input',
-        rule: z.string().min(1, '请输入方案标题'),
-        props: { clearable: true, placeholder: '请输入标题' },
+        rule: z.string().min(1, t('pages.forms.complex.validation.titleRequired')),
+        props: { clearable: true, placeholder: t('pages.forms.complex.fields.titlePlaceholder') },
       },
       {
         name: 'attachments',
-        label: '相关附件（Upload）',
+        label: t('pages.forms.complex.fields.attachments'),
         group: 'basic',
         control: 'upload',
         props: {
@@ -131,30 +154,30 @@ const fields = computed(
           maxSize: 5 * 1024 * 1024,
           maxCount: 5,
           listType: 'list',
-          hint: '单文件不超过 5MB，最多 5 个文件',
+          hint: t('pages.forms.complex.fields.attachmentsHint'),
         },
       },
       {
         name: 'contacts',
-        label: '项目成员列表',
+        label: t('pages.forms.complex.fields.contacts'),
         group: 'dynamicList',
         control: 'field-array',
         props: {
-          itemFields: contactSubFields,
-          createItem: () => ({ name: '', role: '技术负责人', quota: 10, primary: false }),
+          itemFields: contactSubFields.value,
+          createItem: () => ({ name: '', role: 'tech-lead', quota: 10, primary: false }),
           columns: 2,
           minItems: 1,
           maxItems: 5,
           sortable: true,
-          addLabel: '新增成员',
+          addLabel: t('pages.forms.complex.fields.addContact'),
         },
       },
       {
         name: 'content',
-        label: '正文说明',
+        label: t('pages.forms.complex.fields.content'),
         group: 'richEditor',
         control: 'richtext',
-        rule: z.string().min(1, '请输入正文内容'),
+        rule: z.string().min(1, t('pages.forms.complex.validation.contentRequired')),
         props: {
           minHeight: 180,
           maxLength: 2000,
@@ -173,13 +196,12 @@ async function handleSubmit(values: unknown) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-w-0 max-w-[1120px] flex-col gap-5 pb-6">
+  <PageContainer layout="content" as="div" class="max-w-[1120px] gap-5 pb-6">
     <section class="rounded-xl bg-card p-5 shadow-xs ring-1 ring-border/60">
       <div class="mb-5 border-b pb-4">
         <h2 class="text-base font-semibold text-foreground">{{ t('nav.pages.complex-forms') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">
-          覆盖文件上传（Upload）、动态子表单（FieldArray）与 Tiptap
-          富文本编辑器（RichText）等复杂表单场景。
+          {{ t('pages.forms.complex.subtitle') }}
         </p>
       </div>
 
@@ -201,5 +223,5 @@ async function handleSubmit(values: unknown) {
         >{{ lastPayload }}</pre>
       <p v-else class="mt-2 text-xs text-muted-foreground">{{ t('pages.forms.resultEmpty') }}</p>
     </section>
-  </div>
+  </PageContainer>
 </template>

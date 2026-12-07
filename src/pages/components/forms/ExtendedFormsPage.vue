@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue';
 import { toast } from 'vue-sonner';
 import { z } from 'zod';
 
+import { PageContainer } from '@/components/layout';
 import { SchemaForm, type FormField, type FormGroup, type TreeOptionNode } from '@/components/form';
 import { useAppI18n } from '@/locales';
 
@@ -20,31 +21,31 @@ interface ExtendedFormValues {
 
 const { t } = useAppI18n();
 
-const departmentTree: readonly TreeOptionNode<number>[] = [
+const departmentTree = computed<readonly TreeOptionNode<number>[]>(() => [
   {
-    label: '技术研发中心',
+    label: t('pages.forms.extended.departments.tech'),
     value: 1,
     children: [
       {
-        label: '平台架构部',
+        label: t('pages.forms.extended.departments.platform'),
         value: 11,
         children: [
-          { label: '前端基础组', value: 111 },
-          { label: '后端核心组', value: 112 },
+          { label: t('pages.forms.extended.departments.frontend'), value: 111 },
+          { label: t('pages.forms.extended.departments.backend'), value: 112 },
         ],
       },
-      { label: '数据工程部', value: 12 },
+      { label: t('pages.forms.extended.departments.data'), value: 12 },
     ],
   },
   {
-    label: '产品设计中心',
+    label: t('pages.forms.extended.departments.product'),
     value: 2,
     children: [
-      { label: '交互设计组', value: 21 },
-      { label: '用户研究组', value: 22, disabled: true },
+      { label: t('pages.forms.extended.departments.design'), value: 21 },
+      { label: t('pages.forms.extended.departments.research'), value: 22, disabled: true },
     ],
   },
-];
+]);
 
 const initialValues: ExtendedFormValues = {
   deployStrategy: 'canary',
@@ -61,16 +62,14 @@ const initialValues: ExtendedFormValues = {
 const groups = computed<readonly FormGroup[]>(() => [
   {
     id: 'choiceAndRange',
-    title: '选择、滑块与结构化输入',
-    description:
-      '演示 radio-group（卡片/单选）、checkbox-group（全选）、slider、tags-input 与 pin-input。',
+    title: t('pages.forms.extended.groups.choiceAndRangeTitle'),
+    description: t('pages.forms.extended.groups.choiceAndRangeDesc'),
     columns: 2,
   },
   {
     id: 'timeAndTree',
-    title: '时间与树形选择',
-    description:
-      '演示纯日历/时间运算（无时区漂移）的 time / datetime 与支持搜索/叶子限制的 tree-select。',
+    title: t('pages.forms.extended.groups.timeAndTreeTitle'),
+    description: t('pages.forms.extended.groups.timeAndTreeDesc'),
     columns: 2,
   },
 ]);
@@ -80,7 +79,7 @@ const fields = computed(
     [
       {
         name: 'deployStrategy',
-        label: '发布策略（RadioGroup 卡片）',
+        label: t('pages.forms.extended.fields.deployStrategy'),
         group: 'choiceAndRange',
         colSpan: 'full',
         control: 'radio-group',
@@ -88,32 +87,44 @@ const fields = computed(
           variant: 'card',
           orientation: 'horizontal',
           options: [
-            { label: '灰度发布', value: 'canary', description: '先切 10% 流量验证指标后再全量' },
-            { label: '蓝绿部署', value: 'blue-green', description: '双环境并行，支持秒级回滚' },
-            { label: '直接滚动', value: 'rolling', description: '按批次逐步替换现有实例' },
+            {
+              label: t('pages.forms.extended.options.canary'),
+              value: 'canary',
+              description: t('pages.forms.extended.options.canaryDesc'),
+            },
+            {
+              label: t('pages.forms.extended.options.blueGreen'),
+              value: 'blue-green',
+              description: t('pages.forms.extended.options.blueGreenDesc'),
+            },
+            {
+              label: t('pages.forms.extended.options.rolling'),
+              value: 'rolling',
+              description: t('pages.forms.extended.options.rollingDesc'),
+            },
           ],
         },
       },
       {
         name: 'notifyChannels',
-        label: '通知渠道（CheckboxGroup）',
+        label: t('pages.forms.extended.fields.notifyChannels'),
         group: 'choiceAndRange',
         control: 'checkbox-group',
-        rule: z.array(z.string()).min(1, '至少选择一个通知渠道'),
+        rule: z.array(z.string()).min(1, t('pages.forms.extended.validation.channelRequired')),
         props: {
           showSelectAll: true,
           orientation: 'horizontal',
           options: [
-            { label: '站内信', value: 'inbox' },
-            { label: '邮件通知', value: 'email' },
-            { label: 'Webhook', value: 'webhook' },
-            { label: '短信告警', value: 'sms', disabled: true },
+            { label: t('pages.forms.extended.options.inbox'), value: 'inbox' },
+            { label: t('pages.forms.extended.options.email'), value: 'email' },
+            { label: t('pages.forms.extended.options.webhook'), value: 'webhook' },
+            { label: t('pages.forms.extended.options.sms'), value: 'sms', disabled: true },
           ],
         },
       },
       {
         name: 'cpuWeight',
-        label: '灰度流量比例（Slider）',
+        label: t('pages.forms.extended.fields.cpuWeight'),
         group: 'choiceAndRange',
         control: 'slider',
         props: {
@@ -125,7 +136,7 @@ const fields = computed(
       },
       {
         name: 'keywords',
-        label: '检索标签（TagsInput）',
+        label: t('pages.forms.extended.fields.keywords'),
         group: 'choiceAndRange',
         control: 'tags-input',
         props: {
@@ -135,10 +146,15 @@ const fields = computed(
       },
       {
         name: 'verifyCode',
-        label: '安全验证码（PinInput）',
+        label: t('pages.forms.extended.fields.verifyCode'),
         group: 'choiceAndRange',
         control: 'pin-input',
-        rule: z.string().refine((v) => v.length === 0 || v.length === 6, '请输入完整 6 位验证码'),
+        rule: z
+          .string()
+          .refine(
+            (v) => v.length === 0 || v.length === 6,
+            t('pages.forms.extended.validation.verifyCodeLength'),
+          ),
         props: {
           length: 6,
           type: 'number',
@@ -146,7 +162,7 @@ const fields = computed(
       },
       {
         name: 'dailySyncTime',
-        label: '每日同步时间（Time）',
+        label: t('pages.forms.extended.fields.dailySyncTime'),
         group: 'timeAndTree',
         control: 'time',
         props: {
@@ -156,7 +172,7 @@ const fields = computed(
       },
       {
         name: 'releaseAt',
-        label: '计划发布时间（DateTime）',
+        label: t('pages.forms.extended.fields.releaseAt'),
         group: 'timeAndTree',
         control: 'datetime',
         props: {
@@ -167,11 +183,11 @@ const fields = computed(
       },
       {
         name: 'departmentId',
-        label: '归属部门（TreeSelect 仅叶子）',
+        label: t('pages.forms.extended.fields.departmentId'),
         group: 'timeAndTree',
         control: 'tree-select',
         props: {
-          nodes: departmentTree,
+          nodes: departmentTree.value,
           onlyLeaf: true,
           searchable: true,
           nullable: true,
@@ -179,11 +195,11 @@ const fields = computed(
       },
       {
         name: 'scopeDeptIds',
-        label: '可见范围（TreeSelect 多选）',
+        label: t('pages.forms.extended.fields.scopeDeptIds'),
         group: 'timeAndTree',
         control: 'tree-select',
         props: {
-          nodes: departmentTree,
+          nodes: departmentTree.value,
           multiple: true,
           searchable: true,
           maxDisplayCount: 2,
@@ -202,12 +218,12 @@ async function handleSubmit(values: unknown) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-w-0 max-w-[1120px] flex-col gap-5 pb-6">
+  <PageContainer layout="content" as="div" class="max-w-[1120px] gap-5 pb-6">
     <section class="rounded-xl bg-card p-5 shadow-xs ring-1 ring-border/60">
       <div class="mb-5 border-b pb-4">
         <h2 class="text-base font-semibold text-foreground">{{ t('nav.pages.extended-forms') }}</h2>
         <p class="mt-1 text-xs text-muted-foreground">
-          覆盖单选框组、多选框组、滑块、标签输入、验证码、时间／日期时间与树形选择等 8 类扩展控件。
+          {{ t('pages.forms.extended.subtitle') }}
         </p>
       </div>
 
@@ -229,5 +245,5 @@ async function handleSubmit(values: unknown) {
         >{{ lastPayload }}</pre>
       <p v-else class="mt-2 text-xs text-muted-foreground">{{ t('pages.forms.resultEmpty') }}</p>
     </section>
-  </div>
+  </PageContainer>
 </template>

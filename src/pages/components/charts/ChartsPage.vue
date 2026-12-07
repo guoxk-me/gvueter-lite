@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/chart';
+import { PageContainer } from '@/components/layout';
 import { computed, ref } from 'vue';
 import { useAppI18n } from '@/locales';
 const { t } = useAppI18n();
@@ -20,7 +21,7 @@ const totals = computed(() =>
 );
 </script>
 <template>
-  <section class="space-y-4">
+  <PageContainer layout="content" as="section" class="max-w-none gap-4">
     <ChartPeriod v-model="days" />
     <div class="grid gap-4 lg:grid-cols-2">
       <ActivityChart
@@ -31,5 +32,5 @@ const totals = computed(() =>
         :title="t('pages.components.charts.' + kind)"
       /><DistributionChart :entries="totals" :title="t('pages.components.charts.donut')" />
     </div>
-  </section>
+  </PageContainer>
 </template>

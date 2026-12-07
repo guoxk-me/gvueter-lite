@@ -2,6 +2,7 @@
 import { projectColumns, projectImportSchema } from './project-import';
 import { importProjects } from './project-query';
 import { computed } from 'vue';
+import { PageContainer } from '@/components/layout';
 import {
   TableImportDialog,
   DataTable,
@@ -84,9 +85,7 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
 </script>
 
 <template>
-  <div
-    class="basic-table-page mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4"
-  >
+  <PageContainer layout="table" as="div" class="basic-table-page mx-auto max-w-[1440px] gap-4">
     <DataTable
       fill-height
       class="project-table min-w-0 rounded-xl bg-card text-[13px]"
@@ -112,10 +111,16 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
               :columns="projectColumns"
               :schema="projectImportSchema"
               unique-key="id"
-              :on-import="async (rows) => importProjects(runtime.identity.value!.accountId, rows)"
+              :on-import="
+                async (rows) => {
+                  const identity = runtime.identity.value;
+                  if (!identity) throw new Error(t('pages.tables.basic.accountUnavailable'));
+                  return importProjects(identity.accountId, rows);
+                }
+              "
               @imported="
                 runtime.client.invalidateQueries({
-                  queryKey: [runtime.identity.value?.context, 'project-table'],
+                  queryKey: [runtime.identity.value?.context ?? '', 'project-table'],
                 })
               "
             />
@@ -149,7 +154,7 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
         >
       </template>
     </DataTable>
-  </div>
+  </PageContainer>
 </template>
 
 <style scoped>

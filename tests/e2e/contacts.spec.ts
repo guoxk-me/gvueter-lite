@@ -202,7 +202,7 @@ test('an uncached failed search offers one retry and preserves a newer draft on 
   await keyword.fill('contact53@');
   await keyword.press('Enter');
   const failure = page.locator('[data-slot="table-state"]');
-  await expect(failure.getByRole('status')).toHaveText('列表加载失败，请重试。');
+  await expect(failure.getByRole('alert')).toHaveText('列表加载失败，请重试。');
   await expect(failure.getByRole('button')).toHaveCount(1);
   await keyword.fill('下一次查询');
   const retry = failure.getByRole('button', { name: '重试', exact: true });

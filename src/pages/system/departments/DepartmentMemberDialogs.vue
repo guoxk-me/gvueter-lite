@@ -275,6 +275,23 @@ async function submitMoveForm(values: MoveDepartmentFormValues) {
             <Skeleton v-for="idx in 4" :key="idx" class="h-10 w-full rounded-md" />
           </div>
 
+          <div
+            v-else-if="!candidateUsers.length && candidatesQuery.isError.value"
+            role="alert"
+            class="flex flex-col items-center gap-2 py-8 text-center text-xs text-destructive"
+          >
+            <p>{{ t('form.loadFailed') }}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="candidatesQuery.isFetching.value"
+              @click="candidatesQuery.refetch()"
+            >
+              {{ t('common.retry') }}
+            </Button>
+          </div>
+
           <p
             v-else-if="
               !candidateUsers.length &&
@@ -330,19 +347,31 @@ async function submitMoveForm(values: MoveDepartmentFormValues) {
               </Badge>
             </li>
           </ul>
+          <div
+            v-if="candidateUsers.length && candidatesQuery.isError.value"
+            role="alert"
+            class="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-1.5 text-xs text-destructive"
+          >
+            <span>{{ t('form.loadFailed') }}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="candidatesQuery.isFetching.value"
+              @click="candidatesQuery.fetchNextPage()"
+            >
+              {{ t('common.retry') }}
+            </Button>
+          </div>
           <Button
-            v-if="candidatesQuery.hasNextPage.value || candidatesQuery.isError.value"
+            v-else-if="candidatesQuery.hasNextPage.value"
             type="button"
             variant="outline"
             size="sm"
             :disabled="candidatesQuery.isFetching.value"
-            @click="
-              candidatesQuery.hasNextPage.value
-                ? candidatesQuery.fetchNextPage()
-                : candidatesQuery.refetch()
-            "
+            @click="candidatesQuery.fetchNextPage()"
           >
-            {{ candidatesQuery.isError.value ? t('common.retry') : t('form.select.loadMore') }}
+            {{ t('form.select.loadMore') }}
           </Button>
         </div>
       </div>

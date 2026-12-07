@@ -7,7 +7,7 @@ import { dictsHandlers } from './dicts-handlers';
 import { departmentsHandlers } from './departments-handlers';
 import { notificationsFilesHandlers } from './notifications-files-handlers';
 import { auditMonitorHandlers } from './audit-monitor-handlers';
-export { restoreDemoDirectory, demoDirectoryUser } from './state';
+export { restoreDemoDirectory, demoDirectoryUser, syncMockUserProfile } from './state';
 
 // AI modified: handlers in every domain operate on the same demo directory.
 export const identityHandlers = [

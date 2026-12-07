@@ -196,6 +196,7 @@ function chooseResult(event: KeyboardEvent) {
   }
 }
 let nextOverlay: (() => void) | undefined;
+let isChoosing = false;
 function finishClose() {
   if (nextOverlay) {
     const enter = nextOverlay;
@@ -203,9 +204,17 @@ function finishClose() {
     enter();
   } else restoreFocus();
 }
-async function choose(entry: MenuEntry) {
+function choose(entry: MenuEntry) {
+  if (isChoosing) return;
   if (!entry.perform) {
-    await router.push({ name: entry.name });
+    isChoosing = true;
+    // AI modified: release the search dialog focus trap before navigating so DiscardDialog never stacks over it.
+    nextOverlay = () => {
+      restoreFocus();
+      void router.push({ name: entry.name }).finally(() => {
+        isChoosing = false;
+      });
+    };
   } else if (['action-preferences', 'action-logout', 'action-lock'].includes(entry.name)) {
     // AI modified: hand focus to the next overlay only after the search dialog has released its trap.
     nextOverlay = entry.perform;

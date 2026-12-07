@@ -118,8 +118,9 @@ function roleDirectory(keyword: string) {
   };
 }
 const isTabActive = useTabActive();
+const hasIdentity = computed(() => Boolean(runtime.identity.value?.context));
 const rolesQuery = useInfiniteQuery(
-  computed(() => ({ ...roleDirectory(''), enabled: isTabActive.value })),
+  computed(() => ({ ...roleDirectory(''), enabled: isTabActive.value && hasIdentity.value })),
 );
 const roleOptions: SelectPaginatedOptionsSource<
   string,
@@ -144,7 +145,7 @@ const roleOptions: SelectPaginatedOptionsSource<
 };
 
 const departmentsQuery = useQuery({
-  enabled: isTabActive,
+  enabled: computed(() => isTabActive.value && hasIdentity.value),
   queryKey: computed(() => [
     ...departmentsQueryKeys.tree(runtime.identity.value?.context ?? ''),
     'enabled',
@@ -288,16 +289,31 @@ function openEdit(user: AdminUser) {
   drawerOpen.value = true;
 }
 
+const showPasswordAfterConfirmClose = shallowRef(false);
+
 function openCreatedPassword() {
   if (!showPasswordAfterDrawerClose.value) return;
   showPasswordAfterDrawerClose.value = false;
   tempPasswordDialogOpen.value = true;
 }
 
-// AI modified: domain invalidation also refetches the active table.
+function openResetPassword(actionId: string) {
+  if (actionId !== 'reset-password' || !showPasswordAfterConfirmClose.value) return;
+  showPasswordAfterConfirmClose.value = false;
+  tempPasswordDialogOpen.value = true;
+}
+
+// AI modified: user mutations also affect department member counts, tree rosters and pickers.
 async function invalidateUsers() {
   const ctx = runtime.identity.value?.context ?? '';
-  await runtime.client.invalidateQueries({ queryKey: usersQueryKeys.list(ctx) });
+  await Promise.all([
+    runtime.client.invalidateQueries({ queryKey: usersQueryKeys.list(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: departmentsQueryKeys.tree(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: departmentsQueryKeys.members(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: departmentsQueryKeys.unassigned(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: departmentsQueryKeys.candidates(ctx) }),
+    runtime.client.invalidateQueries({ queryKey: departmentsQueryKeys.leaders(ctx) }),
+  ]);
 }
 
 function rowActions(user: AdminUser): readonly TableRowAction[] {
@@ -336,7 +352,7 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
           password: result.temporaryPassword,
           mode: 'reset',
         };
-        tempPasswordDialogOpen.value = true;
+        showPasswordAfterConfirmClose.value = true;
       },
     },
     {
@@ -363,6 +379,22 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
 
 <template>
   <PageContainer as="div">
+    <div
+      v-if="departmentsQuery.isError.value"
+      role="alert"
+      class="mb-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+    >
+      <span>{{ t('form.loadFailed') }}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        :disabled="departmentsQuery.isFetching.value"
+        @click="departmentsQuery.refetch()"
+      >
+        {{ t('common.retry') }}
+      </Button>
+    </div>
     <DataTable
       ref="tableRef"
       fill-height
@@ -440,7 +472,11 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
       </template>
 
       <template #cell-actions="{ row }">
-        <TableRowActions :actions="rowActions(row)" :row-label="row.displayName" />
+        <TableRowActions
+          :actions="rowActions(row)"
+          :row-label="row.displayName"
+          @confirm-closed="openResetPassword"
+        />
       </template>
     </DataTable>
 

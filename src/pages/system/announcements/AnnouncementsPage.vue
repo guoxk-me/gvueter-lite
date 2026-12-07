@@ -167,13 +167,9 @@ async function refreshAnnouncements() {
 }
 
 async function handleDelete(row: AnnouncementItem) {
-  try {
-    await deleteAnnouncement(row.id);
-    toast.success(t('pages.system.announcements.deleteSuccess'));
-    await refreshAnnouncements();
-  } catch {
-    toast.error(t('pages.system.announcements.deleteFailed'));
-  }
+  await deleteAnnouncement(row.id);
+  toast.success(t('pages.system.announcements.deleteSuccess'));
+  await refreshAnnouncements();
 }
 
 function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {

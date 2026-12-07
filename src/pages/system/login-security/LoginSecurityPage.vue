@@ -40,7 +40,7 @@ const { t } = useAppI18n();
 const active = useTabActive();
 const { data, isPending, isFetched, isFetching, isError, refetch } = useQuery({
   queryKey: computed(() => securityQueryKeys.overview(runtime.identity.value?.context)),
-  enabled: active,
+  enabled: computed(() => active.value && Boolean(runtime.identity.value)),
   refetchInterval: 30000,
   queryFn: ({ signal }) => getLoginSecurity(signal),
 });
@@ -121,7 +121,7 @@ async function unlock() {
               }}</Button></TableCell
             ></TableRow
           ><TableRow v-if="!data.accounts.length"
-            ><TableCell colspan="6">{{
+            ><TableCell :colspan="session.account.value?.user.isSuperAdmin ? 6 : 5">{{
               t('pages.system.loginSecurity.empty')
             }}</TableCell></TableRow
           ></TableBody

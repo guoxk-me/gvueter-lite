@@ -179,12 +179,14 @@ export function buildMockDepartmentTree(
         const totalUserCount =
           userCount +
           children.reduce((sum, child) => sum + (child.totalUserCount ?? child.userCount), 0);
+        const hasLeaderUser = Boolean(r.leaderUserId);
+        const canSeeLeader = !hasLeaderUser || scope.owns(r.leaderUserId);
         return {
           ...r,
           parentId: r.parentId && scope.inDept(r.parentId) ? r.parentId : null,
-          leaderUserId: scope.owns(r.leaderUserId) ? (r.leaderUserId ?? null) : null,
-          leader: scope.owns(r.leaderUserId) ? resolveMockLeader(r.leaderUserId) : null,
-          leaderName: scope.owns(r.leaderUserId) ? r.leaderName : '',
+          leaderUserId: canSeeLeader ? (r.leaderUserId ?? null) : null,
+          leader: canSeeLeader ? resolveMockLeader(r.leaderUserId) : null,
+          leaderName: canSeeLeader ? r.leaderName : '',
           userCount,
           totalUserCount,
           children,
@@ -696,6 +698,7 @@ export async function mockBatch(request: Request, typeId?: string) {
       });
     }
   }
+  if (!typeId && report.created > 0) await saveDirectory();
   return HttpResponse.json({ data: report }, { status: 201 });
 }
 // AI modified: preserve role assignments and scopes in the isolated demo browser.
@@ -707,6 +710,29 @@ export async function restoreDemoDirectory() {
     rolesStore.splice(0, rolesStore.length, ...saved.roles);
     usersStore.splice(0, usersStore.length, ...saved.users);
   }
+}
+let mockIdSequence = 0;
+export function nextMockId(prefix: string): string {
+  mockIdSequence += 1;
+  return `${prefix}-${Date.now()}-${mockIdSequence}`;
+}
+export function syncMockUserProfile(
+  state: {
+    directory?: { roles: RoleRecord[]; users: AdminUser[]; departments?: DepartmentRecord[] };
+  },
+  username: string,
+  displayName: string,
+  email: string | null,
+) {
+  const index = usersStore.findIndex((user) => user.username === username);
+  if (index === -1) return;
+  usersStore[index] = {
+    ...usersStore[index]!,
+    displayName,
+    email,
+    updatedAt: nowIso(),
+  };
+  state.directory = { roles: rolesStore, users: usersStore, departments: departmentsStore };
 }
 export function saveDirectory() {
   return accessSessionServer((state) => {
@@ -779,7 +805,7 @@ export async function scopeForSession() {
   const userIds = all
     ? undefined
     : new Set([
-        user?.id ?? '',
+        ...(user?.id ? [user.id] : []),
         ...usersStore.filter((u) => departments.includes(u.departmentId ?? '')).map((u) => u.id),
       ]);
   const deptIds = all ? undefined : new Set(self && own ? [own] : departments);
@@ -789,7 +815,8 @@ export async function scopeForSession() {
     userIds,
     deptIds,
     self,
-    owns: (id: string | null | undefined) => !userIds || userIds.has(id ?? ''),
+    owns: (id: string | null | undefined) =>
+      !userIds || (typeof id === 'string' && id.length > 0 && userIds.has(id)),
     inDept: (id: unknown) => !deptIds || (typeof id === 'string' && deptIds.has(id)),
   };
 }

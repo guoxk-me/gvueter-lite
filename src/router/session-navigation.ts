@@ -92,12 +92,13 @@ export function installSessionNavigation(
   });
   // Account invalidation also hides and leaves an already-open page, not only future navigations.
   watch(
-    // AI modified: a role downgrade can keep the same authenticated session.
+    // AI modified: a role downgrade or forced password change can keep the same authenticated session.
     [
       session.status,
       () => session.can(router.currentRoute.value.meta.permission as RoutePermission | undefined),
+      () => Boolean(session.account.value?.mustChangePassword),
     ],
-    ([status, canVisit]) => {
+    ([status, canVisit, mustChangePassword]) => {
       // An in-flight guard owns its destination; a background check owns the currently displayed URL.
       if (pendingNavigations) return;
       const route = router.currentRoute.value;
@@ -105,10 +106,18 @@ export function installSessionNavigation(
       const target =
         status === 'signing-out'
           ? '/'
-          : safeReturnPath(route.name === 'login' ? route.query.redirect : route.fullPath);
+          : safeReturnPath(
+              route.name === 'login' || route.name === 'change-password'
+                ? route.query.redirect
+                : route.fullPath,
+            );
       if (['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(status))
         void router.replace({ name: 'session-status', query: { redirect: target } });
-      else if (status === 'authenticated' && !canVisit) void router.replace({ name: 'forbidden' });
+      else if (status === 'authenticated' && mustChangePassword) {
+        if (route.name !== 'change-password')
+          void router.replace({ name: 'change-password', query: { redirect: target } });
+      } else if (status === 'authenticated' && !canVisit)
+        void router.replace({ name: 'forbidden' });
       else if (status === 'anonymous' && !route.meta.public)
         void router.replace({ name: 'login', query: { redirect: target } });
     },

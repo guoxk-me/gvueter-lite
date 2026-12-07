@@ -70,6 +70,10 @@ const allSelected = computed(
     enabledOptions.value.every((option) => selectedKeySet.value.has(option.key)),
 );
 
+const hasSelectedEnabled = computed(() =>
+  enabledOptions.value.some((option) => selectedKeySet.value.has(option.key)),
+);
+
 function toggleOption(key: string, checked: boolean) {
   const nextSet = new Set(selectedKeySet.value);
   if (checked) nextSet.add(key);
@@ -81,12 +85,20 @@ function toggleOption(key: string, checked: boolean) {
 }
 
 function selectAll() {
-  const all = enabledOptions.value.map((option) => option.value);
-  props.context.update(all as readonly string[] | readonly number[]);
+  // AI modified: preserve pre-selected disabled options when toggling bulk selection.
+  const nextSet = new Set(selectedKeySet.value);
+  for (const option of enabledOptions.value) nextSet.add(option.key);
+  const ordered = normalizedOptions.value
+    .filter((option) => nextSet.has(option.key))
+    .map((option) => option.value);
+  props.context.update(ordered as readonly string[] | readonly number[]);
 }
 
 function clearAll() {
-  props.context.update([]);
+  const preserved = normalizedOptions.value
+    .filter((option) => option.disabled && selectedKeySet.value.has(option.key))
+    .map((option) => option.value);
+  props.context.update(preserved as readonly string[] | readonly number[]);
 }
 
 onMounted(() =>
@@ -122,7 +134,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         variant="ghost"
         size="sm"
         class="h-6 px-2 text-xs"
-        :disabled="!context.value.length"
+        :disabled="!hasSelectedEnabled"
         @click="clearAll"
       >
         {{ t('form.select.clear') }}

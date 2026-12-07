@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatDateTime } from '@/utils';
+import { formatDateTime, isSafeInternalPath } from '@/utils';
 
 import { computed, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -114,12 +114,15 @@ async function handleSelectItem(item: NotificationItem) {
 async function handleMarkAllRead() {
   if (markingAll.value || unreadCount.value === 0) return;
   markingAll.value = true;
+  const generation = runtime.generation.value;
   try {
     await markAllNotificationsAsRead();
+    if (generation !== runtime.generation.value) return;
     await invalidateNotificationQueries();
+    if (generation !== runtime.generation.value) return;
     toast.success(t('notifications.markAllReadSuccess'));
   } catch {
-    toast.error(t('notifications.markAllReadFailed'));
+    if (generation === runtime.generation.value) toast.error(t('notifications.markAllReadFailed'));
   } finally {
     markingAll.value = false;
   }
@@ -132,7 +135,7 @@ function handleViewAll() {
 
 function handleJumpToLink(linkUrl: string) {
   detailOpen.value = false;
-  if (linkUrl.startsWith('/')) {
+  if (isSafeInternalPath(linkUrl)) {
     void router.push(linkUrl);
   }
 }
@@ -303,46 +306,44 @@ function handleJumpToLink(linkUrl: string) {
   </Popover>
 
   <Dialog v-model:open="detailOpen">
-    <DialogContent
-      v-if="activeDetail"
-      class="sm:max-w-lg"
-      @close-auto-focus.prevent="restoreDetailFocus"
-    >
-      <DialogHeader>
-        <div class="mb-1 flex items-center gap-2">
-          <Badge
-            :variant="getCategoryBadgeVariant(activeDetail.category)"
-            :class="getCategoryBadgeClass(activeDetail.category)"
-          >
-            {{ getCategoryLabel(activeDetail.category) }}
-          </Badge>
-          <span class="text-xs text-muted-foreground">
-            {{ activeDetail.senderName }} ·
-            {{ formatDateTime(activeDetail.createdAt, undefined, 'compact') }}
-          </span>
-        </div>
-        <DialogTitle>{{ activeDetail.title }}</DialogTitle>
-        <DialogDescription class="sr-only">
-          {{ t('notifications.detailDescription') }}
-        </DialogDescription>
-      </DialogHeader>
-      <div
-        class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
-      >
-        {{ activeDetail.content }}
-      </div>
-      <DialogFooter class="gap-2">
-        <Button
-          v-if="activeDetail.linkUrl && activeDetail.linkUrl.startsWith('/')"
-          variant="outline"
-          class="gap-1.5"
-          @click="handleJumpToLink(activeDetail.linkUrl)"
+    <DialogContent class="sm:max-w-lg" @close-auto-focus.prevent="restoreDetailFocus">
+      <template v-if="activeDetail">
+        <DialogHeader>
+          <div class="mb-1 flex items-center gap-2">
+            <Badge
+              :variant="getCategoryBadgeVariant(activeDetail.category)"
+              :class="getCategoryBadgeClass(activeDetail.category)"
+            >
+              {{ getCategoryLabel(activeDetail.category) }}
+            </Badge>
+            <span class="text-xs text-muted-foreground">
+              {{ activeDetail.senderName }} ·
+              {{ formatDateTime(activeDetail.createdAt, undefined, 'compact') }}
+            </span>
+          </div>
+          <DialogTitle>{{ activeDetail.title }}</DialogTitle>
+          <DialogDescription class="sr-only">
+            {{ t('notifications.detailDescription') }}
+          </DialogDescription>
+        </DialogHeader>
+        <div
+          class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
         >
-          <ExternalLink class="size-3.5" aria-hidden="true" />
-          <span>{{ t('notifications.openLink') }}</span>
-        </Button>
-        <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
-      </DialogFooter>
+          {{ activeDetail.content }}
+        </div>
+        <DialogFooter class="gap-2">
+          <Button
+            v-if="isSafeInternalPath(activeDetail.linkUrl)"
+            variant="outline"
+            class="gap-1.5"
+            @click="handleJumpToLink(activeDetail.linkUrl)"
+          >
+            <ExternalLink class="size-3.5" aria-hidden="true" />
+            <span>{{ t('notifications.openLink') }}</span>
+          </Button>
+          <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
+        </DialogFooter>
+      </template>
     </DialogContent>
   </Dialog>
 </template>

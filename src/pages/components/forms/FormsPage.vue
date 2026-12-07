@@ -4,6 +4,7 @@ import { toast } from 'vue-sonner';
 import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
+import { PageContainer } from '@/components/layout';
 import {
   FormDialog,
   FormDrawer,
@@ -553,7 +554,7 @@ function handleDrawerSaved(event: { context: EditorContext }) {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full min-w-0 max-w-[1120px] flex-col gap-5 pb-6">
+  <PageContainer layout="content" as="div" class="max-w-[1120px] gap-5 pb-6">
     <section class="rounded-xl bg-card p-5 shadow-xs ring-1 ring-border/60">
       <div class="mb-5 flex flex-wrap items-start justify-between gap-3 border-b pb-4">
         <div class="min-w-0">
@@ -617,5 +618,5 @@ function handleDrawerSaved(event: { context: EditorContext }) {
       :submit="saveEditorMember"
       @saved="handleDrawerSaved"
     />
-  </div>
+  </PageContainer>
 </template>

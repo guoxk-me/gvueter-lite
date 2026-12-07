@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw/http';
 import type { RoleRecord } from '@/api/roles/contracts';
 import type { AdminUser } from '@/api/users/contracts';
+import { checkMockSession } from './settings';
 import {
   PERMISSION_CATALOG,
   nowIso,
@@ -16,11 +17,24 @@ import {
   roleScopeEdit,
 } from './state';
 
+async function requireSuperAdmin(request: Request) {
+  const caller = await checkMockSession(request);
+  if (caller instanceof Response) return caller;
+  if (!caller.isSuperAdmin) return fail(403, 'FORBIDDEN', '权限不足');
+  return caller;
+}
+
 export const usersRolesHandlers = [
   http.post('/api/users/import', ({ request }) => mockBatch(request)),
-  http.get('/api/roles/permissions', () => HttpResponse.json({ data: PERMISSION_CATALOG })),
+  http.get('/api/roles/permissions', async ({ request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
+    return HttpResponse.json({ data: PERMISSION_CATALOG });
+  }),
 
-  http.get('/api/roles', ({ request }) => {
+  http.get('/api/roles', async ({ request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -45,13 +59,17 @@ export const usersRolesHandlers = [
     });
   }),
 
-  http.get('/api/roles/:id', ({ params }) => {
+  http.get('/api/roles/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const role = rolesStore.find((item) => item.id === params.id);
     if (!role) return fail(404, 'ROLE_NOT_FOUND', '角色不存在');
     return HttpResponse.json({ data: role });
   }),
 
   http.post('/api/roles', async ({ request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const body = (await request.json()) as Record<string, unknown>;
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -61,6 +79,9 @@ export const usersRolesHandlers = [
       return fail(400, 'VALIDATION_FAILED', '角色参数校验未通过', {
         code: '角色编码须以小写字母开头，长度 2-64 位',
       });
+    }
+    if (!name) {
+      return fail(400, 'VALIDATION_FAILED', '角色名称不能为空', { name: '角色名称不能为空' });
     }
     if (rolesStore.some((item) => item.code === code)) {
       return fail(409, 'ROLE_CODE_EXISTS', '角色编码已存在', { code: '角色编码已存在' });
@@ -84,6 +105,8 @@ export const usersRolesHandlers = [
   }),
 
   http.patch('/api/roles/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const index = rolesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'ROLE_NOT_FOUND', '角色不存在');
     const current = rolesStore[index]!;
@@ -92,6 +115,9 @@ export const usersRolesHandlers = [
     }
     const body = (await request.json()) as Record<string, unknown>;
     const name = typeof body.name === 'string' ? body.name.trim() : current.name;
+    if (!name) {
+      return fail(400, 'VALIDATION_FAILED', '角色名称不能为空', { name: '角色名称不能为空' });
+    }
     const description =
       typeof body.description === 'string' ? body.description.trim() : current.description;
     const permissions = parsePermissionList(body.permissions);
@@ -106,16 +132,18 @@ export const usersRolesHandlers = [
       updatedAt: nowIso(),
     };
     rolesStore[index] = updated;
-    await saveDirectory();
     for (let i = 0; i < usersStore.length; i++) {
       if (usersStore[i]!.roleId === updated.id) {
         usersStore[i] = { ...usersStore[i]!, roleName: updated.name };
       }
     }
+    await saveDirectory();
     return HttpResponse.json({ data: updated });
   }),
 
-  http.delete('/api/roles/:id', async ({ params }) => {
+  http.delete('/api/roles/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const index = rolesStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'ROLE_NOT_FOUND', '角色不存在');
     const role = rolesStore[index]!;
@@ -130,7 +158,9 @@ export const usersRolesHandlers = [
     return HttpResponse.json({ data: { deleted: true } });
   }),
 
-  http.get('/api/users', ({ request }) => {
+  http.get('/api/users', async ({ request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const url = new URL(request.url);
     const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
     const enabledOnly =
@@ -162,16 +192,23 @@ export const usersRolesHandlers = [
     });
   }),
 
-  http.get('/api/users/:id', ({ params }) => {
+  http.get('/api/users/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const user = usersStore.find((item) => item.id === params.id);
     if (!user) return fail(404, 'USER_NOT_FOUND', '用户不存在');
     return HttpResponse.json({ data: user });
   }),
 
   http.post('/api/users', async ({ request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const body = (await request.json()) as Record<string, unknown>;
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+    if (!username || !displayName) {
+      return fail(400, 'VALIDATION_FAILED', '用户名与姓名不能为空');
+    }
     const email = typeof body.email === 'string' && body.email.trim() ? body.email.trim() : null;
     const roleId = typeof body.roleId === 'string' ? body.roleId.trim() : '';
     const departmentId =
@@ -214,12 +251,17 @@ export const usersRolesHandlers = [
   }),
 
   http.patch('/api/users/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
     const current = usersStore[index]!;
     const body = (await request.json()) as Record<string, unknown>;
     const displayName =
       typeof body.displayName === 'string' ? body.displayName.trim() : current.displayName;
+    if (!displayName) {
+      return fail(400, 'VALIDATION_FAILED', '姓名不能为空', { displayName: '姓名不能为空' });
+    }
     const email = typeof body.email === 'string' && body.email.trim() ? body.email.trim() : null;
     const roleId = typeof body.roleId === 'string' ? body.roleId.trim() : current.roleId;
     const departmentId =
@@ -262,9 +304,11 @@ export const usersRolesHandlers = [
     return HttpResponse.json({ data: updated });
   }),
 
-  http.post('/api/users/:id/reset-password', ({ params }) => {
-    // AI modified: match the administrative reset boundary for the mock administrator.
-    if (params.id === 'admin')
+  http.post('/api/users/:id/reset-password', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
+    // AI modified: match the administrative reset boundary for the active administrator.
+    if (params.id === caller.id)
       return fail(409, 'SELF_MODIFICATION_FORBIDDEN', '请在个人中心修改自己的密码');
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
@@ -275,6 +319,7 @@ export const usersRolesHandlers = [
       tempPasswordExpiresAt,
       updatedAt: nowIso(),
     };
+    await saveDirectory();
     return HttpResponse.json({
       data: {
         userId: usersStore[index]!.id,
@@ -284,11 +329,13 @@ export const usersRolesHandlers = [
     });
   }),
 
-  http.delete('/api/users/:id', async ({ params }) => {
+  http.delete('/api/users/:id', async ({ params, request }) => {
+    const caller = await requireSuperAdmin(request);
+    if (caller instanceof Response) return caller;
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
     const target = usersStore[index]!;
-    if (target.id === 'admin') {
+    if (target.id === caller.id) {
       return fail(409, 'CANNOT_DELETE_SELF', '不能删除当前登录账号');
     }
     const activeSuperAdmins = usersStore.filter((u) => u.isSuperAdmin && u.enabled);

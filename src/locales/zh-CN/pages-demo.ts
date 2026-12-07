@@ -337,5 +337,98 @@ export default {
     dialogModeEdit: '编辑',
     resultHeading: '最近一次提交载荷',
     resultEmpty: '提交表单后，这里会展示真实传给 submit 回调的 JSON 数据（隐藏字段自动省略）。',
+    extended: {
+      subtitle:
+        '覆盖单选框组、多选框组、滑块、标签输入、验证码、时间／日期时间与树形选择等 8 类扩展控件。',
+      departments: {
+        tech: '技术研发中心',
+        platform: '平台架构部',
+        frontend: '前端基础组',
+        backend: '后端核心组',
+        data: '数据工程部',
+        product: '产品设计中心',
+        design: '交互设计组',
+        research: '用户研究组',
+      },
+      groups: {
+        choiceAndRangeTitle: '选择、滑块与结构化输入',
+        choiceAndRangeDesc:
+          '演示 radio-group（卡片/单选）、checkbox-group（全选）、slider、tags-input 与 pin-input。',
+        timeAndTreeTitle: '时间与树形选择',
+        timeAndTreeDesc:
+          '演示纯日历/时间运算（无时区漂移）的 time / datetime 与支持搜索/叶子限制的 tree-select。',
+      },
+      fields: {
+        deployStrategy: '发布策略（RadioGroup 卡片）',
+        notifyChannels: '通知渠道（CheckboxGroup）',
+        cpuWeight: '灰度流量比例（Slider）',
+        keywords: '检索标签（TagsInput）',
+        verifyCode: '安全验证码（PinInput）',
+        dailySyncTime: '每日同步时间（Time）',
+        releaseAt: '计划发布时间（DateTime）',
+        departmentId: '归属部门（TreeSelect 仅叶子）',
+        scopeDeptIds: '可见范围（TreeSelect 多选）',
+      },
+      options: {
+        canary: '灰度发布',
+        canaryDesc: '先切 10% 流量验证指标后再全量',
+        blueGreen: '蓝绿部署',
+        blueGreenDesc: '双环境并行，支持秒级回滚',
+        rolling: '直接滚动',
+        rollingDesc: '按批次逐步替换现有实例',
+        inbox: '站内信',
+        email: '邮件通知',
+        webhook: 'Webhook',
+        sms: '短信告警',
+      },
+      validation: {
+        channelRequired: '至少选择一个通知渠道',
+        verifyCodeLength: '请输入完整 6 位验证码',
+      },
+    },
+    complex: {
+      subtitle:
+        '覆盖文件上传（Upload）、动态子表单（FieldArray）与 Tiptap 富文本编辑器（RichText）等复杂表单场景。',
+      defaults: {
+        title: '2026 Q4 架构升级方案',
+        contactName: '林安',
+        content:
+          '<h2>升级目标</h2><p>通过 <strong>SchemaForm</strong> 统一管理复杂动态表单、文件上传与富文本编辑。</p>',
+      },
+      groups: {
+        basicTitle: '文档与附件',
+        basicDesc: '演示协议解耦的 upload 上传控件（拖拽、进度、大小/数量校验与上传中锁定提交）。',
+        dynamicListTitle: '动态子表单（FieldArray）',
+        dynamicListDesc: '支持声明式子字段、动态增删、上下排序与逐行独立校验。',
+        richEditorTitle: '富文本内容（Tiptap）',
+        richEditorDesc: '基于 Tiptap 3 + StarterKit，支持常用格式工具栏、撤销/重做与字数统计。',
+      },
+      fields: {
+        title: '方案标题',
+        titlePlaceholder: '请输入标题',
+        attachments: '相关附件（Upload）',
+        attachmentsHint: '单文件不超过 5MB，最多 5 个文件',
+        contacts: '项目成员列表',
+        addContact: '新增成员',
+        content: '正文说明',
+        contactName: '成员姓名',
+        contactNamePlaceholder: '请输入姓名',
+        contactRole: '职责角色',
+        contactRolePlaceholder: '选择角色',
+        contactQuota: '人天预算',
+        contactQuotaSuffix: '天',
+        contactPrimary: '主责人',
+      },
+      roles: {
+        techLead: '技术负责人',
+        productManager: '产品经理',
+        qaLead: '测试负责人',
+      },
+      validation: {
+        titleRequired: '请输入方案标题',
+        contactNameRequired: '请输入成员姓名',
+        contentRequired: '请输入正文内容',
+      },
+    },
   },
 } as const;

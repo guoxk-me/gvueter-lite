@@ -21,6 +21,7 @@ import {
   type ContactFormValues,
   type ContactSearch,
 } from '@/api/contacts/contracts';
+import { appBrand } from '@/config/brand';
 import { useAppI18n } from '@/locales';
 import { contactListQuery, loadContact } from './queries';
 
@@ -139,7 +140,9 @@ onBeforeUnmount(mutation.dispose);
   <main class="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6 px-2 py-4 sm:px-4">
     <header class="flex items-start justify-between gap-6">
       <div class="flex flex-col gap-1.5">
-        <p class="text-xs font-medium tracking-wider text-muted-foreground">GVUETER LITE</p>
+        <p class="text-xs font-medium tracking-wider text-muted-foreground">
+          {{ `${appBrand.name} ${appBrand.edition}`.trim().toUpperCase() }}
+        </p>
         <h1 class="text-2xl font-semibold tracking-tight">{{ t('pages.contacts.title') }}</h1>
         <p class="text-sm text-muted-foreground">{{ t('pages.contacts.subtitle') }}</p>
       </div>

@@ -25,16 +25,25 @@ export function useTableSearchSummary<S extends object>(source: SearchSummarySou
   // AI modified: summaries describe submitted conditions and translate select, date-range and number-range values into localized text.
   function formatSearchConditionText(field: FormField<S>, current: unknown): string {
     if (typeof current === 'boolean') return current ? t('common.yes') : t('common.no');
-    if (field.control === 'select') {
-      const separator = field.props.separator ?? '、';
+    if (
+      field.control === 'select' ||
+      field.control === 'multi-select' ||
+      field.control === 'radio-group' ||
+      field.control === 'checkbox-group'
+    ) {
+      const separator = field.control === 'select' ? (field.props.separator ?? '、') : '、';
       const labelMap = new Map(
         (field.props.options ?? []).map((option) =>
           typeof option === 'string' ? [option, option] : [String(option.value), option.label],
         ),
       );
+      const isMultiple =
+        field.control === 'multi-select' ||
+        field.control === 'checkbox-group' ||
+        (field.control === 'select' && Boolean(field.props.multiple));
       const items = Array.isArray(current)
         ? current.map(String)
-        : field.props.multiple && typeof current === 'string'
+        : isMultiple && typeof current === 'string'
           ? current.split(separator).filter(Boolean)
           : [String(current)];
       return items.map((item) => labelMap.get(item) ?? item).join(t('common.separator'));

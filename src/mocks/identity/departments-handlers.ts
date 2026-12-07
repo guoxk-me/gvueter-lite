@@ -16,6 +16,8 @@ import {
 
 export const departmentsHandlers = [
   http.get('/api/departments/tree', async ({ request }) => {
+    const denial = await mockAccess(request);
+    if (denial) return denial;
     const scope = await scopeForSession();
     const url = new URL(request.url);
     const includeDisabled =
@@ -123,6 +125,9 @@ export const departmentsHandlers = [
     const body = (await request.json()) as Record<string, unknown>;
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!code || !name) {
+      return fail(400, 'VALIDATION_FAILED', '部门编码和名称不能为空');
+    }
     const parentId =
       typeof body.parentId === 'string' && body.parentId.trim() ? body.parentId.trim() : null;
     const leaderUserId =
@@ -247,10 +252,14 @@ export const departmentsHandlers = [
         ? body.leaderName.trim()
         : current.leaderName;
 
+    const nextName = typeof body.name === 'string' ? body.name.trim() : current.name;
+    if (!nextName) {
+      return fail(400, 'VALIDATION_FAILED', '部门名称不能为空', { name: '部门名称不能为空' });
+    }
     const updated: DepartmentRecord = {
       ...current,
       parentId,
-      name: typeof body.name === 'string' ? body.name.trim() : current.name,
+      name: nextName,
       leaderUserId,
       leaderName,
       leader,

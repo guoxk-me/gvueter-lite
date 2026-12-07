@@ -378,3 +378,55 @@ test('richtext control mounts Tiptap editor and submits HTML content', async () 
   expect((await handle.submit()).status).toBe('success');
   expect(save).toHaveBeenLastCalledWith({ body: '<p>初始正文</p>' });
 });
+
+test('checkbox-group preserves pre-selected disabled options on selectAll and clearAll, and fieldset places legend directly', async () => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { channels: ['sms'] },
+    groups: [{ id: 'notify', title: '通知设置', description: '选择渠道' }],
+    fields: [
+      {
+        name: 'channels',
+        label: '渠道',
+        group: 'notify',
+        control: 'checkbox-group',
+        props: {
+          showSelectAll: true,
+          options: [
+            { label: '站内信', value: 'inbox' },
+            { label: '邮件', value: 'email' },
+            { label: '短信', value: 'sms', disabled: true },
+          ],
+        },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  await flushPromises();
+  const fieldset = wrapper.get('fieldset[data-group-id="notify"]');
+  expect(fieldset.element.firstElementChild?.tagName).toBe('LEGEND');
+
+  const clearButton = wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('清空') || button.text().includes('Clear'))!;
+  expect(clearButton.attributes('disabled')).toBeDefined();
+
+  const selectAllButton = wrapper
+    .findAll('button')
+    .find((button) => button.text().includes('全选') || button.text().includes('Select all'))!;
+  await selectAllButton.trigger('click');
+  await flushPromises();
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect(await handle.submit()).toEqual({
+    status: 'success',
+    saved: { channels: ['inbox', 'email', 'sms'] },
+  });
+
+  await clearButton.trigger('click');
+  await flushPromises();
+  expect(await handle.submit()).toEqual({
+    status: 'success',
+    saved: { channels: ['sms'] },
+  });
+});

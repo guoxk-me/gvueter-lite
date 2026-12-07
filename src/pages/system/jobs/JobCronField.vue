@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, onMounted, onBeforeUnmount } from 'vue';
+import { computed, shallowRef, useTemplateRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import type { FieldContext } from '@/components/form/types';
 import {
   Select,
@@ -24,6 +24,17 @@ const presets = [
   ['hourly', '0 * * * *'],
 ] as const;
 const custom = shallowRef(!presets.some(([, s]) => s === props.field.value));
+let isInternalEdit = false;
+watch(
+  () => props.field.value,
+  (nextValue) => {
+    if (isInternalEdit) {
+      isInternalEdit = false;
+      return;
+    }
+    custom.value = !presets.some(([, s]) => s === nextValue);
+  },
+);
 const preset = computed(() =>
   custom.value ? 'custom' : (presets.find(([, s]) => s === props.field.value)?.[0] ?? 'custom'),
 );
@@ -33,6 +44,7 @@ function select(k: unknown) {
   if (selected) updateExpression(selected[1]);
 }
 function updateExpression(expression: string) {
+  isInternalEdit = true;
   props.field.update(expression);
   // AI modified: validate with the live preview so leaving the input cannot move the Save button mid-click.
   props.field.blur();

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // AI modified: formal RichText control powered by Tiptap 3 + StarterKit with shadcn-vue toolbar and accessible empty-string semantics.
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { useFieldFocus } from './use-field-focus';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -35,11 +36,27 @@ const props = withDefaults(
   },
 );
 
+const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
+
 const resolvedPlaceholder = computed(() => props.placeholder ?? t('form.richtext.placeholder'));
 const isEditable = computed(
   () => !props.context.disabled && !props.context.readonly && !props.context.isSubmitting,
 );
+const describedBy = computed(
+  () =>
+    [props.context.descriptionId, props.context.errors.length ? props.context.errorId : '']
+      .filter(Boolean)
+      .join(' ') || undefined,
+);
 const charCount = shallowRef(0);
+
+function syncAriaAttributes(dom: HTMLElement | undefined) {
+  if (!dom) return;
+  dom.setAttribute('aria-invalid', String(Boolean(props.context.errors.length)));
+  if (describedBy.value) dom.setAttribute('aria-describedby', describedBy.value);
+  else dom.removeAttribute('aria-describedby');
+}
 
 const editor = useEditor({
   content: props.context.value,
@@ -55,11 +72,14 @@ const editor = useEditor({
       id: props.context.inputId,
       role: 'textbox',
       'aria-multiline': 'true',
+      'aria-invalid': String(Boolean(props.context.errors.length)),
+      ...(describedBy.value ? { 'aria-describedby': describedBy.value } : {}),
       class: 'richtext-prose outline-none px-3 py-2.5 text-sm leading-6 text-foreground',
     },
   },
   onCreate({ editor: instance }) {
     charCount.value = instance.getText().length;
+    syncAriaAttributes(instance.view.dom);
   },
   onUpdate({ editor: instance }) {
     const text = instance.getText();
@@ -69,10 +89,15 @@ const editor = useEditor({
       props.context.update(html);
     }
   },
-  onBlur() {
-    props.context.blur();
-  },
 });
+
+watch(
+  [() => props.context.errors.length, describedBy],
+  () => {
+    syncAriaAttributes(editor.value?.view.dom);
+  },
+  { flush: 'post' },
+);
 
 watch(isEditable, (editable) => {
   editor.value?.setEditable(editable, false);
@@ -105,6 +130,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="root"
+    @focusout="onFocusOut"
     data-slot="field-richtext-wrap"
     :data-disabled="context.disabled ? 'true' : undefined"
     :aria-invalid="Boolean(context.errors.length)"

@@ -762,11 +762,17 @@ test('member selection across pages stops at 100 and allows replacements', async
   await signIn(page, 'admin', '123456');
   // AI modified: exercise the real paginated picker against an isolated mock directory with 101 candidates.
   const seeded = await page.evaluate(async () => {
+    const sessionResponse = await fetch('/_mock/auth/session');
+    const sessionPayload = (await sessionResponse.json()) as { data?: { authContext?: string } };
+    const authContext = sessionPayload.data?.authContext ?? '';
     const responses = await Promise.all(
       Array.from({ length: 101 }, (_, number) =>
         fetch('/api/users', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Auth-Context': authContext,
+          },
           body: JSON.stringify({
             username: `limit-${number}`,
             displayName: `Limit ${number}`,

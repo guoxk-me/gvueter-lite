@@ -111,7 +111,9 @@ function commitWidth(column: ColumnSetting, event: Event) {
   if (!(input instanceof HTMLInputElement)) return;
   if (input.validity.badInput) input.value = column.width?.toString() ?? '';
   else if (!input.value) {
-    input.value = column.defaultWidth?.toString() ?? '';
+    const fallbackWidth =
+      column.defaultWidth ?? (column.fixed ? Math.max(160, column.minWidth) : undefined);
+    input.value = fallbackWidth?.toString() ?? '';
     emit('width', column.id);
   } else {
     const width = Math.min(

@@ -31,9 +31,11 @@ export function registerNativeTool(
 ) {
   let handle: WebMcpRegistrationHandle | void;
   let hasFailed = false;
+  let isPending = false;
 
   function failed(error: unknown) {
     hasFailed = true;
+    isPending = false;
     if (signal.aborted) return;
     reportClientError(error, 'webmcp.register', tool.name);
     onFailure();
@@ -45,17 +47,20 @@ export function registerNativeTool(
       reportClientError(error, 'webmcp.unregister', tool.name);
     }
   }
+  function unregisterByName() {
+    if (!context.unregisterTool) return;
+    try {
+      context.unregisterTool(tool.name);
+    } catch {
+      // A host with both APIs may already have removed the tool on abort.
+    }
+  }
   signal.addEventListener(
     'abort',
     () => {
+      if (isPending) return;
       if (handle) unregisterHandle(handle);
-      else if (!hasFailed && context.unregisterTool) {
-        try {
-          context.unregisterTool(tool.name);
-        } catch {
-          // A host with both APIs may already have removed the tool on abort.
-        }
-      }
+      else if (!hasFailed) unregisterByName();
     },
     { once: true },
   );
@@ -63,9 +68,13 @@ export function registerNativeTool(
   try {
     const registration = context.registerTool(tool, { signal });
     if (registration && 'then' in registration) {
+      isPending = true;
       void registration.then((resolved) => {
+        isPending = false;
         handle = resolved;
-        if (resolved && signal.aborted) unregisterHandle(resolved);
+        if (!signal.aborted) return;
+        if (resolved) unregisterHandle(resolved);
+        else unregisterByName();
       }, failed);
     } else {
       handle = registration;

@@ -43,6 +43,7 @@ import {
 
 const { t, locale } = useAppI18n();
 const runtime = useQueryRuntime();
+const detailOpen = shallowRef(false);
 const selectedOrder = shallowRef<OrderRecord | null>(null);
 
 const {
@@ -277,6 +278,7 @@ async function copyOrderId(id: string) {
               label: t('common.view'),
               onClick: () => {
                 selectedOrder = row;
+                detailOpen = true;
               },
             },
             {
@@ -288,14 +290,7 @@ async function copyOrderId(id: string) {
         />
       </template>
     </DataTable>
-    <Dialog
-      :open="Boolean(selectedOrder)"
-      @update:open="
-        (open) => {
-          if (!open) selectedOrder = null;
-        }
-      "
-    >
+    <Dialog v-model:open="detailOpen">
       <DialogContent
         ><DialogHeader
           ><DialogTitle>{{ t('pages.tables.fixed.detailTitle') }}</DialogTitle

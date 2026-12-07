@@ -184,8 +184,8 @@ async function submitTypeForm(values: DictTypeFormValues, context: EditorContext
       description: values.description.trim(),
       enabled: values.enabled,
     });
-    emit('select', created.id);
     await props.invalidateDicts();
+    emit('select', created.id);
     toast.success(t('pages.system.dicts.messages.typeCreated'));
     return created;
   }

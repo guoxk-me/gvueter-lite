@@ -57,14 +57,17 @@ const runtime = useQueryRuntime();
 const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 
+const hasIdentity = computed(() => Boolean(runtime.identity.value?.context));
+
 const catalogQuery = useQuery({
   queryKey: computed(() => rolesQueryKeys.permissions(runtime.identity.value?.context ?? '')),
+  enabled: hasIdentity,
   queryFn: ({ signal }) => listPermissionCatalog(signal),
 });
 
 const departmentTree = useQuery({
   queryKey: computed(() => departmentsQueryKeys.roleTree(runtime.identity.value?.context)),
-  enabled: drawerOpen,
+  enabled: computed(() => drawerOpen.value && hasIdentity.value),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
 });
 const permissionOptions = computed(() =>
@@ -335,6 +338,22 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
 
 <template>
   <PageContainer as="div">
+    <div
+      v-if="catalogQuery.isError.value"
+      role="alert"
+      class="mb-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+    >
+      <span>{{ t('form.loadFailed') }}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        :disabled="catalogQuery.isFetching.value"
+        @click="catalogQuery.refetch()"
+      >
+        {{ t('common.retry') }}
+      </Button>
+    </div>
     <DataTable
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
@@ -428,6 +447,30 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
       :fields="formFields"
       :load="loadRoleForm"
       :submit="submitRoleForm"
-    />
+    >
+      <template #notice>
+        <div
+          v-if="catalogQuery.isError.value || departmentTree.isError.value"
+          role="alert"
+          class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+        >
+          <span>{{ t('form.loadFailed') }}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            :disabled="catalogQuery.isFetching.value || departmentTree.isFetching.value"
+            @click="
+              () => {
+                if (catalogQuery.isError.value) void catalogQuery.refetch();
+                if (departmentTree.isError.value) void departmentTree.refetch();
+              }
+            "
+          >
+            {{ t('common.retry') }}
+          </Button>
+        </div>
+      </template>
+    </FormDrawer>
   </PageContainer>
 </template>

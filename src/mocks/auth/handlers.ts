@@ -1,4 +1,4 @@
-import { demoDirectoryUser } from '../identity/handlers';
+import { demoDirectoryUser, syncMockUserProfile } from '../identity/handlers';
 import { readMockSettings } from '../identity/settings';
 import { recordDemoPasswordAttempt } from '../identity/login-security';
 import { http, HttpResponse } from 'msw/http';
@@ -132,20 +132,44 @@ export const authHandlers = [
     const context = request.headers.get('X-Auth-Context');
     const body = (await request.json()) as { currentPassword?: string; newPassword?: string };
     await delay(200);
-    const current = await accessSessionServer((state) => state.session);
-    if (!current) return fail(401, 'UNAUTHORIZED', '请先登录。');
+    const current = await accessSessionServer((state) => {
+      if (state.session && state.session.expiresAt <= Date.now()) state.session = null;
+      return state.session;
+    });
+    if (!current)
+      return fail(401, 'UNAUTHORIZED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
     if (current.authContext !== context)
-      return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
+      return fail(
+        409,
+        'AUTH_CONTEXT_MISMATCH',
+        pickMockCopy(lang, '登录状态已变化。', 'Sign-in state has changed.'),
+      );
     if (
       !body.currentPassword ||
       !(await checkDemoPassword(current.user.username, body.currentPassword))
     )
-      return fail(401, 'INVALID_CREDENTIALS', '密码不正确。');
-    if (!body.newPassword || body.newPassword.length < 8 || body.newPassword.length > 64)
-      return fail(400, 'INVALID_PASSWORD', '密码长度须在 8 至 64 位之间。');
+      return fail(
+        401,
+        'INVALID_CREDENTIALS',
+        pickMockCopy(lang, '密码不正确。', 'Current password is incorrect.'),
+      );
+    const minLength = readMockSettings().security.passwordMinLength;
+    if (!body.newPassword || body.newPassword.length < minLength || body.newPassword.length > 64)
+      return fail(
+        400,
+        'INVALID_PASSWORD',
+        pickMockCopy(
+          lang,
+          `密码长度须在 ${minLength} 至 64 位之间。`,
+          `Password must be between ${minLength} and 64 characters.`,
+        ),
+      );
     const replacement = await createDemoPassword(body.newPassword);
     const updated = await accessSessionServer((state) => {
-      if (!state.session) return 'unauthorized' as const;
+      if (!state.session || state.session.expiresAt <= Date.now()) {
+        state.session = null;
+        return 'unauthorized' as const;
+      }
       if (state.session.authContext !== context) return 'mismatch' as const;
       (state.passwords ??= {})[state.session.user.username] = replacement;
       state.session = { ...state.session, mustChangePassword: false };
@@ -171,17 +195,23 @@ export const authHandlers = [
     };
     await delay(150);
     const updated = await accessSessionServer((state) => {
-      if (!state.session) return 'unauthorized' as const;
+      if (!state.session || state.session.expiresAt <= Date.now()) {
+        state.session = null;
+        return 'unauthorized' as const;
+      }
       if (state.session.authContext !== context) return 'mismatch' as const;
+      const displayName = body.displayName?.trim() || state.session.user.displayName;
+      const email = body.email ?? null;
       state.session = {
         ...state.session,
         user: {
           ...state.session.user,
-          displayName: body.displayName?.trim() || state.session.user.displayName,
-          email: body.email ?? null,
+          displayName,
+          email,
           avatarUrl: body.avatarUrl === undefined ? state.session.user.avatarUrl : body.avatarUrl,
         },
       };
+      syncMockUserProfile(state, state.session.user.username, displayName, email);
       return state.session;
     });
     if (updated === 'unauthorized')

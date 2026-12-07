@@ -80,3 +80,22 @@ test('settles a late registration handle and contains rejected or throwing hosts
     expect(denied.registeredNames.value).toEqual([]);
   }
 });
+
+test('unregisters an async Promise<void> registration after it settles when aborted while pending', async () => {
+  let resolveVoid!: () => void;
+  const pendingVoid = new Promise<void>((resolve) => {
+    resolveVoid = resolve;
+  });
+  const unregisterTool = vi.fn();
+  const runtime = createWebMcpRuntime({
+    registerTool: () => pendingVoid,
+    unregisterTool,
+  });
+  const dispose = runtime.register(spec);
+  dispose();
+  expect(unregisterTool).not.toHaveBeenCalled();
+  resolveVoid();
+  await pendingVoid;
+  expect(unregisterTool).toHaveBeenCalledTimes(1);
+  expect(unregisterTool).toHaveBeenCalledWith(spec.name);
+});

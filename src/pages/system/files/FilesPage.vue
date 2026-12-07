@@ -177,16 +177,12 @@ function downloadFile(row: StoredFile) {
 
 async function handleDelete(row: StoredFile) {
   const queryKey = filesQueryKeys.list(authContextKey.value);
-  try {
-    await deleteStoredFile(row.id);
-    if (queryKey[0] !== authContextKey.value) return;
-    toast.success(t('pages.system.files.deleteSuccess'));
-    // AI modified: revisiting a cached filter must not briefly display the deleted file.
-    runtime.client.removeQueries({ queryKey, type: 'inactive' });
-    await runtime.client.invalidateQueries({ queryKey });
-  } catch {
-    toast.error(t('pages.system.files.deleteFailed'));
-  }
+  await deleteStoredFile(row.id);
+  if (queryKey[0] !== authContextKey.value) return;
+  toast.success(t('pages.system.files.deleteSuccess'));
+  // AI modified: revisiting a cached filter must not briefly display the deleted file.
+  runtime.client.removeQueries({ queryKey, type: 'inactive' });
+  await runtime.client.invalidateQueries({ queryKey });
 }
 
 function getRowActions(row: StoredFile): readonly TableRowAction[] {

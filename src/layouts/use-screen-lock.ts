@@ -23,8 +23,8 @@ export function useScreenLock(
     [key, status],
     ([currentKey, state], [, previousState]) => {
       if (currentKey && state === 'authenticated') {
-        if (previousKey === currentKey) return;
-        forget(previousKey);
+        if (previousKey === currentKey && previousState !== 'anonymous') return;
+        if (previousKey !== currentKey) forget(previousKey);
         try {
           locked.value = window.sessionStorage.getItem(currentKey) === '1';
         } catch {
@@ -32,15 +32,17 @@ export function useScreenLock(
           locked.value = true;
         }
         previousKey = currentKey;
-      } else if (
-        state === 'anonymous' &&
-        (previousState === 'signing-out' ||
+      } else if (state === 'anonymous') {
+        if (
+          previousState === 'signing-out' ||
           previousState === 'restoring' ||
-          previousState === 'authenticated')
-      ) {
-        // AI modified: keep the marker through an unconfirmed logout in case the server still accepts the cookie.
-        forget(previousKey);
-        previousKey = undefined;
+          previousState === 'authenticated'
+        ) {
+          // AI modified: keep the marker through an unconfirmed logout in case the server still accepts the cookie.
+          forget(previousKey);
+          previousKey = undefined;
+        }
+        // AI modified: clear in-memory lock on /login so public WebMCP tools remain available after recovery/change exits.
         locked.value = false;
       }
     },

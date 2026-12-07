@@ -198,6 +198,8 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
     resolveObserver = null;
   }
 
+  let isCandidateQueryEnabled = false;
+
   function applyListResult(
     source: AnySelectOptionsSource,
     result: {
@@ -208,12 +210,15 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
       error: Error | null;
     },
   ) {
-    isLoading.value = result.isPending || (result.isFetching && asyncOptions.value.length === 0);
-    isError.value = result.isError;
-    errorMessage.value = result.isError
-      ? result.error?.message || params.fallbackErrorText.value
-      : '';
-    if (result.isError) {
+    // AI modified: disabled TanStack Query v5 observers report isPending=true with isFetching=false.
+    isLoading.value =
+      isCandidateQueryEnabled &&
+      result.isFetching &&
+      (result.isPending || asyncOptions.value.length === 0);
+    const hasError = isCandidateQueryEnabled && result.isError;
+    isError.value = hasError;
+    errorMessage.value = hasError ? result.error?.message || params.fallbackErrorText.value : '';
+    if (hasError) {
       asyncOptions.value = [];
       return;
     }
@@ -237,15 +242,17 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
       error: Error | null;
     },
   ) {
+    // AI modified: disabled TanStack Query v5 observers report isPending=true with isFetching=false.
     isLoading.value =
-      result.isPending ||
-      (result.isFetching && !result.isFetchingNextPage && asyncOptions.value.length === 0);
-    isFetchingNextPage.value = result.isFetchingNextPage;
-    hasNextPage.value = Boolean(result.hasNextPage);
-    isError.value = result.isError;
-    errorMessage.value = result.isError
-      ? result.error?.message || params.fallbackErrorText.value
-      : '';
+      isCandidateQueryEnabled &&
+      result.isFetching &&
+      !result.isFetchingNextPage &&
+      (result.isPending || asyncOptions.value.length === 0);
+    isFetchingNextPage.value = isCandidateQueryEnabled && result.isFetchingNextPage;
+    hasNextPage.value = isCandidateQueryEnabled && Boolean(result.hasNextPage);
+    const hasError = isCandidateQueryEnabled && result.isError;
+    isError.value = hasError;
+    errorMessage.value = hasError ? result.error?.message || params.fallbackErrorText.value : '';
 
     const pages = result.data?.pages ?? [];
     if (!pages.length) {
@@ -293,6 +300,7 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
 
       const { source, config, enabled } = state;
       const queryEnabled = enabled && (config.enabled ?? true);
+      isCandidateQueryEnabled = queryEnabled;
 
       if (!queryEnabled) {
         isLoading.value = false;
@@ -452,14 +460,17 @@ export function useSelectOptions(params: UseSelectOptionsParams) {
   }
 
   async function retry() {
+    if (isLoading.value || isFetchingNextPage.value) return;
     if (infiniteObserver) {
+      const current = infiniteObserver.getCurrentResult();
+      if (current.isFetching) return;
       // AI modified: an append failure leaves earlier pages cached; retry the missing page.
-      if (infiniteObserver.getCurrentResult().isFetchNextPageError)
-        await infiniteObserver.fetchNextPage();
+      if (current.isFetchNextPageError) await infiniteObserver.fetchNextPage();
       else await infiniteObserver.refetch();
       return;
     }
     if (listObserver) {
+      if (listObserver.getCurrentResult().isFetching) return;
       await listObserver.refetch();
     }
   }

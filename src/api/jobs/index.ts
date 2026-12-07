@@ -23,7 +23,7 @@ export const listScheduledJobRuns = (id: string, filters: JobRunFilters, signal?
     signal,
   });
 export const jobsQueryKeys = {
-  all: (context: string) => [context, 'jobs'] as const,
-  list: (context: string) => [context, 'jobs', 'list'] as const,
-  runs: (context: string, id: string) => [context, 'jobs', 'runs', id] as const,
+  all: (context: string | undefined) => [context ?? '', 'jobs'] as const,
+  list: (context: string | undefined) => [context ?? '', 'jobs', 'list'] as const,
+  runs: (context: string | undefined, id: string) => [context ?? '', 'jobs', 'runs', id] as const,
 };

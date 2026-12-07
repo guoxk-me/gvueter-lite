@@ -127,6 +127,7 @@ watch(
   },
 );
 useEventListener(document, 'keydown', (event) => {
+  if (props.locked) return;
   if (
     event.key === 'Escape' &&
     isContentFullscreen.value &&

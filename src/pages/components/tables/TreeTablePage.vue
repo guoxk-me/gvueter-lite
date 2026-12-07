@@ -1,15 +1,12 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+import './structure-example.css';
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
-import {
-  DataTable,
-  TablePageContainer,
-  type DataTableColumn,
-  type TableRequest,
-} from '@/components/table';
+import { DataTable, type DataTableColumn, type TableRequest } from '@/components/table';
 
 import type { FormField } from '@/components/form';
 import { useQueryRuntime } from '@/query/runtime';
@@ -89,7 +86,7 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
   departmentQuery(runtime.identity.value?.context ?? '', request);
 </script>
 <template>
-  <TablePageContainer>
+  <PageContainer layout="table" class="structure-example">
     <DataTable
       fill-height
       table-id="tree-table"
@@ -110,7 +107,7 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
         <h2 class="shrink-0 text-sm font-semibold">{{ t('pages.tables.tree.heading') }}</h2>
         <div
           data-slot="tree-toolbar-actions"
-          class="inline-flex items-center rounded-lg bg-secondary/80 p-0.5"
+          class="max-md:order-1 max-md:basis-full inline-flex items-center rounded-lg bg-secondary/80 p-0.5"
         >
           <Button
             variant="ghost"
@@ -169,5 +166,5 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
         >{{ t('pages.tables.tree.summarySelected', { count: selectedIds.length }) }}
       </template>
     </DataTable>
-  </TablePageContainer>
+  </PageContainer>
 </template>

@@ -181,12 +181,12 @@ function toggleMime(mime: string, enabled: boolean | string) {
       }}</Button>
     </div>
     <Tabs v-if="draft" v-model="tab">
-      <TabsList class="flex flex-wrap gap-1 border-b pb-2"
+      <TabsList class="gap-1 pb-2"
         ><TabsTrigger
           v-for="name in ['site', 'security', 'upload']"
           :key="name"
           :value="name"
-          class="rounded-md px-3 py-2 text-sm data-[state=active]:bg-secondary data-[state=active]:font-semibold"
+          class="py-2 data-[state=active]:font-semibold"
           >{{ label(name) }}</TabsTrigger
         ></TabsList
       >

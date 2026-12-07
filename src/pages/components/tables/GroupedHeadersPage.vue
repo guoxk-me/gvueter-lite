@@ -1,12 +1,9 @@
 <script setup lang="ts">
+import { PageContainer } from '@/components/layout';
+import './structure-example.css';
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed } from 'vue';
-import {
-  DataTable,
-  TablePageContainer,
-  type DataTableColumn,
-  type TableRequest,
-} from '@/components/table';
+import { DataTable, type DataTableColumn, type TableRequest } from '@/components/table';
 
 import type { FormField } from '@/components/form';
 import { useQueryRuntime } from '@/query/runtime';
@@ -169,7 +166,7 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
   tableListQuery(runtime.identity.value?.context ?? '', 'grouped-table', performances, request);
 </script>
 <template>
-  <TablePageContainer>
+  <PageContainer layout="table" class="structure-example">
     <DataTable
       fill-height
       table-id="grouped-table"
@@ -213,5 +210,5 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
         <span class="tabular-nums text-muted-foreground">{{ value }}</span>
       </template>
     </DataTable>
-  </TablePageContainer>
+  </PageContainer>
 </template>

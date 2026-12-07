@@ -1,10 +1,10 @@
 import { computed, type CSSProperties, type Ref } from 'vue';
 import type { DataTableColumn } from './types';
 
-export const SYSTEM_COLUMN_WIDTHS = { select: 48, detail: 68, index: 52 } as const;
-export const DEFAULT_COLUMN_WIDTH = 160;
+const SYSTEM_COLUMN_WIDTHS = { select: 48, detail: 68, index: 52 } as const;
+const DEFAULT_COLUMN_WIDTH = 160;
 
-export interface FixedColumnSource<T> {
+interface FixedColumnSource<T> {
   readonly leaves: readonly DataTableColumn<T>[];
   readonly selectable: boolean;
   readonly hasDetails: boolean;
@@ -13,7 +13,7 @@ export interface FixedColumnSource<T> {
   readonly hasPinnedColumns?: boolean;
 }
 
-export interface ColumnPlacement {
+interface ColumnPlacement {
   style: CSSProperties;
   edge?: 'left' | 'right';
 }

@@ -6,7 +6,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 
 // AI modified: use one soft selection surface instead of stacking a border and an accent stripe.
 import { RouterLink, useRoute } from 'vue-router';
-import type { ShellPage } from '../router/routes';
+import type { ShellPage } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
 const props = defineProps<{ page: ShellPage; collapsed?: boolean; nested?: boolean }>();

@@ -1,6 +1,6 @@
 import type { TableQuery, TableRequest } from '@/components/table';
 import type { NumberRangeValue } from '@/components/form';
-export interface KeywordSearch {
+interface KeywordSearch {
   keyword: string;
 }
 export interface BusinessSearch extends KeywordSearch {

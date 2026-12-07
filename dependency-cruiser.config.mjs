@@ -21,6 +21,13 @@ export default {
       from: { path: '^src/api/' },
       to: { path: '^src/', pathNot: '^src/(api|http|types)/' },
     },
+    // AI modified: shared type declarations cannot pull implementation code into consumers.
+    {
+      name: 'types-pure',
+      severity: 'error',
+      from: { path: '^src/types/' },
+      to: { pathNot: '^src/types/' },
+    },
     {
       name: 'locales-pure',
       severity: 'error',
@@ -34,13 +41,13 @@ export default {
       name: 'shared-not-business',
       severity: 'error',
       from: { path: '^src/(components|composables|query|config|types|styles|utils)/' },
-      to: { path: '^src/(api|pages|layouts|router|auth|stores|permissions|features)/' },
+      to: { path: '^src/(api|pages|layouts|router|auth|features)/' },
     },
     {
       name: 'transport-not-navigation',
       severity: 'error',
       from: { path: '^src/http/' },
-      to: { path: '^src/(router|pages|components|layouts|auth|stores|permissions)/' },
+      to: { path: '^src/(router|pages|components|layouts|auth)/' },
     },
     {
       name: 'ui-not-higher-components',
@@ -65,6 +72,13 @@ export default {
       severity: 'error',
       from: { path: '^src/features/([^/]+)/' },
       to: { path: '^src/features/', pathNot: '^src/features/$1/' },
+    },
+    // AI modified: top-level pages such as profile own private components too.
+    {
+      name: 'top-level-page-private',
+      severity: 'error',
+      from: { path: '^src/pages/([^/]+)/[^/]+$' },
+      to: { path: '^src/pages/', pathNot: '^src/pages/$1/' },
     },
     {
       name: 'page-private',

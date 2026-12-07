@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/ui/chart';
+import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/chart';
 import { ref, computed } from 'vue';
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { useQueryRuntime } from '@/query/runtime';

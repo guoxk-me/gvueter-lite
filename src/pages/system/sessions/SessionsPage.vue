@@ -5,7 +5,7 @@ import { PageContainer } from '@/components/layout';
 
 import { formatDateTime, summarizeUserAgent } from '@/utils';
 
-import { computed, useTemplateRef } from 'vue';
+import { computed } from 'vue';
 import { toast } from 'vue-sonner';
 import { Laptop, Shield, Smartphone } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,6 @@ import {
   DataTable,
   TableRowActions,
   type DataTableColumn,
-  type DataTableHandle,
   type TableQuery,
   type TableRequest,
   type TableRowAction,
@@ -36,7 +35,6 @@ interface SessionSearch {
 const { t } = useAppI18n();
 const session = useSession();
 const runtime = useQueryRuntime();
-const tableRef = useTemplateRef<DataTableHandle<AdminSession>>('tableRef');
 
 const searchFields = computed(
   () =>
@@ -112,20 +110,15 @@ const query = (request: TableRequest<SessionSearch, undefined>): TableQuery<Admi
     request.page,
     request.pageSize,
   ],
-  queryFn: async ({ signal }) => {
-    const result = await listAdminSessions(
+  queryFn: ({ signal }) =>
+    listAdminSessions(
       {
         keyword: request.search.keyword,
         page: request.page,
         pageSize: request.pageSize,
       },
       signal,
-    );
-    return {
-      records: result.records,
-      total: result.total,
-    };
-  },
+    ),
 });
 
 function isMobileAgent(ua: string): boolean {
@@ -138,7 +131,6 @@ async function invalidateSessions() {
     runtime.client.invalidateQueries({ queryKey: sessionsQueryKeys.list(ctx) }),
     runtime.client.invalidateQueries({ queryKey: authQueryKeys.sessions(ctx) }),
   ]);
-  await tableRef.value?.refresh();
 }
 
 function rowActions(row: AdminSession): readonly TableRowAction[] {
@@ -176,7 +168,6 @@ function rowActions(row: AdminSession): readonly TableRowAction[] {
 <template>
   <PageContainer as="div">
     <DataTable
-      ref="tableRef"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="system-sessions"

@@ -1,6 +1,8 @@
-import { z } from 'zod';
-import { apiClient } from '../auth';
+import { deleteResultSchema } from '../shared/results';
+import { apiClient } from '../client';
 import {
+  readAllResultSchema,
+  recipientPageSchema,
   announcementItemSchema,
   announcementListSchema,
   notificationItemSchema,
@@ -9,6 +11,7 @@ import {
   type AnnouncementItem,
   type AnnouncementListQuery,
   type AnnouncementListResponse,
+  type AnnouncementRecipientPage,
   type NotificationItem,
   type NotificationListQuery,
   type NotificationListResponse,
@@ -17,17 +20,17 @@ import {
 
 export * from './contracts';
 
-const readAllResultSchema = z.object({ updated: z.number().int().nonnegative() });
-const deleteResultSchema = z.object({ deleted: z.boolean() });
-
 export const notificationQueryKeys = {
-  recipients: (context: string) => [context, 'announcement-recipients'] as const,
-  popovers: ['notifications', 'popover'] as const,
-  all: ['notifications'] as const,
-  unreadCount: ['notifications', 'unread-count'] as const,
-  popover: (status: 'all' | 'unread') => ['notifications', 'popover', status] as const,
-  list: ['notifications', 'list'] as const,
-  announcements: ['admin', 'announcements'] as const,
+  recipients: (context: string | undefined) => [context ?? '', 'announcement-recipients'] as const,
+  popovers: (context: string | undefined) => [context ?? '', 'notifications', 'popover'] as const,
+  all: (context: string | undefined) => [context ?? '', 'notifications'] as const,
+  unreadCount: (context: string | undefined) =>
+    [context ?? '', 'notifications', 'unread-count'] as const,
+  popover: (context: string | undefined, status: 'all' | 'unread') =>
+    [context ?? '', 'notifications', 'popover', status] as const,
+  list: (context: string | undefined) => [context ?? '', 'notifications', 'list'] as const,
+  announcements: (context: string | undefined) =>
+    [context ?? '', 'admin', 'announcements'] as const,
 };
 
 export async function listMyNotifications(
@@ -74,17 +77,12 @@ export async function deleteMyNotification(id: string): Promise<{ deleted: boole
   });
 }
 
-const recipientPageSchema = z.object({
-  records: z.array(z.object({ value: z.string(), label: z.string() })),
-  total: z.number().int().nonnegative(),
-});
-
 export function listAnnouncementRecipients(
   scope: 'roles' | 'users',
   keyword: string,
   page: number,
   signal?: AbortSignal,
-) {
+): Promise<AnnouncementRecipientPage> {
   return apiClient.get(`/admin/announcements/recipients/${scope}`, {
     schema: recipientPageSchema,
     params: { keyword, page, pageSize: 20 },

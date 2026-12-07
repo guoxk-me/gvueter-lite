@@ -1,25 +1,14 @@
 <script setup lang="ts">
 import { PageContainer } from '@/components/layout';
-
 import { formatDateTime } from '@/utils';
-
 import { importUsers, userColumns, userImportSchema } from '@/api/imports';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query';
-import { z } from 'zod';
 import { useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
-import { Check, Copy, Plus, Shield } from '@lucide/vue';
+import { Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   TableImportDialog,
   DataTable,
@@ -31,7 +20,6 @@ import {
   type TableRowAction,
 } from '@/components/table';
 import {
-  FormDrawer,
   type EditorContext,
   type FormField,
   type SelectPaginatedOptionsSource,
@@ -39,6 +27,8 @@ import {
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { usePageRefresh, useTabActive, useTabModal } from '@/composables/use-tab-lifecycle';
+import { z } from 'zod';
+import { useWebMcpTool } from '@/composables/webmcp/use-webmcp-tool';
 import { useQueryRuntime } from '@/query/runtime';
 import {
   departmentsQueryKeys,
@@ -54,29 +44,18 @@ import {
 } from '@/api/roles';
 import {
   usersQueryKeys,
-  createUser,
   deleteUser,
-  getUser,
   listUsers,
   resetUserPassword,
-  updateUser,
   type AdminUser,
 } from '@/api/users';
-
+import UserEditDrawer from './UserEditDrawer.vue';
+import UserTempPasswordDialog from './UserTempPasswordDialog.vue';
 interface UserSearch {
   keyword: string;
   roleId: string | null;
   departmentId: string | null;
   enabledOnly: boolean;
-}
-
-interface UserFormValues {
-  username: string;
-  displayName: string;
-  email: string;
-  roleId: string;
-  departmentId: string | null;
-  enabled: boolean;
 }
 
 const { t } = useAppI18n();
@@ -86,6 +65,36 @@ const runtime = useQueryRuntime();
 const tableRef = useTemplateRef<DataTableHandle<AdminUser>>('tableRef');
 
 const drawerOpen = shallowRef(false);
+// AI modified: only the identity that opened this page may inspect its live table selection.
+const pageIdentity = session.identity.value?.context;
+useWebMcpTool(
+  {
+    name: 'gvueter_users_page_state',
+    description:
+      'Read loading, selection, table density and editor visibility on the active Users page.',
+    inputSchema: z.strictObject({}),
+    annotations: { readOnlyHint: true },
+    execute() {
+      const table = tableRef.value;
+      const selectedIds = table?.selectedIds ?? [];
+      return {
+        isLoading: table?.isLoading ?? false,
+        isFetching: table?.isFetching ?? false,
+        density: table?.density ?? null,
+        selectedCount: selectedIds.length,
+        selectedIds,
+        drawerOpen: drawerOpen.value,
+      };
+    },
+  },
+  {
+    enabled: () =>
+      Boolean(pageIdentity) &&
+      session.identity.value?.context === pageIdentity &&
+      !session.account.value?.mustChangePassword &&
+      session.can({ superAdminOnly: true }),
+  },
+);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 
 // AI modified: transfer focus to the credential dialog after the drawer restores focus.
@@ -96,7 +105,6 @@ const tempPasswordInfo = shallowRef<{
   password: string;
   mode: 'create' | 'reset';
 } | null>(null);
-const copied = shallowRef(false);
 
 // AI modified: both role pickers search the full directory and share its first page.
 function roleDirectory(keyword: string) {
@@ -256,8 +264,8 @@ const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUs
     request.page,
     request.pageSize,
   ],
-  queryFn: async ({ signal }) => {
-    const result = await listUsers(
+  queryFn: ({ signal }) =>
+    listUsers(
       {
         keyword: request.search.keyword,
         roleId: request.search.roleId ?? undefined,
@@ -267,90 +275,8 @@ const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUs
         pageSize: request.pageSize,
       },
       signal,
-    );
-    return {
-      records: result.records,
-      total: result.total,
-    };
-  },
+    ),
 });
-
-const isEditMode = computed(() => drawerContext.value.mode === 'edit');
-
-const formFields = computed(
-  () =>
-    [
-      {
-        name: 'username',
-        label: t('pages.system.users.form.username'),
-        control: 'input',
-        disabled: () => isEditMode.value,
-        submitWhenDisabled: true,
-        rule: z
-          .string()
-          .trim()
-          .min(1, t('pages.system.users.form.usernameRequired'))
-          .max(64, t('pages.system.users.form.usernameMax')),
-        props: {
-          placeholder: t('pages.system.users.form.usernamePlaceholder'),
-        },
-      },
-      {
-        name: 'displayName',
-        label: t('pages.system.users.form.displayName'),
-        control: 'input',
-        rule: z
-          .string()
-          .trim()
-          .min(1, t('pages.system.users.form.displayNameRequired'))
-          .max(64, t('pages.system.users.form.displayNameMax')),
-        props: {
-          placeholder: t('pages.system.users.form.displayNamePlaceholder'),
-        },
-      },
-      {
-        name: 'email',
-        label: t('pages.system.users.form.email'),
-        control: 'input',
-        rule: z
-          .string()
-          .trim()
-          .refine(
-            (value) => value === '' || z.email().safeParse(value).success,
-            t('pages.system.users.form.emailInvalid'),
-          ),
-        props: {
-          placeholder: t('pages.system.users.form.emailPlaceholder'),
-          type: 'email',
-        },
-      },
-      {
-        name: 'roleId',
-        label: t('pages.system.users.form.role'),
-        control: 'select',
-        rule: z.string().min(1, t('pages.system.users.form.roleRequired')),
-        props: {
-          optionsSource: roleOptions,
-          placeholder: t('pages.system.users.form.rolePlaceholder'),
-        },
-      },
-      {
-        name: 'departmentId',
-        label: t('pages.system.users.form.department'),
-        control: 'tree-select',
-        props: {
-          nodes: departmentTreeOptions.value,
-          placeholder: t('pages.system.users.form.departmentPlaceholder'),
-          nullable: true,
-        },
-      },
-      {
-        name: 'enabled',
-        label: t('pages.system.users.form.enabled'),
-        control: 'switch',
-      },
-    ] as const satisfies readonly FormField<UserFormValues>[],
-);
 
 function openCreate() {
   drawerContext.value = { mode: 'create' };
@@ -362,73 +288,16 @@ function openEdit(user: AdminUser) {
   drawerOpen.value = true;
 }
 
-async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
-  if (context.mode === 'create') {
-    // AI modified: elevated roles always require an explicit selection.
-    const defaultRoleId =
-      rolesQuery.data.value?.pages[0]?.records.find((role) => !role.isSystem)?.id ?? '';
-    return {
-      username: '',
-      displayName: '',
-      email: '',
-      roleId: defaultRoleId,
-      departmentId: null,
-      enabled: true,
-    };
-  }
-  const user = await getUser(String(context.id));
-  return {
-    username: user.username,
-    displayName: user.displayName,
-    email: user.email ?? '',
-    roleId: user.roleId,
-    departmentId: user.departmentId,
-    enabled: user.enabled,
-  };
-}
-
-async function submitUserForm(values: UserFormValues, context: EditorContext) {
-  if (context.mode === 'create') {
-    const created = await createUser({
-      username: values.username.trim(),
-      displayName: values.displayName.trim(),
-      email: values.email.trim() || null,
-      roleId: values.roleId,
-      departmentId: values.departmentId,
-      enabled: values.enabled,
-    });
-    await invalidateUsers();
-    toast.success(t('pages.system.users.messages.created'));
-    tempPasswordInfo.value = {
-      username: created.user.username,
-      password: created.temporaryPassword,
-      mode: 'create',
-    };
-    copied.value = false;
-    return created.user;
-  }
-  const updated = await updateUser(String(context.id), {
-    displayName: values.displayName.trim(),
-    email: values.email.trim() || null,
-    roleId: values.roleId,
-    departmentId: values.departmentId,
-    enabled: values.enabled,
-  });
-  await invalidateUsers();
-  toast.success(t('pages.system.users.messages.updated'));
-  return updated;
-}
-
 function openCreatedPassword() {
   if (!showPasswordAfterDrawerClose.value) return;
   showPasswordAfterDrawerClose.value = false;
   tempPasswordDialogOpen.value = true;
 }
 
+// AI modified: domain invalidation also refetches the active table.
 async function invalidateUsers() {
   const ctx = runtime.identity.value?.context ?? '';
   await runtime.client.invalidateQueries({ queryKey: usersQueryKeys.list(ctx) });
-  await tableRef.value?.refresh();
 }
 
 function rowActions(user: AdminUser): readonly TableRowAction[] {
@@ -467,7 +336,6 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
           password: result.temporaryPassword,
           mode: 'reset',
         };
-        copied.value = false;
         tempPasswordDialogOpen.value = true;
       },
     },
@@ -490,17 +358,6 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
       },
     },
   ];
-}
-
-async function copyTemporaryPassword() {
-  if (!tempPasswordInfo.value) return;
-  try {
-    await navigator.clipboard.writeText(tempPasswordInfo.value.password);
-    copied.value = true;
-    toast.success(t('pages.system.users.tempPassword.copied'));
-  } catch {
-    toast.error(t('pages.system.users.tempPassword.copyFailed'));
-  }
 }
 </script>
 
@@ -587,64 +444,22 @@ async function copyTemporaryPassword() {
       </template>
     </DataTable>
 
-    <FormDrawer
+    <UserEditDrawer
       v-model:open="drawerOpen"
-      :context="drawerContext"
-      :title="
-        isEditMode
-          ? t('pages.system.users.drawer.editTitle')
-          : t('pages.system.users.drawer.createTitle')
+      :drawer-context="drawerContext"
+      :role-options="roleOptions"
+      :department-tree-options="departmentTreeOptions"
+      :default-role-id="
+        rolesQuery.data.value?.pages[0]?.records.find((role) => !role.isSystem)?.id ?? ''
       "
-      :description="
-        isEditMode
-          ? t('pages.system.users.drawer.editDescription')
-          : t('pages.system.users.drawer.createDescription')
-      "
-      :fields="formFields"
-      :load="loadUserForm"
-      :submit="submitUserForm"
-      @saved="({ context }) => (showPasswordAfterDrawerClose = context.mode === 'create')"
+      :invalidate-users="invalidateUsers"
+      @created="tempPasswordInfo = { ...$event, mode: 'create' }"
+      @saved="showPasswordAfterDrawerClose = $event"
       @closed="openCreatedPassword"
     />
-
-    <Dialog v-model:open="tempPasswordDialogOpen">
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {{
-              tempPasswordInfo?.mode === 'reset'
-                ? t('pages.system.users.tempPassword.resetTitle')
-                : t('pages.system.users.tempPassword.createTitle')
-            }}
-          </DialogTitle>
-          <DialogDescription>
-            {{
-              t('pages.system.users.tempPassword.description', {
-                username: tempPasswordInfo?.username ?? '',
-              })
-            }}
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          class="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5"
-        >
-          <code class="select-all font-mono text-sm font-semibold tracking-wide text-foreground">{{
-            tempPasswordInfo?.password
-          }}</code>
-          <Button variant="outline" size="sm" @click="copyTemporaryPassword">
-            <Check v-if="copied" :size="14" aria-hidden="true" />
-            <Copy v-else :size="14" aria-hidden="true" />
-            {{
-              copied
-                ? t('pages.system.users.tempPassword.copiedShort')
-                : t('pages.system.users.tempPassword.copy')
-            }}
-          </Button>
-        </div>
-        <DialogFooter>
-          <Button @click="tempPasswordDialogOpen = false">{{ t('common.done') }}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <UserTempPasswordDialog
+      v-model:open="tempPasswordDialogOpen"
+      :temp-password-info="tempPasswordInfo"
+    />
   </PageContainer>
 </template>

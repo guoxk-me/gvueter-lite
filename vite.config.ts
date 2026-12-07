@@ -42,7 +42,23 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
   return {
     // AI modified: browser tests keep their dependency cache separate from an active dev server.
-    build: { manifest: true },
+    build: {
+      manifest: true,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              // AI modified: keep shared Vue, router and i18n code together as optional tool entry points are added.
+              {
+                name: 'vue-runtime',
+                test: /node_modules\/(?:vue|@vue\/[^/]+|vue-router|vue-i18n|@intlify\/[^/]+)\//,
+                includeDependenciesRecursively: false,
+              },
+            ],
+          },
+        },
+      },
+    },
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
     server: useRealApi
       ? {

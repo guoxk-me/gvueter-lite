@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw/http';
-import { settingsSchema, type SystemSettings } from '@/types/system-settings';
+import { settingsSchema, type SystemSettings } from '@/api/settings/contracts';
 import { accessSessionServer } from '../auth/mock-store';
 import brandDefaults from '@/config/brand-defaults.json';
 const defaults: SystemSettings = {
@@ -45,7 +45,7 @@ export function readMockSettings() {
     return defaults;
   }
 }
-export async function mockAccess(request: Request, subject?: string, action = 'manage') {
+export async function checkMockSession(request: Request, subject?: string, action = 'manage') {
   const session = await accessSessionServer((state) => state.session);
   if (!session || session.expiresAt <= Date.now())
     return HttpResponse.json({ code: 'UNAUTHORIZED', message: '请先登录' }, { status: 401 });
@@ -63,6 +63,12 @@ export async function mockAccess(request: Request, subject?: string, action = 'm
       ))
   )
     return HttpResponse.json({ code: 'FORBIDDEN', message: '权限不足' }, { status: 403 });
+  return session.user;
+}
+// AI modified: validate the request and resolve its user from a single session snapshot.
+export async function mockAccess(request: Request, subject?: string, action = 'manage') {
+  const user = await checkMockSession(request, subject, action);
+  return user instanceof Response ? user : undefined;
 }
 // AI modified: exercise the same rolling-upgrade contract as the real settings endpoints.
 const legacySite = { watermarkEnabled: undefined, watermarkText: undefined };

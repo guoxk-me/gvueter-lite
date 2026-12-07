@@ -1,4 +1,4 @@
-import { dataScopeSchema } from '../../types/data-scope.js';
+import { dataScopeSchema } from '../shared/data-scope.js';
 import { z } from 'zod';
 
 export const permissionGrantSchema = z.object({

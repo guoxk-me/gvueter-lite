@@ -1,4 +1,4 @@
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import { settingsResponseSchema, publicSettingsSchema, type SystemSettings } from './contracts';
 export * from './contracts';
 // AI modified: old clients keep their original response shape during a rolling upgrade.

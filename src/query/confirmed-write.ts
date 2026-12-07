@@ -34,7 +34,7 @@ function newWriteOperationId(): string {
 // AI modified: repeated explicit submissions recover the same receipt across a lost response or page reload.
 export async function confirmWrite(
   runtime: QueryRuntime,
-  resource: 'publish-announcement' | 'upload-file',
+  resource: string,
   fingerprint: () => Promise<string>,
   write: (operationId: string, context: string) => Promise<unknown>,
   verify: (operationId: string, context: string) => Promise<boolean>,

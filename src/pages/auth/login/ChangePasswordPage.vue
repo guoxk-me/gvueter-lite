@@ -1,22 +1,18 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { z } from 'zod';
-import { toast } from 'vue-sonner';
+import {
+  useChangePasswordForm,
+  type PasswordFormValues,
+} from '@/features/auth/use-change-password-form';
 import { LogOut, ShieldCheck } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
-import { SchemaForm, type FormCrossRule, type FormField } from '@/components/form';
+import { SchemaForm } from '@/components/form';
 import { appBrand } from '@/config/brand';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { safeReturnPath } from '@/router/session-navigation';
-
-interface ChangePasswordValues {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
-}
 
 const { t, locale } = useAppI18n();
 const router = useRouter();
@@ -31,89 +27,11 @@ watch(
   { immediate: true },
 );
 
-const passwordSchema = computed(() =>
-  z
-    .string()
-    .min(8, t('auth.changePassword.passwordRule'))
-    .max(64, t('auth.changePassword.passwordRule'))
-    .refine(
-      (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
-      t('auth.changePassword.passwordRule'),
-    ),
-);
+const { passwordFields, passwordRules, loadPassword, submitPassword } = useChangePasswordForm();
+const initialValues = loadPassword();
 
-const fields = computed(
-  () =>
-    [
-      {
-        name: 'currentPassword',
-        label: t('auth.changePassword.currentPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.currentPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.currentPasswordPlaceholder'),
-          autocomplete: 'current-password',
-        },
-      },
-      {
-        name: 'newPassword',
-        label: t('auth.changePassword.newPassword'),
-        control: 'password',
-        description: t('auth.changePassword.passwordRule'),
-        rule: passwordSchema.value,
-        props: {
-          placeholder: t('auth.changePassword.newPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-      {
-        name: 'confirmPassword',
-        label: t('auth.changePassword.confirmPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.confirmPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.confirmPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-    ] as const satisfies readonly FormField<ChangePasswordValues>[],
-);
-
-const rules = computed<readonly FormCrossRule<ChangePasswordValues>[]>(() => [
-  {
-    id: 'confirmPasswordMatch',
-    dependencies: ['newPassword', 'confirmPassword'],
-    target: 'confirmPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.confirmPassword && values.newPassword !== values.confirmPassword
-        ? t('auth.changePassword.confirmPasswordMismatch')
-        : undefined,
-  },
-  {
-    id: 'newPasswordDifferent',
-    dependencies: ['currentPassword', 'newPassword'],
-    target: 'newPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.currentPassword && values.newPassword && values.currentPassword === values.newPassword
-        ? t('auth.changePassword.sameAsCurrent')
-        : undefined,
-  },
-]);
-
-const initialValues: ChangePasswordValues = {
-  currentPassword: '',
-  newPassword: '',
-  confirmPassword: '',
-};
-
-async function handleSubmit(values: ChangePasswordValues) {
-  await session.changePassword({
-    currentPassword: values.currentPassword,
-    newPassword: values.newPassword,
-  });
-  toast.success(t('auth.changePassword.success'));
+async function handleSubmit(values: PasswordFormValues) {
+  await submitPassword(values);
   await router.replace(safeReturnPath(route.query.redirect));
 }
 </script>
@@ -157,8 +75,8 @@ async function handleSubmit(values: ChangePasswordValues) {
         </div>
 
         <SchemaForm
-          :fields="fields"
-          :rules="rules"
+          :fields="passwordFields"
+          :rules="passwordRules"
           :initial-values="initialValues"
           :submit="handleSubmit"
         >

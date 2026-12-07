@@ -1,5 +1,4 @@
 <script setup lang="ts" generic="T extends object">
-// AI modified: explicit imports expose dependencies to type and boundary checks.
 import {
   computed,
   nextTick,
@@ -12,35 +11,14 @@ import {
   type VNodeChild,
 } from 'vue';
 import { toast } from 'vue-sonner';
-import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-  TableFooter,
-} from '@/components/ui/table';
+import { Table, TableRow, TableBody, TableCell, TableFooter } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import TableLoadingBody from './TableLoadingBody.vue';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  ArrowDown,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUp,
-  ArrowUpDown,
-  Check,
-  ChevronRight,
-  CircleHelp,
-  Copy,
-  GripVertical,
-  Lock,
-  Minus,
-} from '@lucide/vue';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, GripVertical } from '@lucide/vue';
 import { useResizeObserver } from '@vueuse/core';
 import { copyText } from '@/composables/clipboard';
 import { useAppI18n } from '@/locales';
@@ -52,7 +30,7 @@ import { cellText, readCellValue } from './table-cell';
 import { useFixedColumns } from './use-fixed-columns';
 import { useColumnResize } from './use-column-resize';
 import { useDragReorder, type DropSide } from './use-drag-reorder';
-
+import TableHeaderRow from './TableHeaderRow.vue';
 const { t } = useAppI18n();
 
 const props = defineProps<{
@@ -177,6 +155,7 @@ watch(
   () => void nextTick(checkOverflow),
 );
 
+const fixedColumns = useFixedColumns(props, viewportWidth);
 const {
   hasLeftFixed,
   hasMobileLeftFixed,
@@ -187,7 +166,7 @@ const {
   columnStyle,
   columnWidth,
   fixedEdge,
-} = useFixedColumns(props, viewportWidth);
+} = fixedColumns;
 
 const { resizingColumnId, resizingWidth, resizeGuideX, startColumnResize } = useColumnResize<T>({
   enabled: () => Boolean(props.canCustomizeColumns),
@@ -197,34 +176,6 @@ const { resizingColumnId, resizingWidth, resizeGuideX, startColumnResize } = use
   onResize: (id, width, persist, baselineWidths) =>
     emit('resizeColumn', id, width, persist, baselineWidths),
 });
-
-function canDragColumn(heading: TableHeading<T>) {
-  if (!props.canCustomizeColumns || heading.isGroup || resizingColumnId.value) return false;
-  return (props.columnSettingsMap?.get(heading.column.id)?.peers.length ?? 0) > 1;
-}
-function columnLockReason(heading: TableHeading<T>) {
-  if (!props.canCustomizeColumns || heading.isGroup) return undefined;
-  return props.columnSettingsMap?.get(heading.column.id)?.lockReason;
-}
-
-const columnDrag = useDragReorder({
-  axis: 'x',
-  canDrop: (sourceId, targetId) =>
-    Boolean(
-      sourceId &&
-      targetId &&
-      sourceId !== targetId &&
-      props.columnSettingsMap?.get(sourceId)?.peers.includes(targetId),
-    ),
-  onMove: (sourceId, targetId, side) => emit('moveColumn', sourceId, targetId, side),
-});
-function onColumnDragStart(heading: TableHeading<T>, event: DragEvent) {
-  if (!canDragColumn(heading)) {
-    event.preventDefault();
-    return;
-  }
-  columnDrag.start(heading.column.id, event);
-}
 
 const rowDrag = useDragReorder({
   axis: 'y',
@@ -253,33 +204,6 @@ function onRowDragStart(id: string, event: DragEvent) {
   const rowEl =
     event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('tr') : null;
   rowDrag.start(id, event, rowEl);
-}
-
-function canPinLeft(heading: TableHeading<T>) {
-  if (!props.canCustomizeColumns || heading.isGroup) return false;
-  return Boolean(props.columnSettingsMap?.get(heading.column.id)?.canPinLeft);
-}
-function canPinRight(heading: TableHeading<T>) {
-  if (!props.canCustomizeColumns || heading.isGroup) return false;
-  return Boolean(props.columnSettingsMap?.get(heading.column.id)?.canPinRight);
-}
-function canPinColumn(heading: TableHeading<T>) {
-  return canPinLeft(heading) || canPinRight(heading);
-}
-async function toggleColumnPin(column: DataTableColumn<T>, side: 'left' | 'right') {
-  // AI modified: reordering partitions remounts the header cell; restore keyboard focus to the same pin button.
-  const shouldRestoreFocus =
-    typeof document !== 'undefined' &&
-    document.activeElement instanceof HTMLElement &&
-    Boolean(document.activeElement.closest('[data-slot="column-pin-actions"]'));
-  emit('pinColumn', column.id, column.fixed === side ? 'none' : side);
-  if (!shouldRestoreFocus) return;
-  await nextTick();
-  scrollViewport.value
-    ?.querySelector<HTMLElement>(
-      `th[data-column="${CSS.escape(column.id)}"] [data-pin-side="${side}"]`,
-    )
-    ?.focus();
 }
 
 // AI modified: retain the targeted row through dismissal; non-row events never reuse a previous target.
@@ -381,13 +305,6 @@ function summaryCellText(column: DataTableColumn<T>, index: number): string {
 function label(row: TableDisplayRow<T>) {
   return props.getRowLabel?.(row.record) ?? row.id;
 }
-function nextSortLabel(column: DataTableColumn<T>) {
-  return props.sort?.field !== column.sortField
-    ? t('table.content.sortAscHint')
-    : props.sort?.direction === 'asc'
-      ? t('table.content.sortDescHint')
-      : t('table.content.sortClearHint');
-}
 </script>
 
 <template>
@@ -454,297 +371,39 @@ function nextSortLabel(column: DataTableColumn<T>) {
             :style="{ width: `${columnWidth(column)}px` }"
           />
         </colgroup>
-        <TableHeader :class="stickyHeader && 'sticky top-0 z-25 bg-muted'">
-          <TableRow v-for="(level, depth) in headings" :key="depth">
-            <TableHead
-              v-if="depth === 0 && selectable"
-              :rowspan="headings.length"
-              scope="col"
-              data-system-column="select"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.selectLeft, 48)"
-              :class="['w-12 text-center', hasLeftFixed && 'pinned-cell bg-muted']"
-            >
-              <Checkbox
-                :aria-label="
-                  isTree ? t('table.content.selectAllNodes') : t('table.content.selectCurrentPage')
-                "
-                class="mx-auto data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground"
-                :model-value="isAllSelected ? true : selectedIds.length ? 'indeterminate' : false"
-                :disabled="!hasSelectableRows || isLoading"
-                @update:model-value="emit('selectAll', $event === true)"
-              >
-                <template v-if="selectedIds.length && !isAllSelected" #default
-                  ><Minus class="size-3.5" aria-hidden="true"
-                /></template>
-              </Checkbox>
-            </TableHead>
-            <TableHead
-              v-if="depth === 0 && hasDetails"
-              :rowspan="headings.length"
-              scope="col"
-              data-system-column="detail"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.detailLeft, 68)"
-              :class="[hasLeftFixed && 'pinned-cell bg-muted']"
-              ><span class="sr-only">{{ t('table.content.expandDetails') }}</span></TableHead
-            >
-            <TableHead
-              v-if="depth === 0 && showIndex"
-              :rowspan="headings.length"
-              scope="col"
-              data-system-column="index"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.indexLeft, 52)"
-              :class="['w-[52px] text-center', hasLeftFixed && 'pinned-cell bg-muted']"
-              >{{ t('table.content.indexColumn') }}</TableHead
-            >
-            <TableHead
-              v-for="heading in level"
-              :key="heading.column.id"
-              :colspan="heading.colSpan"
-              :rowspan="heading.rowSpan"
-              :scope="heading.isGroup ? 'colgroup' : 'col'"
-              :data-column="heading.column.id"
-              :data-can-pin="
-                canPinLeft(heading) && canPinRight(heading)
-                  ? 'both'
-                  : canPinColumn(heading)
-                    ? 'single'
-                    : undefined
-              "
-              :data-fixed="heading.column.fixed"
-              :data-fixed-edge="fixedEdge(heading.column)"
-              :data-mobile-fixed="heading.column.fixedOnMobile"
-              :data-column-dragging="columnDrag.draggingId.value === heading.column.id || undefined"
-              :data-column-drop="
-                columnDrag.dropTargetId.value === heading.column.id
-                  ? (columnDrag.dropSide.value ?? 'before')
-                  : undefined
-              "
-              :draggable="canDragColumn(heading) || undefined"
-              :style="columnStyle(heading.column)"
-              :class="[
-                'group/th relative select-none',
-                heading.isGroup && 'border-b border-border text-center',
-                heading.column.fixed && 'pinned-cell bg-muted',
-                heading.column.sortField &&
-                  sort?.field === heading.column.sortField &&
-                  'bg-[color-mix(in_srgb,var(--accent)_80%,var(--muted))] text-accent-foreground',
-              ]"
-              :aria-sort="
-                !heading.isGroup && heading.column.sortField
-                  ? sort?.field === heading.column.sortField
-                    ? sort.direction === 'asc'
-                      ? 'ascending'
-                      : 'descending'
-                    : 'none'
-                  : undefined
-              "
-              @dragstart="onColumnDragStart(heading, $event)"
-              @dragover="columnDrag.over(heading.column.id, $event)"
-              @dragleave="columnDrag.leave(heading.column.id)"
-              @drop="columnDrag.drop(heading.column.id, $event)"
-              @dragend="columnDrag.clear()"
-            >
-              <span
-                v-if="canDragColumn(heading)"
-                data-slot="column-drag-handle"
-                aria-hidden="true"
-                class="column-drag-handle"
-              >
-                <GripVertical class="size-3" />
-              </span>
-              <span
-                v-else-if="columnLockReason(heading)"
-                data-slot="column-lock-indicator"
-                aria-hidden="true"
-                class="column-lock-indicator"
-                :title="columnLockReason(heading)"
-              >
-                <Lock class="size-3" />
-              </span>
-              <span
-                data-slot="column-header-content"
-                class="inline-flex items-center gap-1 align-middle"
-              >
-                <Button
-                  v-if="!heading.isGroup && heading.column.sortField"
-                  variant="ghost"
-                  class="gap-1 px-1 text-xs font-medium hover:bg-transparent"
-                  :aria-label="
-                    t('table.content.sortButtonLabel', {
-                      title: heading.column.title,
-                      hint: nextSortLabel(heading.column),
-                    })
-                  "
-                  :title="nextSortLabel(heading.column)"
-                  :class="
-                    sort?.field === heading.column.sortField
-                      ? 'font-semibold text-accent-foreground hover:text-accent-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                  "
-                  @click="emit('sort', heading.column)"
-                  >{{ heading.column.title }}
-                  <component
-                    :is="
-                      sort?.field === heading.column.sortField
-                        ? sort.direction === 'asc'
-                          ? ArrowUp
-                          : ArrowDown
-                        : ArrowUpDown
-                    "
-                    class="size-3.5 shrink-0 transition-opacity"
-                    :class="
-                      sort?.field === heading.column.sortField
-                        ? 'opacity-100'
-                        : 'opacity-55 group-hover/button:opacity-100'
-                    "
-                    aria-hidden="true"
-                    data-slot="sort-indicator"
-                  />
-                </Button>
-                <span v-else>{{ heading.column.title }}</span>
-                <Tooltip v-if="heading.column.tooltip">
-                  <TooltipTrigger as-child>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      data-slot="column-tooltip-trigger"
-                      class="size-5 text-muted-foreground/80 hover:bg-transparent hover:text-foreground"
-                      :aria-label="
-                        t('table.content.columnTooltipLabel', {
-                          title: heading.column.title,
-                          tooltip: heading.column.tooltip,
-                        })
-                      "
-                      @click.stop
-                    >
-                      <CircleHelp class="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent class="max-w-xs text-xs leading-relaxed">
-                    {{ heading.column.tooltip }}
-                  </TooltipContent>
-                </Tooltip>
-              </span>
-              <span
-                v-if="canPinColumn(heading)"
-                data-slot="column-pin-actions"
-                :data-pin-state="heading.column.fixed ?? 'none'"
-                class="column-pin-actions"
-                :class="heading.column.fixed && 'has-pinned'"
-                @pointerdown.stop
-              >
-                <Button
-                  v-if="canPinLeft(heading)"
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  data-slot="column-pin-trigger"
-                  data-pin-side="left"
-                  :data-pin-active="heading.column.fixed === 'left' || undefined"
-                  :aria-pressed="heading.column.fixed === 'left'"
-                  :aria-label="
-                    heading.column.fixed === 'left'
-                      ? t('table.columns.unpinLeftColumn', { title: heading.column.title })
-                      : t('table.columns.pinLeftColumn', { title: heading.column.title })
-                  "
-                  :title="
-                    heading.column.fixed === 'left'
-                      ? t('table.content.unpinLeft')
-                      : t('table.content.pinLeft')
-                  "
-                  class="column-pin-btn size-[18px] rounded-[4px] p-0"
-                  @click.stop="toggleColumnPin(heading.column, 'left')"
-                >
-                  <ArrowLeftToLine class="size-3" aria-hidden="true" />
-                </Button>
-                <Button
-                  v-if="canPinRight(heading)"
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  data-slot="column-pin-right-trigger"
-                  data-pin-side="right"
-                  :data-pin-active="heading.column.fixed === 'right' || undefined"
-                  :aria-pressed="heading.column.fixed === 'right'"
-                  :aria-label="
-                    heading.column.fixed === 'right'
-                      ? t('table.columns.unpinRightColumn', { title: heading.column.title })
-                      : t('table.columns.pinRightColumn', { title: heading.column.title })
-                  "
-                  :title="
-                    heading.column.fixed === 'right'
-                      ? t('table.content.unpinRight')
-                      : t('table.content.pinRight')
-                  "
-                  class="column-pin-btn size-[18px] rounded-[4px] p-0"
-                  @click.stop="toggleColumnPin(heading.column, 'right')"
-                >
-                  <ArrowRightToLine class="size-3" aria-hidden="true" />
-                </Button>
-              </span>
-              <span
-                v-if="canCustomizeColumns && !heading.isGroup"
-                data-slot="column-resizer"
-                aria-hidden="true"
-                class="column-resizer"
-                :class="resizingColumnId === heading.column.id && 'is-resizing'"
-                @pointerdown.stop.prevent="startColumnResize(heading.column, $event)"
-                @dblclick.stop.prevent="emit('resizeColumn', heading.column.id, undefined, true)"
-                @click.stop
-              />
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody v-if="isLoading" aria-hidden="true">
-          <TableRow
-            v-for="rowIndex in loadingRowCount"
-            :key="rowIndex"
-            data-slot="table-skeleton-row"
-            style="height: var(--table-row-height, 44px)"
-          >
-            <TableCell
-              v-if="selectable"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.selectLeft, 48)"
-              :class="['w-12 text-center', hasLeftFixed && 'pinned-cell bg-card']"
-              ><Skeleton class="mx-auto size-4 motion-reduce:animate-none"
-            /></TableCell>
-            <TableCell
-              v-if="hasDetails"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.detailLeft, 68)"
-              :class="[hasLeftFixed && 'pinned-cell bg-card']"
-              ><Skeleton class="size-4 motion-reduce:animate-none"
-            /></TableCell>
-            <TableCell
-              v-if="showIndex"
-              :data-fixed="hasLeftFixed ? 'left' : undefined"
-              :data-mobile-fixed="hasMobileLeftFixed || undefined"
-              :style="leadingCellStyle(leadingWidths.indexLeft, 52)"
-              :class="['w-[52px] text-center', hasLeftFixed && 'pinned-cell bg-card']"
-              ><Skeleton class="mx-auto h-4 w-6 motion-reduce:animate-none"
-            /></TableCell>
-            <TableCell
-              v-for="column in leaves"
-              :key="column.id"
-              :data-fixed="column.fixed"
-              :data-fixed-edge="fixedEdge(column)"
-              :data-mobile-fixed="column.fixedOnMobile"
-              :style="columnStyle(column)"
-              :class="[column.fixed && 'pinned-cell bg-card']"
-              ><Skeleton class="h-4 w-3/4 motion-reduce:animate-none"
-            /></TableCell>
-          </TableRow>
-        </TableBody>
+        <TableHeaderRow
+          :headings="headings"
+          :sort="sort"
+          :selectable="selectable"
+          :is-all-selected="isAllSelected"
+          :selected-ids="selectedIds"
+          :has-selectable-rows="hasSelectableRows"
+          :is-loading="isLoading"
+          :is-tree="isTree"
+          :has-details="hasDetails"
+          :show-index="showIndex"
+          :sticky-header="stickyHeader"
+          :column-settings-map="columnSettingsMap"
+          :can-customize-columns="canCustomizeColumns"
+          :fixed-columns="fixedColumns"
+          :resizing-column-id="resizingColumnId"
+          :viewport="scrollViewport"
+          @select-all="emit('selectAll', $event)"
+          @sort="emit('sort', $event)"
+          @move-column="(id, target, side) => emit('moveColumn', id, target, side)"
+          @pin-column="(id, side) => emit('pinColumn', id, side)"
+          @start-resize="startColumnResize"
+          @reset-width="emit('resizeColumn', $event, undefined, true)"
+        />
+        <TableLoadingBody
+          v-if="isLoading"
+          :leaves="leaves"
+          :loading-row-count="loadingRowCount"
+          :selectable="selectable"
+          :has-details="hasDetails"
+          :show-index="showIndex"
+          :fixed-columns="fixedColumns"
+        />
         <ContextMenu
           v-else
           :open="isContextMenuOpen"
@@ -1116,7 +775,7 @@ function nextSortLabel(column: DataTableColumn<T>) {
     height: 62px;
   }
 }
-.pinned-cell {
+.table-scroll :deep(.pinned-cell) {
   position: sticky;
   z-index: 15;
   transition: box-shadow 150ms ease;
@@ -1124,10 +783,10 @@ function nextSortLabel(column: DataTableColumn<T>) {
 .table-scroll :deep(thead .pinned-cell) {
   z-index: 30;
 }
-.table-scroll[data-scrolled-left='true'] .pinned-cell[data-fixed-edge='left'] {
+.table-scroll[data-scrolled-left='true'] :deep(.pinned-cell[data-fixed-edge='left']) {
   box-shadow: 6px 0 10px -4px rgba(30, 30, 42, 0.12);
 }
-.table-scroll[data-scrolled-right='true'] .pinned-cell[data-fixed-edge='right'] {
+.table-scroll[data-scrolled-right='true'] :deep(.pinned-cell[data-fixed-edge='right']) {
   box-shadow: -6px 0 10px -4px rgba(30, 30, 42, 0.12);
 }
 :global(.dark .table-scroll[data-scrolled-left='true'] .pinned-cell[data-fixed-edge='left']) {
@@ -1202,127 +861,11 @@ tbody tr[data-state='selected']:hover > .pinned-cell {
   padding-bottom: 14px;
 }
 
-/* --- Header Drag Reorder, Pin, and Edge Resize --- */
-.column-drag-handle {
-  position: absolute;
-  left: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted-foreground);
-  opacity: 0;
-  cursor: grab;
-  transition: opacity 150ms ease;
-}
-th:hover > .column-drag-handle {
-  opacity: 0.7;
-}
-.column-lock-indicator {
-  position: absolute;
-  left: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted-foreground);
-  opacity: 0;
-  cursor: help;
-  transition: opacity 150ms ease;
-}
-th:hover > .column-lock-indicator {
-  opacity: 0.6;
-}
-th[data-column-dragging='true'] {
-  opacity: 0.55;
-}
-th[data-column-drop='before'] {
-  box-shadow: inset 2px 0 0 0 var(--primary);
-}
-th[data-column-drop='after'] {
-  box-shadow: inset -2px 0 0 0 var(--primary);
-}
-.column-pin-actions {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  border-radius: 5px;
-  padding: 1px;
-  z-index: 2;
-  transition: background-color 150ms ease;
-}
-th:hover > .column-pin-actions,
-th:focus-within > .column-pin-actions {
-  background: color-mix(in srgb, var(--muted) 92%, transparent);
-}
-.column-pin-btn {
-  color: var(--muted-foreground);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 150ms ease,
-    background-color 150ms ease,
-    color 150ms ease;
-}
-th:hover > .column-pin-actions > .column-pin-btn,
-th:focus-within > .column-pin-actions > .column-pin-btn {
-  opacity: 0.75;
-  pointer-events: auto;
-}
-.column-pin-btn[data-pin-active='true'] {
-  opacity: 0.9;
-  pointer-events: auto;
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.column-pin-btn:hover,
-.column-pin-btn:focus-visible {
-  opacity: 1 !important;
-  pointer-events: auto;
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
 .table-scroll :deep(th[data-can-pin='single']) {
   padding-inline-end: 2rem;
 }
 .table-scroll :deep(th[data-can-pin='both']) {
   padding-inline-end: 3.125rem;
-}
-.column-resizer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
-  z-index: 5;
-  touch-action: none;
-}
-th.pinned-cell > .column-resizer {
-  z-index: 32;
-}
-th[data-fixed='right'] > .column-resizer {
-  left: 0;
-  right: auto;
-}
-.column-resizer::after {
-  content: '';
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  right: 0;
-  width: 2px;
-  border-radius: 999px;
-  background: transparent;
-  transition: background-color 150ms ease;
-}
-th[data-fixed='right'] > .column-resizer::after {
-  left: 0;
-  right: auto;
-}
-.column-resizer:hover::after,
-.column-resizer.is-resizing::after {
-  background: var(--primary);
 }
 .column-resize-guide {
   position: absolute;
@@ -1421,17 +964,12 @@ tbody tr[data-row-drop='after'] > td {
   .table-scroll {
     scroll-padding-inline-start: var(--table-mobile-fixed-start);
   }
-  .pinned-cell[data-fixed='left']:not([data-mobile-fixed='true']) {
+  .table-scroll :deep(.pinned-cell[data-fixed='left']:not([data-mobile-fixed='true'])) {
     position: static;
     box-shadow: none;
   }
-  .pinned-cell[data-fixed='left'][data-mobile-fixed='true'] {
+  .table-scroll :deep(.pinned-cell[data-fixed='left'][data-mobile-fixed='true']) {
     left: var(--table-mobile-left, 0px) !important;
-  }
-  .column-pin-actions,
-  .column-drag-handle,
-  .column-lock-indicator {
-    display: none;
   }
   .row-drag-handle {
     opacity: 0.7;

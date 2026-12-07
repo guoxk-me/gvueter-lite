@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Check, ChevronDown } from '@lucide/vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
 import { RouterLink, useRoute } from 'vue-router';
-import type { MenuGroup, ShellIcon as IconName, ShellPage } from '../router/routes';
+import type { MenuGroup, ShellIcon as IconName, ShellPage } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
 import SidebarLink from './SidebarLink.vue';

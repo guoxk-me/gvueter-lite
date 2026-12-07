@@ -1,58 +1,49 @@
 # 工程目录、依赖与运行契约
 
-返回 [PRD](../prd.md)。依据：前端 Q36–43、Q187–195；后端 Q1–54、整体复查 Q56。本文保留早期目录示意和运行设计。当前前端分层与命令见[二开手册](../guides/getting-started.md)，后端业务模块和运行方式见[配套后端](https://github.com/guoxk-me/gnester-lite)。Phase 1 交付记录见[基础工程记录](frontend-foundation.md)。
+返回 [PRD](../prd.md)。依据：前端 Q36–43、Q187–195；后端 Q1–54、整体复查 Q56。当前前端分层与命令见[二开手册](../guides/getting-started.md)，后端业务模块和运行方式见[配套后端](https://github.com/guoxk-me/gnester-lite)。Phase 1 交付记录见[基础工程记录](frontend-foundation.md)。
 
 ## 1. 前端目录
 
-沿用 Q195 原目录示意，省略部分页面与工程文件；仅在有实际实现时创建目录，不建立空壳。
+前端目录按职责组织，以下列出主要入口。
 
 ```text
 src/
-  main.ts                    # 创建应用并调用初始化
-  bootstrap.ts               # 组合配置、状态、路由等初始化步骤
+  main.ts                    # 应用、会话和查询运行时装配
   App.vue
-  pages/                     # 业务页面，私有组件和逻辑就近
-    system/contacts/         # 保留的联系人能力与页面查询组合
-    system/users/
-    system/roles/
+  pages/                     # 路由页面和页面私有实现
+  features/                  # 多个页面或壳层共用的业务能力
   components/
-    ui/                      # 引入的 shadcn-vue 基础 UI 源码
-    form/                    # 配置表单与公开入口
-    table/                   # 请求表格、展示表格与公开入口
-    modal/                   # 通用弹窗、确认行为
-    drawer/                  # 通用抽屉
-  layouts/                   # 后台布局、侧栏、标签栏
-  router/                    # 源码路由定义、注册和守卫
-  api/                       # 手写业务 API，按资源分组
-    contacts/                # 联系人请求、契约和查询键
-    users/                   # 用户请求与用户查询键
-    roles/
-  http/                      # Axios、响应及传输错误处理
-  query/                     # QueryClient、通用查询默认规则
-  mocks/                     # 开发专用 MSW、固定数据和故障控制
-  auth/                      # 身份恢复、登录退出及会话协调
-  permissions/               # CASL 能力与权限判断
-  stores/                    # 标签、显示偏好等跨页客户端状态
-  composables/               # 确有复用需求的通用组合逻辑
-  config/                    # 品牌、默认值、部署输入校验
-  locales/                   # 简中／英文资源和 i18n 初始化
-  types/                     # 共享纯类型及生成的 API 类型
+    ui/                      # shadcn-vue 基础组件
+    chart/                   # 图表、图例与周期选择
+    form/                    # 配置表单、弹窗和抽屉
+    table/                   # 请求表格、展示表格与导入
+    descriptions/            # 详情展示
+    error/                   # 错误反馈
+    layout/                  # 页面容器
+    modal/                   # 通用确认和放弃编辑弹窗
+    preferences/             # 显示偏好控件
+    watermark/               # 水印
+  layouts/                   # 后台壳层、侧栏、标签栏
+  router/                    # 路由与守卫
+  api/
+    client.ts                # 共享 HTTP 实例与认证桥接
+    shared/                  # 多个 API 领域共用的运行时契约
+    <domain>/                # Zod 契约、请求函数、查询键
+  http/                      # 传输、响应信封与错误
+  query/                     # 身份隔离、缓存与写入协调
+  auth/                      # 会话与 CASL 权限
+  mocks/                     # 开发与演示用模拟服务
+  composables/               # 通用组合逻辑
+  config/                    # 品牌和配置
+  locales/                   # 双语文案和加载入口
+  types/                     # 共享纯类型
+  utils/                     # 纯函数
   styles/                    # 全局样式和主题
-  assets/                    # 图片、字体等静态资源
-tests/e2e/                   # 跨页面浏览器流程
-tests/fixtures/              # 共享测试夹具
-openapi/                     # 显式同步并提交的接口规范快照
-scripts/                     # 契约同步、边界检查等实际脚本
-docs/                        # PRD、架构说明及接入文档
 ```
 
-- pages 组合能力并调用 api，私有组件／逻辑就近；其他页面不能直接引用私有文件，稳定共享职责再提取。
-- components/ui 保存引入的 shadcn-vue 源码，自有 form／table／modal／drawer 按能力组织。通用能力不引用 users／roles 等具体 API。
-- api 按资源组织手写请求与查询键，只依赖 http 和契约类型；query 管通用运行规则，不重复管理资源 key。服务器资源不复制到 Pinia。
-- auth 协调身份恢复、登录与退出；permissions 管 CASL 能力，router 消费两者。http 不反向引用 router／pages，不增加全局事件总线作为默认桥接。
-- stores 只管跨页客户端状态；局部状态留组件／页面，能力私有 composable 留能力目录。types 放按归属共享的纯类型，运行时校验、错误类留实现侧。
-- config 管开发默认与部署输入校验；可变偏好由 stores 及持久化负责；locales 管前端文案。Vue 组件 PascalCase，其他文件 kebab-case，严格 TypeScript，避免 any。
-- 自有公共能力显式维护小型公开入口，内部直接相对导入；不设全项目总入口、万能 utils、空分层、packages 工作区或插件平台。
+页面通过领域 API 请求数据。查询键包含身份上下文，缓存策略由调用页面或共享业务能力维护。API 领域依赖共享客户端、传输层与契约。
+
+共享组件和组合函数只依赖共享层。跨页面业务能力放在 features，页面私有组件就近维护。运行时校验归属领域契约，types 仅定义纯类型。目录依赖由 `vp run check:boundaries` 校验。
 
 ## 2. 显式导入、示例与验证
 

@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { apiClient } from '../auth';
+import { deleteResultSchema } from '../shared/results';
+import { apiClient } from '../client';
 import {
   storedFileListSchema,
   storedFileSchema,
@@ -9,8 +9,6 @@ import {
 } from './contracts';
 
 export * from './contracts';
-
-const deleteResultSchema = z.object({ deleted: z.boolean() });
 
 export async function listStoredFiles(
   query: StoredFileListQuery = {},
@@ -71,27 +69,6 @@ export async function deleteStoredFile(id: string): Promise<{ deleted: boolean }
   return apiClient.delete(`/files/${encodeURIComponent(id)}`, {
     schema: deleteResultSchema,
   });
-}
-
-// Adapter compatible with SchemaForm's FormUploadField `upload` prop.
-export function createBackendUploadHandler(category?: string) {
-  return async (
-    file: File,
-    context: { signal: AbortSignal; onProgress: (percent: number) => void },
-  ) => {
-    const uploaded = await uploadStoredFile(file, {
-      category,
-      signal: context.signal,
-      onProgress: context.onProgress,
-    });
-    return {
-      id: uploaded.id,
-      name: uploaded.originalName,
-      url: uploaded.url,
-      size: uploaded.sizeBytes,
-      mimeType: uploaded.mimeType,
-    };
-  };
 }
 
 export const filesQueryKeys = {

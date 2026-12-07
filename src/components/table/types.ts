@@ -1,3 +1,4 @@
+import type { FormField } from '@/components/form/types';
 import type { QueryFunction, QueryKey } from '@tanstack/vue-query';
 import type { VNodeChild } from 'vue';
 export interface PageResult<T> {
@@ -112,4 +113,46 @@ export interface TableBatchAction<T> {
   variant?: 'default' | 'destructive';
   eligible?: (row: T) => boolean;
   execute: (ids: readonly (string | number)[]) => Promise<void>;
+}
+
+// AI modified: the component and its row model use one table contract.
+export interface DataTableProps<T extends object, S extends object, C> {
+  tableId: string;
+  errorRole?: 'alert' | 'status';
+  legacyTableIds?: readonly string[];
+  label?: string;
+  summaryLabel?: string;
+  query: (request: TableRequest<S, C>) => TableQuery<T>;
+  columns: readonly DataTableColumn<T>[];
+  searchFields?: readonly FormField<S>[];
+  searchDefaults?: S;
+  searchSummary?: boolean;
+  defaultSearchCollapsed?: boolean;
+  collapsedVisibleCount?: number;
+  emptyText?: string;
+  queryContext?: C;
+  queryEnabled?: boolean;
+  selectable?: boolean;
+  selectionBar?: boolean;
+  columnSettings?: boolean;
+  rowDraggable?: boolean;
+  showIndex?: boolean;
+  striped?: boolean;
+  bordered?: boolean;
+  highlightCurrentRow?: boolean;
+  currentRowId?: string | number | null;
+  exportable?: boolean;
+  batchActions?: readonly TableBatchAction<T>[];
+  urlSync?: TableUrlSyncAdapter<S>;
+  getRowId?: (row: T) => string | number;
+  isRowSelectable?: (row: T) => boolean;
+  // AI modified: structural options are opt-in; existing paginated tables keep their behavior.
+  getChildren?: (row: T) => readonly T[] | undefined;
+  getRowLabel?: (row: T) => string;
+  paginated?: boolean;
+  fillHeight?: boolean;
+  scrollHeight?: number;
+  stickyHeader?: boolean;
+  pageSize?: number;
+  pageSizeOptions?: readonly number[];
 }

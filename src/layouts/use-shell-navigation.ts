@@ -15,7 +15,7 @@ import { toast } from 'vue-sonner';
 import { useRoute, useRouter, isNavigationFailure } from 'vue-router';
 import { useSession } from '../auth/session';
 import { appBrand } from '../config/brand';
-import { menuGroups, pageRoutes, type PageTitleKey, type ShellPage } from '../router/routes';
+import { menuGroups, pageRoutes, type PageTitleKey, type ShellPage } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 
 export interface PageTab {

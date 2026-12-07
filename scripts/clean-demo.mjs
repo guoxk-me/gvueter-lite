@@ -52,11 +52,13 @@ project.change('playwright.config.ts', (s) =>
     .filter((line) => !demoSpecs.some((n) => line.trim() === "'" + n + ".spec.ts',"))
     .join('\n'),
 );
+project.change('src/router/page-meta.ts', (s) =>
+  s.replace(/^  \{\n    path: '\/components\/([^']+)',[\s\S]*?^  \},\n/gm, (block, name) =>
+    names.has(name) ? '' : block,
+  ),
+);
 project.change('src/router/routes.ts', (s) =>
   s
-    .replace(/^  \{\n    path: '\/components\/([^']+)',[\s\S]*?^  \},\n/gm, (block, name) =>
-      names.has(name) ? '' : block,
-    )
     .split('\n')
     .filter(
       (line) =>
@@ -76,16 +78,19 @@ project.change('src/pages/home/HomePage.vue', (s) =>
     .replace("['charts', 'settings'", "['settings'"),
 );
 for (const lang of ['zh-CN', 'en-US']) {
-  project.change('src/locales/' + lang + '.ts', (s) => {
+  project.change('src/locales/' + lang + '/pages-demo.ts', (source) => {
     for (const group of [...(dropContacts ? ['contacts'] : []), 'tables', 'forms'])
-      s = s.replace(new RegExp('^    ' + group + ': \\{\\n[\\s\\S]*?^    \\},\\n', 'm'), '');
-    return s
+      source = source.replace(new RegExp('^  ' + group + ': \\{\\n[\\s\\S]*?^  \\},\\n', 'm'), '');
+    return source;
+  });
+  project.change('src/locales/' + lang + '/pages-system.ts', (source) =>
+    source
       .split('\n')
       .filter(
-        (line) => !/^        (formsDesc|extendedFormsDesc|tablesDesc|complexFormsDesc):/.test(line),
+        (line) => !/^      (formsDesc|extendedFormsDesc|tablesDesc|complexFormsDesc):/.test(line),
       )
-      .join('\n');
-  });
+      .join('\n'),
+  );
 }
 project.change('tests/e2e/dashboard-import.spec.ts', (s) => {
   const start = s.indexOf("test('dashboard range"),

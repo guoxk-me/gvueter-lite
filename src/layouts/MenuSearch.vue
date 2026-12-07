@@ -24,7 +24,7 @@ import { requestWorkspaceLogoutKey } from './use-shell-navigation';
 import { useOverlayFocus } from './use-overlay-focus';
 import { Command, X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
-import { menuGroups, pageRoutes } from '../router/routes';
+import { menuGroups, pageRoutes } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import ShellIcon from './ShellIcon.vue';

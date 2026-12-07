@@ -10,7 +10,7 @@ import { monitorQueryKeys, getSystemMonitor } from '@/api/monitor';
 import { useQueryRuntime } from '@/query/runtime';
 import { usePageRefresh, useTabActive } from '@/composables/use-tab-lifecycle';
 import { Descriptions, DescriptionItem } from '@/components/descriptions';
-import { DistributionChart } from '@/components/ui/chart';
+import { DistributionChart } from '@/components/chart';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';

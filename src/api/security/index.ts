@@ -1,6 +1,6 @@
 import { loginSecuritySchema, unlockResultSchema } from './contracts';
 export * from './contracts';
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import { auditLogListSchema, type AuditLogListQuery } from '../audit-logs/contracts';
 export const getLoginSecurity = (signal?: AbortSignal) =>
   apiClient.get('/security/login-overview', { signal, schema: loginSecuritySchema });

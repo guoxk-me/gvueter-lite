@@ -3,7 +3,7 @@ import { watch, type Ref } from 'vue';
 import type { Router, NavigationGuard } from 'vue-router';
 import type { RoutePermission } from '../auth/permissions';
 import type { Session } from '../auth/session';
-import { pageRoutes } from './routes';
+import { pageRoutes } from './page-meta';
 
 // AI modified: return destinations are known local pages, never arbitrary URLs or auth loops.
 export function safeReturnPath(candidate: unknown): string {

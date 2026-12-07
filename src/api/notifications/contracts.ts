@@ -83,3 +83,12 @@ export interface PublishAnnouncementPayload {
   targetIds: string[];
   linkUrl?: string | null;
 }
+
+export const readAllResultSchema = z.object({ updated: z.number().int().nonnegative() });
+
+export const recipientPageSchema = z.object({
+  records: z.array(z.object({ value: z.string(), label: z.string() })),
+  total: z.number().int().nonnegative(),
+});
+
+export type AnnouncementRecipientPage = z.infer<typeof recipientPageSchema>;

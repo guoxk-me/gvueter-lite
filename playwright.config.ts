@@ -24,6 +24,7 @@ export default defineConfig({
         'table-structures.spec.ts',
         'login.spec.ts',
         'session.spec.ts',
+        'webmcp.spec.ts',
         'system-admin.spec.ts',
         'contacts.spec.ts',
         'http.spec.ts',

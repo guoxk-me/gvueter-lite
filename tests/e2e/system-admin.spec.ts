@@ -89,7 +89,15 @@ test('scheduled jobs deny direct navigation for a standard account', async ({ pa
 
 test('super admin can manage custom roles and system role stays protected', async ({ page }) => {
   await signIn(page, 'admin', '123456');
-  await page.goto('/system/roles');
+  // AI modified: keep the dashboard cache alive while the role is created in another tab.
+  const roleTotal = page
+    .getByText('角色数量', { exact: true })
+    .locator('../..')
+    .locator('.tabular-nums');
+  await expect(roleTotal).toHaveText(/^\d+$/);
+  const initialTotal = Number(await roleTotal.textContent());
+  const rolesLink = page.locator('#app-sidebar').getByRole('link', { name: '角色管理' });
+  await rolesLink.click();
 
   await expect(page.getByRole('heading', { name: '角色管理', level: 1 })).toBeVisible();
   await expect(page.getByText('super_admin')).toBeVisible();
@@ -118,11 +126,29 @@ test('super admin can manage custom roles and system role stays protected', asyn
   await page.keyboard.press('Enter');
   await expect(scope).toHaveText('仅本人');
   await drawer.getByText('组件中心 · 访问组件中心').click();
+  let listReads = 0;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (
+      request.method() === 'GET' &&
+      url.pathname === '/api/roles' &&
+      url.searchParams.get('pageSize') !== '1'
+    )
+      listReads++;
+  });
   await drawer.getByRole('button', { name: '保存' }).click();
 
   await expect(drawer).toBeHidden();
   await expect(page.locator('tbody tr', { hasText: 'qa_auditor' })).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: '质量审计员' })).toBeVisible();
+
+  expect(listReads).toBe(1);
+  await page
+    .getByRole('navigation', { name: '已打开的页面' })
+    .getByRole('link', { name: '首页', exact: true })
+    .click();
+  await expect(roleTotal).toHaveText(String(initialTotal + 1));
+  await rolesLink.click();
 
   const newRoleRow = page.locator('tbody tr', { hasText: 'qa_auditor' });
   await newRoleRow.getByRole('button', { name: /删除/ }).click();
@@ -324,6 +350,17 @@ test('super admin can inspect and revoke global online sessions and open persona
   await expect(devicesDialog).toBeHidden();
 });
 
+// AI modified: the operator's profile must use the signed-in directory identity for both tabs.
+test('personal devices and activity follow the operator account', async ({ page }) => {
+  await signIn(page, 'lin.wei', 'demo-only');
+  await page.goto('/profile?tab=devices');
+  const devices = page.getByRole('tabpanel');
+  await expect(devices.getByText('10.12.8.42', { exact: true })).toBeVisible();
+  await expect(devices.getByText('192.168.1.24', { exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: '近期活动' }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('暂无近期个人活动记录');
+});
+
 test('super admin can inspect and filter audit logs and expand detail payload', async ({
   page,
 }) => {
@@ -477,10 +514,31 @@ test('header notification bell, personal inbox, and admin announcements work end
   await page.locator('#app-sidebar').getByRole('link', { name: '公告管理' }).click();
   const rowToWithdraw = page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' });
   await expect(rowToWithdraw).toBeVisible();
+  // AI modified: warm a second list before withdrawal to cover cached keyword searches.
+  const keyword = page.getByPlaceholder('搜索公告标题或内容');
+  const search = page.getByRole('button', { name: '查询', exact: true });
+  function waitForAnnouncementList(keyword: string) {
+    return page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        url.pathname === '/api/admin/announcements' &&
+        (url.searchParams.get('keyword') ?? '') === keyword &&
+        response.request().method() === 'GET'
+      );
+    });
+  }
+  await keyword.fill('v1.3');
+  await Promise.all([waitForAnnouncementList('v1.3'), search.click()]);
+  await expect(rowToWithdraw).toBeVisible();
+  await keyword.fill('');
+  await search.click();
   await rowToWithdraw.getByRole('button', { name: /撤回删除/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '撤回删除' }).click();
   await expect(page.locator('tbody tr', { hasText: 'v1.3 系统维护通知' })).toHaveCount(0);
   await expect(page.getByTestId('notifications-badge')).toHaveCount(0);
+  await keyword.fill('v1.3');
+  await Promise.all([waitForAnnouncementList('v1.3'), search.click()]);
+  await expect(rowToWithdraw).toHaveCount(0);
 });
 
 test('super admin can upload, inspect, and delete files in file storage page', async ({ page }) => {
@@ -489,6 +547,19 @@ test('super admin can upload, inspect, and delete files in file storage page', a
 
   await expect(page.getByRole('heading', { name: '文件存储', level: 1 })).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: '系统架构说明.pdf' })).toBeVisible();
+
+  // AI modified: row actions must fit the painted cell even when the table can scroll.
+  const actions = page.locator('td[data-column="actions"]').first();
+  await expect(actions.getByRole('button')).toHaveCount(4);
+  expect(
+    await actions.evaluate((cell) => {
+      const bounds = cell.getBoundingClientRect();
+      return [...cell.querySelectorAll('button')].every((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+      });
+    }),
+  ).toBe(true);
 
   await page.getByRole('button', { name: '上传文件' }).click();
   const uploadDialog = page.getByRole('dialog');

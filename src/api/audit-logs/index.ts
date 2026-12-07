@@ -1,4 +1,4 @@
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import { auditLogListSchema, type AuditLogList, type AuditLogListQuery } from './contracts';
 
 export * from './contracts';

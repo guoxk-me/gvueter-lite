@@ -1,4 +1,4 @@
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import { batchReportSchema, type userImportSchema, type dictImportSchema } from './contracts';
 import type { z } from 'zod';
 export * from './contracts';

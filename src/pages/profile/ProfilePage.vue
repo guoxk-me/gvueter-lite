@@ -1,10 +1,9 @@
 <script setup lang="ts">
+import { useChangePasswordForm } from '@/features/auth/use-change-password-form';
+import ProfileActivityTab from './ProfileActivityTab.vue';
+import ProfileDevicesTab from './ProfileDevicesTab.vue';
 import { PageContainer } from '@/components/layout';
-
-import { formatDateTime } from '@/utils';
-
 import { computed, shallowRef, useTemplateRef } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
@@ -12,7 +11,6 @@ import {
   Activity,
   Building2,
   KeyRound,
-  LogOut,
   Mail,
   MonitorSmartphone,
   ShieldCheck,
@@ -24,26 +22,17 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { Separator } from '@/components/ui/separator';
-import RevokeSessionsDialog from '@/features/sessions/RevokeSessionsDialog.vue';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Skeleton } from '@/components/ui/skeleton';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
-import { SchemaForm, type FormHandle, type FormCrossRule, type FormField } from '@/components/form';
+import { SchemaForm, type FormHandle, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { authQueryKeys, listAuthSessions, listOwnActivity } from '@/api/auth';
 import { uploadStoredFile } from '@/api/files';
 
 interface ProfileFormValues {
   displayName: string;
   email: string;
-}
-
-interface PasswordFormValues {
-  currentPassword: string;
-  newPassword: string;
-  confirmPassword: string;
 }
 
 const { t } = useAppI18n();
@@ -66,8 +55,6 @@ const activeTab = computed(
 const passwordFormKey = shallowRef(0);
 const editor = useTemplateRef<FormHandle>('editor');
 const discardSection = useTemplateRef('discardSection');
-const revokeDialog = useTemplateRef<InstanceType<typeof RevokeSessionsDialog>>('revokeDialog');
-const isMutating = computed(() => revokeDialog.value?.isBusy ?? false);
 // AI modified: route shortcuts and keyboard tabs share the same protection for in-flight and unsaved edits.
 onBeforeRouteUpdate(async (to) => {
   const next = sections.find((section) => section.tab === to.query.tab)?.tab ?? 'basic';
@@ -84,23 +71,6 @@ function selectSection(requested: unknown) {
   });
 }
 const isUploadingAvatar = shallowRef(false);
-
-// AI modified: revocations must invalidate the same list used by the dashboard and top bar.
-const sessionsQuery = useQuery({
-  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
-  queryFn: ({ signal }) => listAuthSessions(signal),
-  enabled: computed(() => Boolean(authContextKey.value) && activeTab.value === 'devices'),
-});
-
-const otherSessionsCount = computed(
-  () => sessionsQuery.data.value?.records.filter((session) => !session.current).length ?? 0,
-);
-
-const activityQuery = useQuery({
-  queryKey: computed(() => authQueryKeys.activity(authContextKey.value)),
-  queryFn: ({ signal }) => listOwnActivity({ page: 1, pageSize: 15 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value) && activeTab.value === 'activity'),
-});
 
 const profileInitialValues = computed<ProfileFormValues>(() => ({
   displayName: user.value?.displayName ?? '',
@@ -142,82 +112,8 @@ const profileFields = computed(
     ] as const satisfies readonly FormField<ProfileFormValues>[],
 );
 
-const passwordInitialValues: PasswordFormValues = {
-  currentPassword: '',
-  newPassword: '',
-  confirmPassword: '',
-};
-
-const passwordSchema = computed(() =>
-  z
-    .string()
-    .min(8, t('auth.changePassword.passwordRule'))
-    .max(64, t('auth.changePassword.passwordRule'))
-    .refine(
-      (value) => /[A-Za-z]/.test(value) && /\d/.test(value),
-      t('auth.changePassword.passwordRule'),
-    ),
-);
-
-const passwordFields = computed(
-  () =>
-    [
-      {
-        name: 'currentPassword',
-        label: t('auth.changePassword.currentPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.currentPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.currentPasswordPlaceholder'),
-          autocomplete: 'current-password',
-        },
-      },
-      {
-        name: 'newPassword',
-        label: t('auth.changePassword.newPassword'),
-        control: 'password',
-        description: t('auth.changePassword.passwordRule'),
-        rule: passwordSchema.value,
-        props: {
-          placeholder: t('auth.changePassword.newPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-      {
-        name: 'confirmPassword',
-        label: t('auth.changePassword.confirmPassword'),
-        control: 'password',
-        rule: z.string().min(1, t('auth.changePassword.confirmPasswordRequired')),
-        props: {
-          placeholder: t('auth.changePassword.confirmPasswordPlaceholder'),
-          autocomplete: 'new-password',
-        },
-      },
-    ] as const satisfies readonly FormField<PasswordFormValues>[],
-);
-
-const passwordRules = computed<readonly FormCrossRule<PasswordFormValues>[]>(() => [
-  {
-    id: 'confirmPasswordMatch',
-    dependencies: ['newPassword', 'confirmPassword'],
-    target: 'confirmPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.confirmPassword && values.newPassword !== values.confirmPassword
-        ? t('auth.changePassword.confirmPasswordMismatch')
-        : undefined,
-  },
-  {
-    id: 'newPasswordDifferent',
-    dependencies: ['currentPassword', 'newPassword'],
-    target: 'newPassword',
-    whenDependencyHiddenOrDisabled: 'skip',
-    validate: (values) =>
-      values.currentPassword && values.newPassword && values.currentPassword === values.newPassword
-        ? t('auth.changePassword.sameAsCurrent')
-        : undefined,
-  },
-]);
+const { passwordFields, passwordRules, loadPassword, submitPassword } = useChangePasswordForm();
+const passwordInitialValues = loadPassword();
 
 const effectivePermissionLabels = computed(() => {
   if (!user.value) return [];
@@ -226,12 +122,6 @@ const effectivePermissionLabels = computed(() => {
   }
   return user.value.permissions.map((grant) => `${grant.action}:${grant.subject}`);
 });
-
-function getActionLabel(action: string): string {
-  const key = `pages.system.auditLogs.actions.${action}`;
-  const translated = t(key);
-  return translated === key ? action : translated;
-}
 
 const avatarMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
@@ -285,14 +175,6 @@ async function handleSubmitProfile(values: ProfileFormValues) {
     email: values.email.trim() || null,
   });
   toast.success(t('auth.profile.success'));
-}
-
-async function handleSubmitPassword(values: PasswordFormValues) {
-  await session.changePassword({
-    currentPassword: values.currentPassword,
-    newPassword: values.newPassword,
-  });
-  toast.success(t('auth.changePassword.success'));
 }
 </script>
 
@@ -408,16 +290,13 @@ async function handleSubmitPassword(values: PasswordFormValues) {
       class="flex min-w-0 flex-1 flex-col gap-4 rounded-xl border border-border/60 bg-card p-5"
     >
       <Tabs :model-value="activeTab" activation-mode="manual" @update:model-value="selectSection">
-        <TabsList
-          :aria-label="t('nav.pages.profile')"
-          class="mb-4 flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-3"
-        >
+        <TabsList :aria-label="t('nav.pages.profile')" class="mb-4 gap-1.5 border-border/60 pb-3">
           <TabsTrigger
             v-for="section in sections"
             :key="section.tab"
             :value="section.tab"
             :disabled="editor?.isSubmitting"
-            class="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium hover:bg-accent focus-visible:ring-2 data-[state=active]:bg-secondary disabled:opacity-50"
+            class="h-8 gap-1.5 font-medium hover:bg-accent"
           >
             <component :is="section.icon" class="size-4" aria-hidden="true" />
             {{ t('pages.profile.tabs.' + section.tab) }}
@@ -458,154 +337,20 @@ async function handleSubmitPassword(values: PasswordFormValues) {
             :fields="passwordFields"
             :rules="passwordRules"
             :initial-values="passwordInitialValues"
-            :submit="handleSubmitPassword"
+            :submit="submitPassword"
           />
         </TabsContent>
 
         <!-- Tab 3: Online Devices -->
         <TabsContent value="devices" class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-foreground">
-                {{ t('pages.profile.tabs.devices') }}
-              </h3>
-              <p class="mt-1 text-xs text-muted-foreground">
-                {{ t('pages.profile.devicesDescription') }}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              class="gap-1.5"
-              :disabled="isMutating || !otherSessionsCount"
-              @click="revokeDialog?.ask({ kind: 'others', count: otherSessionsCount })"
-            >
-              <LogOut class="size-3.5" aria-hidden="true" />
-              <span>{{ t('pages.profile.revokeOtherDevices') }}</span>
-            </Button>
-          </div>
-
-          <div v-if="sessionsQuery.isPending.value" class="space-y-2">
-            <Skeleton v-for="idx in 3" :key="idx" class="h-16 w-full rounded-lg" />
-          </div>
-
-          <div
-            v-else-if="sessionsQuery.isError.value"
-            role="alert"
-            class="flex items-center justify-center gap-2 p-4 text-sm"
-          >
-            {{ t('form.loadFailed') }}
-            <Button
-              size="sm"
-              variant="outline"
-              :disabled="sessionsQuery.isFetching.value"
-              @click="sessionsQuery.refetch()"
-              >{{ t('common.retry') }}</Button
-            >
-          </div>
-          <ul v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
-            <li
-              v-for="item in sessionsQuery.data.value?.records ?? []"
-              :key="item.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0 space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="truncate text-sm font-medium text-foreground">
-                    {{ item.ipAddress || '127.0.0.1' }}
-                  </span>
-                  <Badge v-if="item.current" variant="default" class="text-[11px]">
-                    {{ t('pages.profile.currentDevice') }}
-                  </Badge>
-                  <Badge v-if="item.remember" variant="secondary" class="text-[11px]">
-                    {{ t('pages.profile.remembered') }}
-                  </Badge>
-                </div>
-                <p class="truncate text-xs text-muted-foreground">{{ item.userAgent }}</p>
-                <p class="font-mono text-[11px] text-muted-foreground">
-                  {{ t('pages.profile.lastActive', { time: formatDateTime(item.lastActiveAt) }) }}
-                </p>
-              </div>
-              <Button
-                v-if="!item.current"
-                variant="outline"
-                size="sm"
-                :disabled="isMutating"
-                @click="revokeDialog?.ask({ kind: 'single', id: item.id })"
-              >
-                {{ t('pages.profile.revokeDevice') }}
-              </Button>
-            </li>
-          </ul>
+          <ProfileDevicesTab />
         </TabsContent>
 
         <!-- Tab 4: Personal Security Activity -->
         <TabsContent value="activity" class="space-y-4">
-          <div>
-            <h3 class="text-sm font-semibold text-foreground">
-              {{ t('pages.profile.tabs.activity') }}
-            </h3>
-            <p class="mt-1 text-xs text-muted-foreground">
-              {{ t('pages.profile.activityDescription') }}
-            </p>
-          </div>
-
-          <div v-if="activityQuery.isPending.value" class="space-y-2">
-            <Skeleton v-for="idx in 4" :key="idx" class="h-14 w-full rounded-lg" />
-          </div>
-
-          <div
-            v-else-if="activityQuery.isError.value"
-            role="alert"
-            class="flex items-center justify-center gap-2 p-4 text-sm"
-          >
-            {{ t('form.loadFailed') }}
-            <Button
-              size="sm"
-              variant="outline"
-              :disabled="activityQuery.isFetching.value"
-              @click="activityQuery.refetch()"
-              >{{ t('common.retry') }}</Button
-            >
-          </div>
-          <p
-            v-else-if="!(activityQuery.data.value?.records.length ?? 0)"
-            class="rounded-lg border border-dashed border-border/60 py-10 text-center text-xs text-muted-foreground"
-          >
-            {{ t('pages.profile.emptyActivity') }}
-          </p>
-
-          <ul v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
-            <li
-              v-for="record in activityQuery.data.value?.records ?? []"
-              :key="record.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-medium text-foreground">
-                    {{ getActionLabel(record.action) }}
-                  </span>
-                  <Badge :variant="record.status === 'success' ? 'secondary' : 'destructive'">
-                    {{
-                      record.status === 'success'
-                        ? t('pages.system.auditLogs.statusSuccess')
-                        : t('pages.system.auditLogs.statusFailure')
-                    }}
-                  </Badge>
-                </div>
-                <p class="truncate text-xs text-muted-foreground">
-                  IP: {{ record.ipAddress || '—' }} · {{ record.targetLabel || record.targetType }}
-                </p>
-              </div>
-              <span class="shrink-0 font-mono text-xs text-muted-foreground">
-                {{ formatDateTime(record.createdAt) }}
-              </span>
-            </li>
-          </ul>
+          <ProfileActivityTab />
         </TabsContent>
       </Tabs>
     </section>
-    <RevokeSessionsDialog ref="revokeDialog" />
   </PageContainer>
 </template>

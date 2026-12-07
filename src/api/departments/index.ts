@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { apiClient } from '../auth';
+import { deleteResultSchema } from '../shared/results';
+import { apiClient } from '../client';
 import { userListResultSchema, type UserListResult } from '../users/contracts';
 import {
   departmentRecordSchema,
@@ -16,8 +16,6 @@ import {
 } from './contracts';
 
 export * from './contracts';
-
-const deleteResultSchema = z.object({ deleted: z.boolean() });
 
 export async function listDepartmentTree(
   options: { includeDisabled?: boolean } = {},

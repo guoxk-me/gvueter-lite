@@ -1,0 +1,42 @@
+/* AI modified: keep the example density and touch targets local to these four tables. */
+.structure-example section {
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+  gap: 14px;
+}
+.structure-example th,
+.structure-example td {
+  padding: 9.5px 13px;
+}
+.structure-example button,
+.structure-example input {
+  min-height: 44px;
+}
+.structure-example button[role='checkbox'] {
+  min-height: 16px;
+}
+.structure-example button[data-slot='field-clear'] {
+  min-height: 24px;
+}
+@media (max-width: 767px) {
+  .structure-example [data-slot='table-pagination'] {
+    padding-block: 8px;
+  }
+  .structure-example button[role='checkbox']::after {
+    top: calc(50% - 22px);
+    bottom: calc(50% - 22px);
+  }
+}
+@media (min-width: 768px) {
+  .structure-example button,
+  .structure-example input {
+    min-height: 32px;
+  }
+  .structure-example button[role='checkbox'] {
+    min-height: 16px;
+  }
+  .structure-example button[data-slot='field-clear'] {
+    min-height: 24px;
+  }
+}

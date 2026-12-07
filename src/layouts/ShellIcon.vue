@@ -18,7 +18,7 @@ import {
   Network,
   UserRound,
 } from '@lucide/vue';
-import type { ShellIcon } from '../router/routes';
+import type { ShellIcon } from '../router/page-meta';
 defineProps<{ name: ShellIcon }>();
 const icons = {
   jobs: CalendarClock,

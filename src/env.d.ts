@@ -4,3 +4,7 @@ declare module '*.vue' {
   const component: DefineComponent<{}, {}, unknown>;
   export default component;
 }
+
+interface ImportMetaEnv {
+  readonly VITE_WEBMCP_ENABLED?: string;
+}

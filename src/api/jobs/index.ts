@@ -1,4 +1,4 @@
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import {
   scheduledJobSchema,
   scheduledJobRunSchema,

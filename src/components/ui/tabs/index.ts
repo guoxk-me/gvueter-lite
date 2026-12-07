@@ -1,2 +1,5 @@
-// AI modified: Reka provides linked panels, focus management and arrow-key navigation.
-export { TabsRoot as Tabs, TabsList, TabsTrigger, TabsContent } from 'reka-ui';
+// AI modified: shared tabs keep the Reka interaction model and project styling together.
+export { default as Tabs } from './Tabs.vue';
+export { default as TabsList } from './TabsList.vue';
+export { default as TabsTrigger } from './TabsTrigger.vue';
+export { default as TabsContent } from './TabsContent.vue';

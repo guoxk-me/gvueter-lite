@@ -17,7 +17,7 @@ import type {
   SelectPaginatedOptionsSource,
 } from './types';
 
-export type AnySelectOptionsSource = SelectOptionsSource<
+type AnySelectOptionsSource = SelectOptionsSource<
   SelectOptionValue,
   unknown,
   unknown,
@@ -25,7 +25,7 @@ export type AnySelectOptionsSource = SelectOptionsSource<
   unknown
 >;
 
-export interface NormalizedSelectOption {
+interface NormalizedSelectOption {
   readonly key: string;
   readonly label: string;
   readonly value: SelectOptionValue;
@@ -81,7 +81,7 @@ function normalizeRawItem(
   return null;
 }
 
-export interface UseSelectOptionsParams {
+interface UseSelectOptionsParams {
   staticOptions: ComputedRef<readonly SelectOption<SelectOptionValue>[] | undefined>;
   optionsSource: ComputedRef<AnySelectOptionsSource | undefined>;
   formValues: ComputedRef<Readonly<Record<string, unknown>>>;

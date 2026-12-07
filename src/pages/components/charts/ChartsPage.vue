@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/ui/chart';
+import { ActivityChart, DistributionChart, ChartPeriod } from '@/components/chart';
 import { computed, ref } from 'vue';
 import { useAppI18n } from '@/locales';
 const { t } = useAppI18n();

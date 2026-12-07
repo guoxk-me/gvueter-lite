@@ -1,5 +1,14 @@
 import { expect, it } from 'vite-plus/test';
-import { dictColumns, dictImportSchema } from '@/types/table-import';
+import { z } from 'zod';
+const dictColumns = [
+  { key: 'value', label: '键值', english: 'Value' },
+  { key: 'label', label: '标签', english: 'Label' },
+];
+const dictImportSchema = z.object({
+  value: z.string().min(1),
+  label: z.string().min(1),
+  enabled: z.boolean().default(true),
+});
 import { inspectRows, readCsv } from './table-import';
 it('preserves BOM, escaped quotes and embedded newlines, including trailing empty cells', () => {
   expect(readCsv('\uFEFFlabel,value,remark\r\n"a""b",x,"line1\nline2"\r\nz,y,')).toEqual([

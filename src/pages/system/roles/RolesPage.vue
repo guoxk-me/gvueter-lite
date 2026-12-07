@@ -3,13 +3,13 @@ import { PageContainer } from '@/components/layout';
 
 import { formatDateTime } from '@/utils';
 
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
 import { Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { dataScopes, dataScopeSchema, type DataScope } from '@/types/data-scope';
+import { dataScopes, dataScopeSchema, type DataScope } from '@/api/shared/data-scope';
 import {
   departmentsQueryKeys,
   listDepartmentTree,
@@ -20,7 +20,6 @@ import {
   DataTable,
   TableRowActions,
   type DataTableColumn,
-  type DataTableHandle,
   type TableQuery,
   type TableRequest,
   type TableRowAction,
@@ -54,7 +53,6 @@ interface RoleFormValues {
 
 const { t } = useAppI18n();
 const runtime = useQueryRuntime();
-const tableRef = useTemplateRef<DataTableHandle<RoleRecord>>('tableRef');
 
 const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
@@ -153,20 +151,15 @@ const query = (request: TableRequest<RoleSearch, undefined>): TableQuery<RoleRec
     request.page,
     request.pageSize,
   ],
-  queryFn: async ({ signal }) => {
-    const result = await listRoles(
+  queryFn: ({ signal }) =>
+    listRoles(
       {
         keyword: request.search.keyword,
         page: request.page,
         pageSize: request.pageSize,
       },
       signal,
-    );
-    return {
-      records: result.records,
-      total: result.total,
-    };
-  },
+    ),
 });
 
 const isEditMode = computed(() => drawerContext.value.mode === 'edit');
@@ -310,7 +303,6 @@ async function invalidateRoles() {
   const ctx = runtime.identity.value?.context ?? '';
   await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.list(ctx) });
   await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.options(ctx) });
-  await tableRef.value?.refresh();
 }
 
 function rowActions(role: RoleRecord): readonly TableRowAction[] {
@@ -344,7 +336,6 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
 <template>
   <PageContainer as="div">
     <DataTable
-      ref="tableRef"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="system-roles"

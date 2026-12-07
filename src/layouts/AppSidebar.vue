@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 // AI modified: keep the brand aligned with the header while leaving the logo and menu area visually continuous.
 import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
-import { menuGroups, pageRoutes, type MenuGroup } from '../router/routes';
+import { menuGroups, pageRoutes, type MenuGroup } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import SidebarLink from './SidebarLink.vue';

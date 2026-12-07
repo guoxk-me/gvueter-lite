@@ -4,7 +4,8 @@ import { sessionSchema, type AccountSession, type SessionGateway } from '../api/
 import { ApiError } from '../http';
 import { createQueryRuntime } from '../query/runtime';
 import { AxiosError } from 'axios';
-import { apiClient, configureApiAuthBridge, listAuthSessions } from '../api/auth';
+import { apiClient, configureApiAuthBridge } from '../api/client';
+import { listAuthSessions } from '../api/auth';
 
 test('only the current request context can invalidate a session or refresh its permissions', async () => {
   const mismatch = vi.fn();

@@ -13,7 +13,7 @@ export interface TableUrlFieldCodec<V = unknown> {
   serialize?: (value: V) => string | undefined;
 }
 
-export type TableUrlFieldMap<S extends object> = {
+type TableUrlFieldMap<S extends object> = {
   readonly [K in keyof S & string]?: TableUrlFieldCodec<S[K]>;
 };
 

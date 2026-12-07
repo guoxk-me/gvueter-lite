@@ -1,54 +1,30 @@
 <script setup lang="ts">
+import AnnouncementPublishDrawer from './AnnouncementPublishDrawer.vue';
+import AnnouncementDetailDialog from './AnnouncementDetailDialog.vue';
 import { PageContainer } from '@/components/layout';
-
 import { formatDateTime } from '@/utils';
-
-import { computed, shallowRef, useTemplateRef } from 'vue';
-import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { z } from 'zod';
+import { computed, shallowRef } from 'vue';
+import { useQueryClient } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { Plus } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import {
   DataTable,
   TableRowActions,
   type DataTableColumn,
-  type DataTableHandle,
   type TableQuery,
   type TableRequest,
   type TableRowAction,
 } from '@/components/table';
-import {
-  FormDrawer,
-  type EditorContext,
-  type FormField,
-  type SelectPaginatedOptionsSource,
-} from '@/components/form';
+import { type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
-import { confirmWrite, writeFingerprint } from '@/query/confirmed-write';
-import { hasWriteReceipt } from '@/api/auth';
 import { useQueryRuntime } from '@/query/runtime';
-import {
-  departmentsQueryKeys,
-  listDepartmentTree,
-  toDepartmentTreeOptions,
-} from '@/api/departments';
-import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
+import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
 import {
   notificationQueryKeys,
   deleteAnnouncement,
   listAnnouncements,
-  listAnnouncementRecipients,
-  publishAnnouncement,
   type AnnouncementItem,
   type AnnouncementTargetScope,
 } from '@/api/notifications';
@@ -58,25 +34,13 @@ interface AnnouncementSearch {
   category: string | null;
 }
 
-interface AnnouncementFormValues {
-  title: string;
-  category: string;
-  targetScope: AnnouncementTargetScope;
-  targetRoleIds: string[];
-  targetDepartmentIds: string[];
-  targetUserIds: string[];
-  linkUrl: string;
-  content: string;
-}
-
 const { t } = useAppI18n();
 const queryClient = useQueryClient();
 const runtime = useQueryRuntime();
-const tableRef = useTemplateRef<DataTableHandle<AnnouncementItem>>('tableRef');
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const drawerOpen = shallowRef(false);
-const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
+
 // AI modified: keep the displayed announcement through the dialog's exit animation.
 const detailOpen = shallowRef(false);
 function showDetail(announcement: AnnouncementItem) {
@@ -85,98 +49,8 @@ function showDetail(announcement: AnnouncementItem) {
 }
 const activeDetail = shallowRef<AnnouncementItem | null>(null);
 
-const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
-  queryFn: ({ signal }) => listDictOptions('notice_type', signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-  staleTime: 5 * 60_000,
-});
-
-const departmentsQuery = useQuery({
-  queryKey: computed(() => [...departmentsQueryKeys.tree(authContextKey.value), 'enabled']),
-  queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-});
-
-const categoryOptions = computed(() =>
-  (noticeTypeDictQuery.data.value ?? []).map((opt) => ({
-    label: opt.label,
-    value: opt.value,
-  })),
-);
-
-const categoryMap = computed(() => {
-  const map = new Map<string, DictOption>();
-  for (const option of noticeTypeDictQuery.data.value ?? []) {
-    map.set(option.value, option);
-  }
-  return map;
-});
-
-type RecipientPage = Awaited<ReturnType<typeof listAnnouncementRecipients>>;
-function recipientOptions(
-  scope: 'roles' | 'users',
-): SelectPaginatedOptionsSource<
-  string,
-  AnnouncementFormValues,
-  RecipientPage['records'][number],
-  number,
-  RecipientPage
-> {
-  // Query the announcement-scoped directory only when the picker is used.
-  return {
-    mode: 'paginated',
-    remoteSearch: true,
-    query: ({ keyword }) => ({
-      queryKey: [...notificationQueryKeys.recipients(authContextKey.value), scope, keyword],
-      initialPageParam: 1,
-      queryFn: ({ pageParam, signal }) =>
-        listAnnouncementRecipients(scope, keyword, pageParam, signal),
-      getNextPageParam: (last, pages) => {
-        const loaded = pages.reduce((count, page) => count + page.records.length, 0);
-        return last.records.length > 0 && loaded < last.total ? pages.length + 1 : undefined;
-      },
-    }),
-  };
-}
-const roleRecipients = recipientOptions('roles');
-const userRecipients = recipientOptions('users');
-
-const departmentTreeOptions = computed(() =>
-  toDepartmentTreeOptions(departmentsQuery.data.value ?? []),
-);
-
-const scopeOptions = computed(() => [
-  { label: t('pages.system.announcements.scopes.all'), value: 'all' as const },
-  { label: t('pages.system.announcements.scopes.roles'), value: 'roles' as const },
-  { label: t('pages.system.announcements.scopes.departments'), value: 'departments' as const },
-  { label: t('pages.system.announcements.scopes.users'), value: 'users' as const },
-]);
-
-function getCategoryLabel(category: string): string {
-  return categoryMap.value.get(category)?.label ?? category;
-}
-
-function getCategoryBadgeVariant(
-  category: string,
-): 'default' | 'secondary' | 'destructive' | 'outline' {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'destructive') return 'destructive';
-  if (color === 'secondary') return 'secondary';
-  if (color === 'outline') return 'outline';
-  return 'default';
-}
-
-function getCategoryBadgeClass(category: string): string {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'success') {
-    return 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300';
-  }
-  if (color === 'warning') {
-    return 'border-amber-500/30 bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300';
-  }
-  return '';
-}
+const { categoryOptions, getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
+  useNoticeCategories(authContextKey);
 
 function getScopeLabel(scope: AnnouncementTargetScope): string {
   return t(`pages.system.announcements.scopes.${scope}`);
@@ -265,15 +139,14 @@ const query = (
   request: TableRequest<AnnouncementSearch, undefined>,
 ): TableQuery<AnnouncementItem> => ({
   queryKey: [
-    authContextKey.value,
-    ...notificationQueryKeys.announcements,
+    ...notificationQueryKeys.announcements(authContextKey.value),
     request.search.keyword.trim(),
     request.search.category ?? '',
     request.page,
     request.pageSize,
   ],
-  queryFn: async ({ signal }) => {
-    const result = await listAnnouncements(
+  queryFn: ({ signal }) =>
+    listAnnouncements(
       {
         keyword: request.search.keyword,
         category: request.search.category ?? undefined,
@@ -281,175 +154,23 @@ const query = (
         pageSize: request.pageSize,
       },
       signal,
-    );
-    return {
-      records: result.records,
-      total: result.total,
-    };
-  },
+    ),
 });
 
-const formFields = computed(
-  () =>
-    [
-      {
-        name: 'title',
-        label: t('pages.system.announcements.form.title'),
-        control: 'input',
-        rule: z
-          .string()
-          .trim()
-          .min(1, t('pages.system.announcements.validation.titleRequired'))
-          .max(120, t('pages.system.announcements.validation.titleMax')),
-        props: { placeholder: t('pages.system.announcements.form.titlePlaceholder') },
-      },
-      {
-        name: 'category',
-        label: t('pages.system.announcements.form.category'),
-        control: 'select',
-        rule: z.string().trim().min(1, t('pages.system.announcements.validation.categoryRequired')),
-        props: {
-          options: categoryOptions.value,
-          placeholder: t('pages.system.announcements.form.categoryPlaceholder'),
-        },
-      },
-      {
-        name: 'targetScope',
-        label: t('pages.system.announcements.form.scope'),
-        control: 'radio-group',
-        props: {
-          options: scopeOptions.value,
-          orientation: 'horizontal',
-        },
-      },
-      {
-        name: 'targetRoleIds',
-        label: t('pages.system.announcements.form.targetRoles'),
-        control: 'multi-select',
-        hidden: (values) => values.targetScope !== 'roles',
-        rule: z.array(z.string()).min(1, t('pages.system.announcements.validation.rolesRequired')),
-        submitWhenHidden: true,
-        props: {
-          optionsSource: roleRecipients,
-          searchable: true,
-        },
-      },
-      {
-        name: 'targetDepartmentIds',
-        label: t('pages.system.announcements.form.targetDepartments'),
-        control: 'tree-select',
-        hidden: (values) => values.targetScope !== 'departments',
-        rule: z
-          .array(z.string())
-          .min(1, t('pages.system.announcements.validation.departmentsRequired')),
-        submitWhenHidden: true,
-        props: {
-          nodes: departmentTreeOptions.value,
-          multiple: true,
-          placeholder: t('pages.system.announcements.form.targetDepartmentsPlaceholder'),
-        },
-      },
-      {
-        name: 'targetUserIds',
-        label: t('pages.system.announcements.form.targetUsers'),
-        control: 'multi-select',
-        hidden: (values) => values.targetScope !== 'users',
-        rule: z.array(z.string()).min(1, t('pages.system.announcements.validation.usersRequired')),
-        submitWhenHidden: true,
-        props: {
-          optionsSource: userRecipients,
-          searchable: true,
-        },
-      },
-      {
-        name: 'linkUrl',
-        label: t('pages.system.announcements.form.linkUrl'),
-        control: 'input',
-        rule: z
-          .string()
-          .trim()
-          .refine(
-            (val) => !val || val.startsWith('/'),
-            t('pages.system.announcements.validation.linkUrlInvalid'),
-          ),
-        props: { placeholder: t('pages.system.announcements.form.linkUrlPlaceholder') },
-      },
-      {
-        name: 'content',
-        label: t('pages.system.announcements.form.content'),
-        control: 'textarea',
-        rule: z
-          .string()
-          .trim()
-          .min(1, t('pages.system.announcements.validation.contentRequired'))
-          .max(5000, t('pages.system.announcements.validation.contentMax')),
-        props: {
-          rows: 5,
-          placeholder: t('pages.system.announcements.form.contentPlaceholder'),
-        },
-      },
-    ] as const satisfies readonly FormField<AnnouncementFormValues>[],
-);
-
-async function loadAnnouncementForm(): Promise<AnnouncementFormValues> {
-  return {
-    title: '',
-    category: 'announcement',
-    targetScope: 'all',
-    targetRoleIds: [],
-    targetDepartmentIds: [],
-    targetUserIds: [],
-    linkUrl: '',
-    content: '',
-  };
-}
-
-async function invalidateNotificationQueries() {
-  await queryClient.invalidateQueries({
-    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
-  });
-}
-
-function openCreateDrawer() {
-  drawerContext.value = { mode: 'create' };
-  drawerOpen.value = true;
-}
-
-async function handleSubmit(values: AnnouncementFormValues) {
-  const targetIds =
-    values.targetScope === 'roles'
-      ? values.targetRoleIds
-      : values.targetScope === 'departments'
-        ? values.targetDepartmentIds
-        : values.targetScope === 'users'
-          ? values.targetUserIds
-          : [];
-  const announcement = {
-    title: values.title.trim(),
-    category: values.category.trim(),
-    targetScope: values.targetScope,
-    targetIds: [...new Set(targetIds)].sort(),
-    linkUrl: values.linkUrl.trim() || null,
-    content: values.content.trim(),
-  };
-  await confirmWrite(
-    runtime,
-    'publish-announcement',
-    () => writeFingerprint(JSON.stringify(announcement)),
-    (id, context) => publishAnnouncement(announcement, id, context),
-    (id, context) => hasWriteReceipt('publish-announcement', id, context),
-  );
-  toast.success(t('pages.system.announcements.publishSuccess'));
-  await invalidateNotificationQueries();
-  await tableRef.value?.refresh();
+async function refreshAnnouncements() {
+  // AI modified: publishing and withdrawing affect every cached announcement filter and the recipient inbox.
+  const context = authContextKey.value;
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: notificationQueryKeys.announcements(context) }),
+    queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all(context) }),
+  ]);
 }
 
 async function handleDelete(row: AnnouncementItem) {
   try {
     await deleteAnnouncement(row.id);
     toast.success(t('pages.system.announcements.deleteSuccess'));
-    await invalidateNotificationQueries();
-    await tableRef.value?.refresh();
+    await refreshAnnouncements();
   } catch {
     toast.error(t('pages.system.announcements.deleteFailed'));
   }
@@ -484,7 +205,6 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
 <template>
   <PageContainer as="div">
     <DataTable
-      ref="tableRef"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="system-announcements"
@@ -500,7 +220,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       <template #toolbar>
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
           <p class="shrink-0 text-sm font-semibold">{{ t('nav.pages.announcements') }}</p>
-          <Button size="sm" class="gap-1.5" @click="openCreateDrawer">
+          <Button size="sm" class="gap-1.5" @click="drawerOpen = true">
             <Plus class="size-4" aria-hidden="true" />
             <span>{{ t('pages.system.announcements.publishButton') }}</span>
           </Button>
@@ -547,50 +267,19 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       </template>
     </DataTable>
 
-    <FormDrawer
+    <AnnouncementPublishDrawer
       v-model:open="drawerOpen"
-      :context="drawerContext"
-      :title="t('pages.system.announcements.drawerTitle')"
-      :description="t('pages.system.announcements.drawerDescription')"
-      :fields="formFields"
-      :load="loadAnnouncementForm"
-      :submit="handleSubmit"
+      :category-options="categoryOptions"
+      :on-published="refreshAnnouncements"
     />
-
-    <Dialog v-model:open="detailOpen">
-      <DialogContent v-if="activeDetail" class="sm:max-w-lg">
-        <DialogHeader>
-          <div class="mb-1 flex flex-wrap items-center gap-2">
-            <Badge
-              :variant="getCategoryBadgeVariant(activeDetail.category)"
-              :class="getCategoryBadgeClass(activeDetail.category)"
-            >
-              {{ getCategoryLabel(activeDetail.category) }}
-            </Badge>
-            <Badge variant="outline">{{ getScopeLabel(activeDetail.targetScope) }}</Badge>
-            <span class="text-xs text-muted-foreground">
-              {{
-                t('pages.system.announcements.detailReadStats', {
-                  read: activeDetail.readCount,
-                  total: activeDetail.recipientCount,
-                })
-              }}
-            </span>
-          </div>
-          <DialogTitle>{{ activeDetail.title }}</DialogTitle>
-          <DialogDescription>
-            {{ activeDetail.senderName }} · {{ formatDateTime(activeDetail.createdAt) }}
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          class="max-h-[60dvh] overflow-y-auto break-words whitespace-pre-wrap rounded-lg bg-muted/40 p-4 text-sm leading-relaxed text-foreground"
-        >
-          {{ activeDetail.content }}
-        </div>
-        <DialogFooter>
-          <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AnnouncementDetailDialog
+      v-if="activeDetail"
+      v-model:open="detailOpen"
+      :active-detail="activeDetail"
+      :category-label="getCategoryLabel(activeDetail.category)"
+      :category-class="getCategoryBadgeClass(activeDetail.category)"
+      :category-variant="getCategoryBadgeVariant(activeDetail.category)"
+      :scope-label="getScopeLabel(activeDetail.targetScope)"
+    />
   </PageContainer>
 </template>

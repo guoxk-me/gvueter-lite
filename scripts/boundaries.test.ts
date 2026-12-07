@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from 'vite-plus/test';
 import { parse } from 'vue/compiler-sfc';
+import ts from 'typescript';
 
 const cli = resolve('node_modules/dependency-cruiser/bin/dependency-cruiser.mjs');
 const config = resolve('dependency-cruiser.config.mjs');
@@ -34,6 +35,9 @@ test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violatio
   const check = checkFixture({
     'src/features/a/one.ts': 'export * from "../b/two"; export * from "../../pages/private";',
     'src/features/b/two.ts': 'export const two = 2;',
+    'src/pages/profile/index.ts':
+      'export * from "../system/users/private"; export * from "../home/card";',
+    'src/pages/home/card.ts': 'export const home = 1;',
     'src/pages/private.ts': 'export const privatePage = 1;',
     'src/utils/bad.ts': 'export * from "../features/a/one";',
     'src/api/users/index.ts': 'export type { Props } from "@/components/ui/props";',
@@ -45,6 +49,7 @@ test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violatio
     'src/components/table/Invalid.vue':
       '<script setup lang="ts">import type { User } from "@/pages/system/users/types"; defineProps<{ user: User }>();</script><template><p>Fixture</p></template>',
     'src/pages/system/users/types.ts': 'export interface User { id: string }',
+    'src/types/leak.ts': 'export * from "../api/users/requests";',
     'src/locales/bad.ts': 'export { users } from "@/api/users/requests";',
   });
   expect(check.status, check.stderr).toBeGreaterThan(0);
@@ -54,10 +59,15 @@ test('boundary CLI rejects alias, type-only, re-export, dynamic and SFC violatio
   for (const rule of [
     'features-not-pages-or-layouts',
     'feature-private',
+    'types-pure',
     'utils-pure',
     'page-private',
   ])
     expect(check.stdout).toContain(rule);
+  for (const target of ['src/pages/system/users/private.ts', 'src/pages/home/card.ts'])
+    expect(check.stdout).toContain(
+      'top-level-page-private: src/pages/profile/index.ts → ' + target,
+    );
   expect(check.stdout).toContain('Invalid.vue');
   expect(check.stdout).not.toContain('no-unresolved');
 }, 30_000);
@@ -66,8 +76,10 @@ test('boundary CLI accepts local page code, public UI and API transport contract
   const check = checkFixture({
     'src/features/a/one.ts': 'export * from "./two"; export * from "../../utils/helper";',
     'src/features/a/two.ts': 'export const two = 2;',
-    'src/utils/helper.ts': 'export * from "../types/pure";',
-    'src/types/pure.ts': 'export const pure = true;',
+    'src/pages/home/index.ts': 'export * from "./card";',
+    'src/pages/home/card.ts': 'export const home = 1;',
+    'src/utils/helper.ts': 'export type { Shared } from "../types/pure";',
+    'src/types/pure.ts': 'export interface Shared { id: string }',
     'src/pages/system/users/index.ts':
       'export { title } from "./private"; export { users } from "@/api/users";',
     'src/pages/system/users/private.ts': 'export const title = "users";',
@@ -80,6 +92,22 @@ test('boundary CLI accepts local page code, public UI and API transport contract
   });
   expect(check.status, check.stdout + check.stderr).toBe(0);
 }, 30_000);
+
+// AI modified: dependency rules cannot detect a runtime constant declared without imports.
+test('shared type modules erase completely at runtime', () => {
+  for (const filename of readdirSync('src/types', { recursive: true, encoding: 'utf8' })) {
+    if (!filename.endsWith('.ts')) continue;
+    const source = readFileSync(join('src/types', filename), 'utf8');
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        verbatimModuleSyntax: true,
+        removeComments: true,
+      },
+    });
+    expect(outputText.trim(), filename).toMatch(/^(?:export \{\};)?$/);
+  }
+});
 
 test('the production dependency graph satisfies the same rules', () => {
   expect(() =>

@@ -3,7 +3,7 @@ import { PageContainer } from '@/components/layout';
 
 import { formatDateTime } from '@/utils';
 
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { CheckCheck, ExternalLink } from '@lucide/vue';
@@ -22,7 +22,6 @@ import {
   DataTable,
   TableRowActions,
   type DataTableColumn,
-  type DataTableHandle,
   type TableQuery,
   type TableRequest,
   type TableRowAction,
@@ -30,7 +29,7 @@ import {
 import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
+import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
 import {
   deleteMyNotification,
   listMyNotifications,
@@ -52,7 +51,6 @@ const { t } = useAppI18n();
 const router = useRouter();
 const queryClient = useQueryClient();
 const runtime = useQueryRuntime();
-const tableRef = useTemplateRef<DataTableHandle<NotificationItem>>('tableRef');
 
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const markingAll = shallowRef(false);
@@ -61,58 +59,14 @@ const detailOpen = shallowRef(false);
 const activeDetail = shallowRef<NotificationItem | null>(null);
 // AI modified: share the header count across navigation, including fresh list-cache hits.
 const unreadQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, ...notificationQueryKeys.unreadCount]),
+  queryKey: computed(() => notificationQueryKeys.unreadCount(authContextKey.value)),
   queryFn: ({ signal }) => getUnreadNotificationCount(signal),
   enabled: computed(() => Boolean(authContextKey.value)),
 });
 const currentUnreadCount = computed(() => unreadQuery.data.value ?? 0);
 
-const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
-  queryFn: ({ signal }) => listDictOptions('notice_type', signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-  staleTime: 5 * 60_000,
-});
-
-const categoryOptions = computed(() =>
-  (noticeTypeDictQuery.data.value ?? []).map((opt) => ({
-    label: opt.label,
-    value: opt.value,
-  })),
-);
-
-const categoryMap = computed(() => {
-  const map = new Map<string, DictOption>();
-  for (const option of noticeTypeDictQuery.data.value ?? []) {
-    map.set(option.value, option);
-  }
-  return map;
-});
-
-function getCategoryLabel(category: string): string {
-  return categoryMap.value.get(category)?.label ?? category;
-}
-
-function getCategoryBadgeVariant(
-  category: string,
-): 'default' | 'secondary' | 'destructive' | 'outline' {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'destructive') return 'destructive';
-  if (color === 'secondary') return 'secondary';
-  if (color === 'outline') return 'outline';
-  return 'default';
-}
-
-function getCategoryBadgeClass(category: string): string {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'success') {
-    return 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300';
-  }
-  if (color === 'warning') {
-    return 'border-amber-500/30 bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300';
-  }
-  return '';
-}
+const { categoryOptions, getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
+  useNoticeCategories(authContextKey);
 
 const statusOptions = computed(() => [
   { label: t('notifications.tabs.all'), value: 'all' as const },
@@ -204,8 +158,7 @@ const query = (
   request: TableRequest<NotificationSearch, undefined>,
 ): TableQuery<NotificationItem> => ({
   queryKey: [
-    authContextKey.value,
-    ...notificationQueryKeys.list,
+    ...notificationQueryKeys.list(authContextKey.value),
     request.search.keyword.trim(),
     request.search.status,
     request.search.category ?? '',
@@ -232,7 +185,7 @@ const query = (
 
 async function invalidateNotificationQueries() {
   await queryClient.invalidateQueries({
-    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
+    queryKey: notificationQueryKeys.all(authContextKey.value),
   });
 }
 
@@ -252,7 +205,6 @@ async function handleMarkRead(row: NotificationItem, showSuccess = true) {
     if (generation !== runtime.generation.value) return;
     if (showSuccess) toast.success(t('notifications.markReadSuccess'));
     await invalidateNotificationQueries();
-    await tableRef.value?.refresh();
   } catch {
     if (generation === runtime.generation.value) toast.error(t('notifications.markReadFailed'));
   } finally {
@@ -267,7 +219,6 @@ async function handleMarkAllRead() {
     await markAllNotificationsAsRead();
     toast.success(t('notifications.markAllReadSuccess'));
     await invalidateNotificationQueries();
-    await tableRef.value?.refresh();
   } catch {
     toast.error(t('notifications.markAllReadFailed'));
   } finally {
@@ -280,7 +231,6 @@ async function handleDelete(row: NotificationItem) {
     await deleteMyNotification(row.id);
     toast.success(t('notifications.deleteSuccess'));
     await invalidateNotificationQueries();
-    await tableRef.value?.refresh();
   } catch {
     toast.error(t('notifications.deleteFailed'));
   }
@@ -326,7 +276,6 @@ function handleJumpToLink(linkUrl: string) {
 <template>
   <PageContainer as="div">
     <DataTable
-      ref="tableRef"
       fill-height
       class="min-w-0 rounded-xl bg-card text-[13px]"
       table-id="personal-notifications"

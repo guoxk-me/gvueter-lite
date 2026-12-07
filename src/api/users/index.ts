@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { apiClient } from '../auth';
+import { deleteResultSchema } from '../shared/results';
+import { apiClient } from '../client';
 import {
   adminUserSchema,
   createUserResultSchema,
@@ -15,8 +15,6 @@ import {
 } from './contracts';
 
 export * from './contracts';
-
-const deleteUserResultSchema = z.object({ deleted: z.boolean() });
 
 export async function listUsers(
   query: UserListQuery = {},
@@ -63,10 +61,13 @@ export async function resetUserPassword(id: string): Promise<ResetPasswordResult
 
 export async function deleteUser(id: string): Promise<{ deleted: boolean }> {
   return apiClient.delete(`/users/${encodeURIComponent(id)}`, {
-    schema: deleteUserResultSchema,
+    schema: deleteResultSchema,
   });
 }
 
 export const usersQueryKeys = {
   list: (context: string | undefined) => [context ?? '', 'system-users'] as const,
+  // AI modified: list writes also invalidate dashboard counts for the same account.
+  total: (context: string | undefined, enabledOnly = false) =>
+    [...usersQueryKeys.list(context), 'total', enabledOnly] as const,
 };

@@ -1,5 +1,6 @@
+import { deleteResultSchema } from '../shared/results';
 import { z } from 'zod';
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import {
   permissionCatalogItemSchema,
   roleListResultSchema,
@@ -15,7 +16,6 @@ import {
 export * from './contracts';
 
 const permissionCatalogListSchema = z.array(permissionCatalogItemSchema);
-const deleteRoleResultSchema = z.object({ deleted: z.boolean() });
 
 export async function listPermissionCatalog(
   signal?: AbortSignal,
@@ -60,12 +60,14 @@ export async function updateRole(id: string, input: UpdateRoleInput): Promise<Ro
 
 export async function deleteRole(id: string): Promise<{ deleted: boolean }> {
   return apiClient.delete(`/roles/${encodeURIComponent(id)}`, {
-    schema: deleteRoleResultSchema,
+    schema: deleteResultSchema,
   });
 }
 
 export const rolesQueryKeys = {
   list: (context: string | undefined) => [context ?? '', 'system-roles'] as const,
+  // AI modified: list writes also invalidate dashboard counts for the same account.
+  total: (context: string | undefined) => [...rolesQueryKeys.list(context), 'total'] as const,
   options: (context: string | undefined) => [context ?? '', 'system-roles-options'] as const,
   permissions: (context: string | undefined) => [context ?? '', 'permission-catalog'] as const,
 };

@@ -1,27 +1,20 @@
 <script setup lang="ts">
+import { pageRoutes } from '@/router/page-meta';
+import HomeQuickEntries, { type QuickEntry } from './HomeQuickEntries.vue';
+import HomeSessionsCard from './HomeSessionsCard.vue';
 import { dashboardQueryKeys } from '@/api/dashboard';
-
 import { PageContainer } from '@/components/layout';
-
-import { formatDateTime, summarizeUserAgent } from '@/utils';
-
-import { computed, shallowRef, useTemplateRef } from 'vue';
+import { formatDateTime } from '@/utils';
+import { computed, shallowRef } from 'vue';
 import DashboardCharts from './DashboardCharts.vue';
-import { pageRoutes } from '@/router/routes';
 import { RouterLink } from 'vue-router';
 import { useQuery } from '@tanstack/vue-query';
 import {
-  ArrowUpRight,
   Blocks,
-  FileText,
   KeyRound,
-  Laptop,
-  LogOut,
   MonitorSmartphone,
   RefreshCw,
   ShieldCheck,
-  Smartphone,
-  Table2,
   UserCheck,
   UsersRound,
 } from '@lucide/vue';
@@ -29,23 +22,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import RevokeSessionsDialog from '@/features/sessions/RevokeSessionsDialog.vue';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import { authQueryKeys, listAuthSessions } from '@/api/auth';
-import { listUsers } from '@/api/users';
-import { listRoles } from '@/api/roles';
-import type { RoutePermission } from '@/auth/permissions';
-
-interface QuickEntry {
-  to: string;
-  titleKey: string;
-  descriptionKey?: string;
-  icon: 'form' | 'table' | 'users' | 'roles' | 'components';
-  permission?: RoutePermission;
-}
+import { listUsers, usersQueryKeys } from '@/api/users';
+import { listRoles, rolesQueryKeys } from '@/api/roles';
 
 const { t } = useAppI18n();
 const session = useSession();
@@ -55,37 +38,6 @@ const account = computed(() => session.account.value);
 const user = computed(() => account.value?.user ?? null);
 const isSuperAdmin = computed(() => Boolean(user.value?.isSuperAdmin));
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
-
-const greetingKey = computed(() => {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'pages.home.greetingMorning';
-  if (hour < 18) return 'pages.home.greetingAfternoon';
-  return 'pages.home.greetingEvening';
-});
-
-const sessionsQuery = useQuery({
-  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
-  queryFn: ({ signal }) => listAuthSessions(signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-});
-
-const usersSummaryQuery = useQuery({
-  queryKey: computed(() => dashboardQueryKeys.users(authContextKey.value)),
-  queryFn: ({ signal }) => listUsers({ page: 1, pageSize: 1 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
-});
-
-const enabledUsersSummaryQuery = useQuery({
-  queryKey: computed(() => dashboardQueryKeys.enabledUsers(authContextKey.value)),
-  queryFn: ({ signal }) => listUsers({ enabledOnly: true, page: 1, pageSize: 1 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
-});
-
-const rolesSummaryQuery = useQuery({
-  queryKey: computed(() => dashboardQueryKeys.roles(authContextKey.value)),
-  queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 1 }, signal),
-  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
-});
 
 const allQuickEntries: readonly QuickEntry[] = [
   ...pageRoutes
@@ -146,15 +98,36 @@ const visibleQuickEntries = computed(() =>
   allQuickEntries.filter((entry) => session.can(entry.permission)),
 );
 
-const sessions = computed(() => sessionsQuery.data.value?.records ?? []);
-const otherSessionsCount = computed(() => sessions.value.filter((item) => !item.current).length);
+const greetingKey = computed(() => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'pages.home.greetingMorning';
+  if (hour < 18) return 'pages.home.greetingAfternoon';
+  return 'pages.home.greetingEvening';
+});
 
-const revokeDialog = useTemplateRef<InstanceType<typeof RevokeSessionsDialog>>('revokeDialog');
-const isMutating = computed(() => revokeDialog.value?.isBusy ?? false);
+const sessionsQuery = useQuery({
+  queryKey: computed(() => authQueryKeys.sessions(authContextKey.value)),
+  queryFn: ({ signal }) => listAuthSessions(signal),
+  enabled: computed(() => Boolean(authContextKey.value)),
+});
 
-function isMobileAgent(ua: string): boolean {
-  return /iphone|ipad|android|mobile/i.test(ua);
-}
+const usersSummaryQuery = useQuery({
+  queryKey: computed(() => usersQueryKeys.total(authContextKey.value)),
+  queryFn: ({ signal }) => listUsers({ page: 1, pageSize: 1 }, signal),
+  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
+});
+
+const enabledUsersSummaryQuery = useQuery({
+  queryKey: computed(() => usersQueryKeys.total(authContextKey.value, true)),
+  queryFn: ({ signal }) => listUsers({ enabledOnly: true, page: 1, pageSize: 1 }, signal),
+  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
+});
+
+const rolesSummaryQuery = useQuery({
+  queryKey: computed(() => rolesQueryKeys.total(authContextKey.value)),
+  queryFn: ({ signal }) => listRoles({ page: 1, pageSize: 1 }, signal),
+  enabled: computed(() => Boolean(authContextKey.value) && isSuperAdmin.value),
+});
 
 // AI modified: the toolbar stays busy until all dashboard queries have settled.
 const isRefreshing = shallowRef(false);
@@ -168,9 +141,9 @@ async function refreshDashboard() {
       dashboardQueryKeys.overview(context),
       ...(isSuperAdmin.value
         ? [
-            dashboardQueryKeys.users(context),
-            dashboardQueryKeys.enabledUsers(context),
-            dashboardQueryKeys.roles(context),
+            usersQueryKeys.total(context),
+            usersQueryKeys.total(context, true),
+            rolesQueryKeys.total(context),
           ]
         : []),
     ];
@@ -397,175 +370,15 @@ usePageRefresh(refreshDashboard);
     <!-- Main 2-column content area -->
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <div class="flex min-w-0 flex-col gap-5 lg:col-span-2">
-        <!-- Quick navigation -->
-        <section
-          class="rounded-xl border border-border/60 bg-card p-5"
-          :aria-label="t('pages.home.shortcuts.title')"
-        >
-          <div class="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-foreground">
-                {{ t('pages.home.shortcuts.title') }}
-              </h3>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                {{ t('pages.home.shortcuts.subtitle') }}
-              </p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <RouterLink
-              v-for="item in visibleQuickEntries"
-              :key="item.to"
-              :to="item.to"
-              class="group flex items-start gap-3 rounded-lg border border-border/60 bg-background/50 p-3.5 transition-colors hover:border-border hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <span
-                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
-              >
-                <UsersRound v-if="item.icon === 'users'" :size="17" aria-hidden="true" />
-                <ShieldCheck v-else-if="item.icon === 'roles'" :size="17" aria-hidden="true" />
-                <Table2 v-else-if="item.icon === 'table'" :size="17" aria-hidden="true" />
-                <Blocks v-else-if="item.icon === 'components'" :size="17" aria-hidden="true" />
-                <FileText v-else :size="17" aria-hidden="true" />
-              </span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-[13px] font-medium text-foreground">
-                    {{ t(item.titleKey) }}
-                  </span>
-                  <ArrowUpRight
-                    :size="14"
-                    class="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
-                    aria-hidden="true"
-                  />
-                </div>
-                <p
-                  v-if="item.descriptionKey"
-                  class="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground"
-                >
-                  {{ t(item.descriptionKey) }}
-                </p>
-              </div>
-            </RouterLink>
-          </div>
-        </section>
-
-        <!-- Active sessions / online devices -->
-        <section
-          class="rounded-xl border border-border/60 bg-card p-5"
-          :aria-label="t('pages.home.sessions.title')"
-        >
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-semibold text-foreground">
-                {{ t('pages.home.sessions.title') }}
-              </h3>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                {{ t('pages.home.sessions.subtitle') }}
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button v-if="isSuperAdmin" as-child variant="ghost" size="sm">
-                <RouterLink to="/system/sessions">
-                  {{ t('pages.home.sessions.manageAll') }}
-                  <ArrowUpRight :size="14" aria-hidden="true" />
-                </RouterLink>
-              </Button>
-              <Button
-                v-if="otherSessionsCount > 0"
-                variant="outline"
-                size="sm"
-                :disabled="isMutating"
-                @click="revokeDialog?.ask({ kind: 'others', count: otherSessionsCount })"
-              >
-                <LogOut :size="14" aria-hidden="true" />
-                {{ t('pages.home.sessions.revokeOthers') }}
-              </Button>
-            </div>
-          </div>
-
-          <div v-if="sessionsQuery.isPending.value" class="space-y-2.5">
-            <Skeleton class="h-14 w-full rounded-lg" />
-            <Skeleton class="h-14 w-full rounded-lg" />
-          </div>
-
-          <div
-            v-else-if="sessionsQuery.isError.value"
-            role="alert"
-            class="flex items-center justify-center gap-2 p-4 text-sm"
-          >
-            {{ t('form.loadFailed') }}
-            <Button
-              size="sm"
-              variant="outline"
-              :disabled="sessionsQuery.isFetching.value"
-              @click="sessionsQuery.refetch()"
-              >{{ t('common.retry') }}</Button
-            >
-          </div>
-          <div
-            v-else-if="sessions.length === 0"
-            class="py-6 text-center text-xs text-muted-foreground"
-          >
-            {{ t('pages.home.sessions.empty') }}
-          </div>
-
-          <ul v-else class="divide-y divide-border/60 rounded-lg border border-border/60">
-            <li
-              v-for="item in sessions"
-              :key="item.id"
-              class="flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
-            >
-              <div class="flex min-w-0 items-start gap-3">
-                <span
-                  class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                >
-                  <Smartphone v-if="isMobileAgent(item.userAgent)" :size="17" aria-hidden="true" />
-                  <Laptop v-else :size="17" aria-hidden="true" />
-                </span>
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="truncate text-[13px] font-medium text-foreground">
-                      {{
-                        summarizeUserAgent(item.userAgent, t('pages.home.sessions.unknownDevice'))
-                      }}
-                    </span>
-                    <Badge v-if="item.current" variant="default" class="text-[11px]">
-                      {{ t('pages.home.sessions.currentBadge') }}
-                    </Badge>
-                    <Badge v-if="item.remember" variant="outline" class="text-[11px]">
-                      {{ t('pages.home.sessions.rememberBadge') }}
-                    </Badge>
-                  </div>
-                  <p class="mt-1 text-xs text-muted-foreground">
-                    {{
-                      t('pages.home.sessions.meta', {
-                        ip: item.ipAddress || '—',
-                        lastActive: formatDateTime(
-                          item.lastActiveAt || undefined,
-                          undefined,
-                          'compact',
-                        ),
-                      })
-                    }}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                v-if="!item.current"
-                variant="ghost"
-                size="sm"
-                class="shrink-0 self-end text-destructive hover:text-destructive sm:self-center"
-                :disabled="isMutating"
-                @click="revokeDialog?.ask({ kind: 'single', id: item.id })"
-              >
-                {{ t('pages.home.sessions.revokeOne') }}
-              </Button>
-            </li>
-          </ul>
-        </section>
+        <HomeQuickEntries :entries="visibleQuickEntries" />
+        <HomeSessionsCard
+          :sessions="sessionsQuery.data.value?.records ?? []"
+          :is-pending="sessionsQuery.isPending.value"
+          :has-error="sessionsQuery.isError.value"
+          :is-fetching="sessionsQuery.isFetching.value"
+          :is-super-admin="isSuperAdmin"
+          @retry="sessionsQuery.refetch()"
+        />
       </div>
 
       <!-- Right column: Account & security summary -->
@@ -636,7 +449,5 @@ usePageRefresh(refreshDashboard);
         </section>
       </aside>
     </div>
-
-    <RevokeSessionsDialog ref="revokeDialog" />
   </PageContainer>
 </template>

@@ -107,14 +107,15 @@ async function confirmAction() {
 </script>
 
 <template>
-  <div data-slot="table-row-actions" class="inline-flex items-center gap-0.5 whitespace-nowrap">
+  <!-- AI modified: wrap actions within their column so buttons cannot extend the table scroll range. -->
+  <div data-slot="table-row-actions" class="inline-flex max-w-full flex-wrap items-center gap-0.5">
     <Button
       v-for="action in visibleActions"
       :key="action.id"
       type="button"
       variant="ghost"
       size="sm"
-      class="h-8 px-2 text-xs"
+      class="h-auto min-h-8 max-w-full px-2 text-xs whitespace-normal wrap-anywhere"
       :class="
         action.variant === 'destructive' &&
         'text-destructive hover:bg-destructive/10 hover:text-destructive'

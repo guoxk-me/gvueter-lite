@@ -163,6 +163,8 @@ test('new uncached query hides old rows; missing row IDs are explicit contract e
   await settled();
   expect(wrapper.text()).not.toContain('first');
   expect(wrapper.text()).toContain('正在加载');
+  const skeleton = wrapper.get('tbody[aria-hidden="true"] tr[data-slot="table-skeleton-row"]');
+  expect(skeleton.findAll('td')).toHaveLength(wrapper.findAll('thead th').length);
   finish({ records: [{ id: '', name: 'invalid' }], total: 1 });
   await settled();
   expect(wrapper.text()).toContain('表格行键缺失或非法');

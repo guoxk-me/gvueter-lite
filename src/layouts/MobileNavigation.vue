@@ -15,7 +15,7 @@ import { X } from '@lucide/vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { useOverlayFocus } from './use-overlay-focus';
-import type { MenuGroup } from '../router/routes';
+import type { MenuGroup } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 
 defineProps<{ isMobile: boolean; isModalOpen?: boolean }>();

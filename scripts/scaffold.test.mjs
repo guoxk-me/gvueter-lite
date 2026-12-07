@@ -46,7 +46,7 @@ function copyProject(source, destination) {
   }
   symlinkSync(resolve(source, 'node_modules'), join(destination, 'node_modules'), 'dir');
 }
-test('previews, generates and compiles the paired module, and cleans only a temporary copy', () => {
+test('previews, generates and compiles the paired module, and cleans only a temporary copy', async () => {
   const fixture = mkdtempSync(join(tmpdir(), 'gvueter-scaffold-'));
   const front = join(fixture, 'gvueter-lite');
   const back = join(fixture, 'gnester-lite');
@@ -69,7 +69,10 @@ test('previews, generates and compiles the paired module, and cleans only a temp
       '3100',
       '--apply',
     ]);
-    const routes = () => readFileSync(join(front, 'src/router/routes.ts'), 'utf8');
+    const routes = () =>
+      ['page-meta.ts', 'routes.ts']
+        .map((file) => readFileSync(join(front, 'src/router', file), 'utf8'))
+        .join('\n');
     const original = routes();
     const flags = [...feature, '--with-backend', '--apply-backend-wiring'];
     assert.match(run('gen-module', [...flags, '--dry-run']), /CreateProjectsTable/);
@@ -140,6 +143,14 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.ok(!existsSync(join(front, 'src/pages/system/contacts')));
     assert.doesNotMatch(routes(), /import\('\.\.\/pages\/components\//);
     assert.match(routes(), /ProjectsPage/);
+    // AI modified: a generated module must keep its navigation label after both cleanup modes.
+    for (const lang of ['zh-CN', 'en-US']) {
+      const locale = await import(join(front, 'src/locales/' + lang + '.ts'));
+      const messages = lang === 'zh-CN' ? locale.zhCN : locale.enUS;
+      assert.equal(messages.nav.pages.projects, '项目管理');
+      assert.ok(messages.pages.system);
+      for (const key of ['contacts', 'tables', 'forms']) assert.ok(!(key in messages.pages));
+    }
     assert.ok(!existsSync(join(front, 'src/pages/components/detail')));
     assert.ok(existsSync(join(front, 'src/components/descriptions/Descriptions.vue')));
     assert.match(routes(), /SystemMonitorPage/);

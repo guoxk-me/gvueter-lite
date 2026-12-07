@@ -1,4 +1,4 @@
-import { dataScopeSchema, type DataScope } from '@/types/data-scope';
+import { dataScopeSchema, type DataScope } from '@/api/shared/data-scope';
 import { z } from 'zod';
 import { permissionGrantSchema } from '../auth/contracts';
 

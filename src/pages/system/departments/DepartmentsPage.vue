@@ -1,35 +1,13 @@
 <script setup lang="ts">
 import { PageContainer } from '@/components/layout';
-
 import { formatInitial } from '@/utils';
-
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { z } from 'zod';
 import { toast } from 'vue-sonner';
-import {
-  ArrowDown,
-  ArrowUp,
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FolderInput,
-  LoaderCircle,
-  Network,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-  UserPlus,
-  UserX,
-} from '@lucide/vue';
+import { LoaderCircle, Pencil, Plus, UserPlus } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import {
   AlertDialog,
@@ -50,32 +28,24 @@ import {
   type TableRequest,
   type TableRowAction,
 } from '@/components/table';
-import {
-  FormDrawer,
-  type EditorContext,
-  type FormField,
-  type SelectPaginatedOptionsSource,
-} from '@/components/form';
+import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { useQueryRuntime } from '@/query/runtime';
-import { usersQueryKeys, type AdminUser, type UserListResult } from '@/api/users';
+import { usersQueryKeys, type AdminUser } from '@/api/users';
 import {
   departmentsQueryKeys,
-  collectSubtreeIds,
-  createDepartment,
   deleteDepartment,
   listDepartmentMembers,
   listDepartmentTree,
   reorderDepartment,
-  toDepartmentTreeOptions,
   transferDepartmentMembers,
-  updateDepartment,
   type DepartmentReorderDirection,
   type DepartmentTreeNode,
 } from '@/api/departments';
 import DepartmentMemberDialogs from './DepartmentMemberDialogs.vue';
-
+import DepartmentTreePanel from './DepartmentTreePanel.vue';
+import DepartmentFormDrawer from './DepartmentFormDrawer.vue';
 type SelectionView = 'all' | 'unassigned' | string;
 
 interface MemberSearch {
@@ -87,24 +57,6 @@ interface MemberQueryContext {
   readonly includeChildren: boolean;
 }
 
-interface DepartmentFormValues {
-  parentId: string | null;
-  code: string;
-  name: string;
-  leaderUserId: string | null;
-  sortOrder: number | null;
-  enabled: boolean;
-  description: string;
-}
-
-interface FlattenedDepartmentRow {
-  readonly node: DepartmentTreeNode;
-  readonly depth: number;
-  readonly hasChildren: boolean;
-  readonly isFirstSibling: boolean;
-  readonly isLastSibling: boolean;
-}
-
 const { t } = useAppI18n();
 const session = useSession();
 const runtime = useQueryRuntime();
@@ -114,16 +66,10 @@ const membersTableRef = useTemplateRef<DataTableHandle<AdminUser>>('membersTable
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const canManageDepartments = computed(() => session.ability.value.can('manage', 'Department'));
 
-const treeKeyword = shallowRef('');
 const selectedView = shallowRef<SelectionView>('all');
 const includeChildren = shallowRef(true);
-const collapsedIds = shallowRef<ReadonlySet<string>>(new Set());
-
-const drawerOpen = shallowRef(false);
-const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
-const editingDepartment = shallowRef<DepartmentTreeNode | null>(null);
-const presetParentId = shallowRef<string | null>(null);
 // AI modified: closing a modal keeps its target available through the exit animation.
+const editor = useTemplateRef('editor');
 const deleteOpen = shallowRef(false);
 const memberDialog = shallowRef<'add' | 'transfer' | 'move' | null>(null);
 const pendingDeleteDept = shallowRef<DepartmentTreeNode | null>(null);
@@ -149,32 +95,6 @@ const unassignedCountQuery = useQuery({
   enabled: computed(() => Boolean(authContextKey.value)),
 });
 
-// AI modified: a name-only legacy leader must remain distinguishable from explicitly clearing the field.
-const legacyLeaderChoice = ':existing-leader-name:';
-const leaderOptions = computed<
-  SelectPaginatedOptionsSource<string, DepartmentFormValues, AdminUser, number, UserListResult>
->(() => {
-  const department = editingDepartment.value;
-  const selectedLabels: Record<string, string> = {};
-  if (department?.leaderName)
-    selectedLabels[department.leaderUserId ?? legacyLeaderChoice] = department.leaderName;
-  return {
-    mode: 'paginated',
-    remoteSearch: true,
-    selectedLabels,
-    getOptionLabel: (user) => `${user.displayName} (${user.username})`,
-    getOptionValue: (user) => user.id,
-    query: ({ keyword }) => ({
-      queryKey: [...departmentsQueryKeys.leaders(authContextKey.value), keyword],
-      initialPageParam: 1,
-      queryFn: ({ pageParam, signal }) =>
-        listDepartmentMembers('all', { keyword, page: pageParam, pageSize: 20 }, signal),
-      getNextPageParam: (last, pages) =>
-        last.records.length && pages.length * 20 < last.total ? pages.length + 1 : undefined,
-    }),
-  };
-});
-
 const departmentMap = computed(() => {
   const map = new Map<string, DepartmentTreeNode>();
   const walk = (nodes: readonly DepartmentTreeNode[]) => {
@@ -187,205 +107,11 @@ const departmentMap = computed(() => {
   return map;
 });
 
-const allParentNodeIds = computed(() => {
-  const ids: string[] = [];
-  const walk = (nodes: readonly DepartmentTreeNode[]) => {
-    for (const node of nodes) {
-      if (node.children.length > 0) {
-        ids.push(node.id);
-        walk(node.children);
-      }
-    }
-  };
-  walk(treeQuery.data.value ?? []);
-  return ids;
-});
-
 const selectedDepartment = computed(() =>
   selectedView.value !== 'all' && selectedView.value !== 'unassigned'
     ? (departmentMap.value.get(selectedView.value) ?? null)
     : null,
 );
-
-const flattenedRows = computed<readonly FlattenedDepartmentRow[]>(() => {
-  const keyword = treeKeyword.value.trim().toLowerCase();
-  const rows: FlattenedDepartmentRow[] = [];
-
-  const matchesSelfOrDescendant = (node: DepartmentTreeNode): boolean => {
-    if (!keyword) return true;
-    const leaderText = node.leader
-      ? `${node.leader.displayName} ${node.leader.username}`
-      : node.leaderName;
-    if (
-      node.name.toLowerCase().includes(keyword) ||
-      node.code.toLowerCase().includes(keyword) ||
-      leaderText.toLowerCase().includes(keyword)
-    ) {
-      return true;
-    }
-    return node.children.some(matchesSelfOrDescendant);
-  };
-
-  const walk = (nodes: readonly DepartmentTreeNode[], depth: number) => {
-    nodes.forEach((node, index) => {
-      if (!matchesSelfOrDescendant(node)) return;
-      const hasChildren = node.children.length > 0;
-      rows.push({
-        node,
-        depth,
-        hasChildren,
-        isFirstSibling: index === 0,
-        isLastSibling: index === nodes.length - 1,
-      });
-      if (hasChildren && (keyword || !collapsedIds.value.has(node.id))) {
-        walk(node.children, depth + 1);
-      }
-    });
-  };
-
-  walk(treeQuery.data.value ?? [], 0);
-  return rows;
-});
-
-function toggleExpand(id: string) {
-  const next = new Set(collapsedIds.value);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  collapsedIds.value = next;
-}
-
-function expandAllNodes() {
-  collapsedIds.value = new Set();
-}
-
-function collapseAllNodes() {
-  collapsedIds.value = new Set(allParentNodeIds.value);
-}
-
-const disabledParentIds = computed<ReadonlySet<string>>(() => {
-  if (drawerContext.value.mode !== 'edit' || !editingDepartment.value) {
-    return new Set();
-  }
-  return collectSubtreeIds(editingDepartment.value);
-});
-
-const parentTreeOptions = computed(() =>
-  toDepartmentTreeOptions(treeQuery.data.value ?? [], disabledParentIds.value),
-);
-
-const isEditMode = computed(() => drawerContext.value.mode === 'edit');
-
-const formFields = computed(
-  () =>
-    [
-      {
-        name: 'parentId',
-        label: t('pages.system.departments.form.parent'),
-        control: 'tree-select',
-        props: {
-          nodes: parentTreeOptions.value,
-          nullable: true,
-          searchable: true,
-          placeholder: t('pages.system.departments.form.parentPlaceholder'),
-        },
-      },
-      {
-        name: 'code',
-        label: t('pages.system.departments.form.code'),
-        control: 'input',
-        disabled: () => isEditMode.value,
-        submitWhenDisabled: true,
-        rule: z
-          .string()
-          .trim()
-          .regex(/^[a-z][a-z0-9_-]{1,63}$/, t('pages.system.departments.form.codeRule')),
-        props: {
-          placeholder: t('pages.system.departments.form.codePlaceholder'),
-        },
-      },
-      {
-        name: 'name',
-        label: t('pages.system.departments.form.name'),
-        control: 'input',
-        rule: z
-          .string()
-          .trim()
-          .min(1, t('pages.system.departments.form.nameRequired'))
-          .max(64, t('pages.system.departments.form.nameMax')),
-        props: {
-          placeholder: t('pages.system.departments.form.namePlaceholder'),
-        },
-      },
-      {
-        name: 'leaderUserId',
-        label: t('pages.system.departments.form.leader'),
-        control: 'select',
-        props: {
-          optionsSource: leaderOptions.value,
-          searchable: true,
-          nullable: true,
-          placeholder: t('pages.system.departments.form.leaderPlaceholder'),
-        },
-      },
-      {
-        name: 'sortOrder',
-        label: t('pages.system.departments.form.sortOrder'),
-        control: 'number',
-      },
-      {
-        name: 'enabled',
-        label: t('pages.system.departments.form.enabled'),
-        control: 'switch',
-      },
-      {
-        name: 'description',
-        label: t('pages.system.departments.form.description'),
-        control: 'textarea',
-        props: {
-          rows: 3,
-          placeholder: t('pages.system.departments.form.descriptionPlaceholder'),
-        },
-      },
-    ] as const satisfies readonly FormField<DepartmentFormValues>[],
-);
-
-async function loadDepartmentForm(): Promise<DepartmentFormValues> {
-  if (drawerContext.value.mode === 'edit' && editingDepartment.value) {
-    const current = editingDepartment.value;
-    return {
-      parentId: current.parentId,
-      code: current.code,
-      name: current.name,
-      leaderUserId: current.leaderUserId ?? (current.leaderName ? legacyLeaderChoice : null),
-      sortOrder: current.sortOrder,
-      enabled: current.enabled,
-      description: current.description,
-    };
-  }
-  return {
-    parentId: presetParentId.value,
-    code: '',
-    name: '',
-    leaderUserId: null,
-    sortOrder: 10,
-    enabled: true,
-    description: '',
-  };
-}
-
-function openCreate(parentId: string | null = null) {
-  editingDepartment.value = null;
-  presetParentId.value = parentId;
-  drawerContext.value = { mode: 'create' };
-  drawerOpen.value = true;
-}
-
-function openEdit(node: DepartmentTreeNode) {
-  editingDepartment.value = node;
-  presetParentId.value = null;
-  drawerContext.value = { mode: 'edit', id: node.id };
-  drawerOpen.value = true;
-}
 
 async function invalidateDepartmentData(clearSelection = true) {
   // AI modified: a transfer changes membership, candidate lists and the department shown on user rows.
@@ -400,36 +126,6 @@ async function invalidateDepartmentData(clearSelection = true) {
   ];
   await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   if (clearSelection) membersTableRef.value?.clearSelection();
-  await membersTableRef.value?.refresh();
-}
-
-async function handleSubmit(values: DepartmentFormValues) {
-  if (drawerContext.value.mode === 'edit' && editingDepartment.value) {
-    await updateDepartment(editingDepartment.value.id, {
-      parentId: values.parentId,
-      name: values.name.trim(),
-      leaderUserId: values.leaderUserId === legacyLeaderChoice ? undefined : values.leaderUserId,
-      leaderName:
-        values.leaderUserId === legacyLeaderChoice ? editingDepartment.value.leaderName : '',
-      sortOrder: values.sortOrder ?? 0,
-      enabled: values.enabled,
-      description: values.description.trim(),
-    });
-    toast.success(t('pages.system.departments.messages.updated'));
-  } else {
-    await createDepartment({
-      parentId: values.parentId,
-      code: values.code.trim(),
-      name: values.name.trim(),
-      leaderUserId: values.leaderUserId ?? null,
-      leaderName: '',
-      sortOrder: values.sortOrder ?? 0,
-      enabled: values.enabled,
-      description: values.description.trim(),
-    });
-    toast.success(t('pages.system.departments.messages.created'));
-  }
-  await invalidateDepartmentData();
 }
 
 async function handleReorder(node: DepartmentTreeNode, direction: DepartmentReorderDirection) {
@@ -657,246 +353,22 @@ const tableHeading = computed(() => {
 
 <template>
   <PageContainer layout="split" as="div" class="max-w-none">
-    <!-- Left panel: Organization Tree -->
-    <section
-      class="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border/60 bg-card lg:w-80"
-      :aria-label="t('pages.system.departments.treeRegion')"
-    >
-      <div class="flex items-center justify-between gap-2 border-b border-border/60 px-3.5 py-3">
-        <div class="flex items-center gap-2">
-          <Network class="size-4 text-primary" aria-hidden="true" />
-          <h2 class="text-sm font-semibold text-foreground">
-            {{ t('pages.system.departments.treeTitle') }}
-          </h2>
-        </div>
-        <div class="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-7 text-muted-foreground"
-            :aria-label="t('pages.system.departments.expandAll')"
-            :title="t('pages.system.departments.expandAll')"
-            @click="expandAllNodes"
-          >
-            <ChevronsUpDown class="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-7 text-muted-foreground"
-            :aria-label="t('pages.system.departments.collapseAll')"
-            :title="t('pages.system.departments.collapseAll')"
-            @click="collapseAllNodes"
-          >
-            <ChevronsDownUp class="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            v-if="canManageDepartments"
-            size="sm"
-            variant="outline"
-            class="h-7 gap-1 px-2 text-xs"
-            @click="openCreate(null)"
-          >
-            <Plus class="size-3.5" aria-hidden="true" />
-            <span>{{ t('pages.system.departments.actions.createRoot') }}</span>
-          </Button>
-        </div>
-      </div>
-
-      <div class="space-y-1.5 border-b border-border/60 p-3">
-        <div class="relative">
-          <Search
-            class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            :model-value="treeKeyword"
-            :placeholder="t('pages.system.departments.treeSearchPlaceholder')"
-            class="h-8 pl-8 text-xs"
-            @update:model-value="treeKeyword = String($event)"
-          />
-        </div>
-        <Button
-          :variant="selectedView === 'all' ? 'secondary' : 'ghost'"
-          size="sm"
-          class="h-8 w-full justify-start gap-2 text-xs"
-          @click="selectedView = 'all'"
-        >
-          <Building2 class="size-3.5 text-muted-foreground" aria-hidden="true" />
-          <span>{{ t('pages.system.departments.allDepartments') }}</span>
-        </Button>
-        <Button
-          :variant="selectedView === 'unassigned' ? 'secondary' : 'ghost'"
-          size="sm"
-          class="h-8 w-full justify-start gap-2 text-xs"
-          @click="selectedView = 'unassigned'"
-        >
-          <UserX class="size-3.5 text-muted-foreground" aria-hidden="true" />
-          <span>{{ t('pages.system.departments.unassignedDepartments') }}</span>
-          <span
-            v-if="unassignedCountQuery.data.value !== undefined"
-            class="ml-auto font-mono text-[11px] text-muted-foreground"
-          >
-            {{ unassignedCountQuery.data.value }}
-          </span>
-        </Button>
-      </div>
-
-      <div class="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:thin]">
-        <div v-if="treeQuery.isPending.value && !treeQuery.isFetched.value" class="space-y-2 p-2">
-          <Skeleton v-for="idx in 4" :key="idx" class="h-9 w-full rounded-lg" />
-        </div>
-
-        <div
-          v-else-if="treeQuery.isError.value || treeQuery.isPending.value"
-          role="alert"
-          class="space-y-2 p-2 text-sm"
-        >
-          <p>{{ t('table.loadFailed') }}</p>
-          <Button
-            size="sm"
-            variant="outline"
-            :disabled="treeQuery.isFetching.value"
-            @click="treeQuery.refetch()"
-            >{{ t('common.retry') }}</Button
-          >
-        </div>
-        <p
-          v-else-if="!flattenedRows.length"
-          class="px-3 py-8 text-center text-xs text-muted-foreground"
-        >
-          {{ t('pages.system.departments.emptyTree') }}
-        </p>
-
-        <ul v-else class="space-y-1">
-          <li
-            v-for="{ node, depth, hasChildren, isFirstSibling, isLastSibling } in flattenedRows"
-            :key="node.id"
-            class="group flex items-center gap-0.5 rounded-lg pr-1 transition-colors"
-            :class="
-              selectedView === node.id
-                ? 'bg-secondary text-foreground'
-                : 'hover:bg-muted/60 text-foreground'
-            "
-            :style="{ paddingLeft: `${depth * 14 + 4}px` }"
-          >
-            <Button
-              v-if="hasChildren"
-              variant="ghost"
-              size="icon"
-              class="size-6 shrink-0 text-muted-foreground"
-              :aria-label="node.name"
-              @click="toggleExpand(node.id)"
-            >
-              <component
-                :is="collapsedIds.has(node.id) ? ChevronRight : ChevronDown"
-                class="size-3.5"
-                aria-hidden="true"
-              />
-            </Button>
-            <span v-else class="size-6 shrink-0" aria-hidden="true" />
-
-            <Button
-              variant="ghost"
-              size="sm"
-              class="h-8 min-w-0 flex-1 justify-start gap-1.5 px-1.5 text-left font-normal hover:bg-transparent"
-              @click="selectedView = node.id"
-            >
-              <span class="truncate text-xs font-medium">{{ node.name }}</span>
-              <Badge v-if="!node.enabled" variant="outline" class="h-4 px-1 text-[10px]">
-                {{ t('pages.system.departments.statusDisabled') }}
-              </Badge>
-              <span
-                class="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground"
-                :title="
-                  hasChildren
-                    ? t('pages.system.departments.countTooltip', {
-                        direct: node.userCount,
-                        total: node.totalUserCount ?? node.userCount,
-                      })
-                    : undefined
-                "
-              >
-                {{
-                  hasChildren && (node.totalUserCount ?? node.userCount) !== node.userCount
-                    ? `${node.userCount}/${node.totalUserCount}`
-                    : node.userCount
-                }}
-              </span>
-            </Button>
-
-            <div
-              v-if="canManageDepartments"
-              class="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
-            >
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-foreground"
-                :disabled="isFirstSibling || Boolean(isReorderingId)"
-                :aria-label="t('pages.system.departments.actions.moveUpLabel', { name: node.name })"
-                @click="handleReorder(node, 'up')"
-              >
-                <ArrowUp class="size-3" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-foreground"
-                :disabled="isLastSibling || Boolean(isReorderingId)"
-                :aria-label="
-                  t('pages.system.departments.actions.moveDownLabel', { name: node.name })
-                "
-                @click="handleReorder(node, 'down')"
-              >
-                <ArrowDown class="size-3" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-foreground"
-                :aria-label="
-                  t('pages.system.departments.actions.moveParentLabel', { name: node.name })
-                "
-                @click="openMove(node)"
-              >
-                <FolderInput class="size-3" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-foreground"
-                :aria-label="
-                  t('pages.system.departments.actions.addChildLabel', { name: node.name })
-                "
-                @click="openCreate(node.id)"
-              >
-                <Plus class="size-3" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-foreground"
-                :aria-label="t('pages.system.departments.actions.editLabel', { name: node.name })"
-                @click="openEdit(node)"
-              >
-                <Pencil class="size-3" aria-hidden="true" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="size-5 text-muted-foreground hover:text-destructive"
-                :aria-label="t('pages.system.departments.actions.deleteLabel', { name: node.name })"
-                @click="askDelete(node)"
-              >
-                <Trash2 class="size-3" aria-hidden="true" />
-              </Button>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </section>
-
+    <DepartmentTreePanel
+      v-model="selectedView"
+      :nodes="treeQuery.data.value ?? []"
+      :unassigned-count="unassignedCountQuery.data.value"
+      :can-manage-departments="canManageDepartments"
+      :is-reordering-id="isReorderingId"
+      @create="editor?.openCreate($event)"
+      @edit="editor?.openEdit($event)"
+      @move="openMove"
+      @remove="askDelete"
+      @reorder="handleReorder"
+      :is-loading="treeQuery.isPending.value && !treeQuery.isFetched.value"
+      :has-error="treeQuery.isError.value || treeQuery.isPending.value"
+      :is-fetching="treeQuery.isFetching.value"
+      @retry="treeQuery.refetch()"
+    />
     <!-- Right panel: Selected Department Summary & Members Table -->
     <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <div
@@ -962,11 +434,11 @@ const tableHeading = computed(() => {
             <UserPlus class="size-3.5" aria-hidden="true" />
             <span>{{ t('pages.system.departments.actions.addMembers') }}</span>
           </Button>
-          <Button size="sm" variant="outline" @click="openCreate(selectedDepartment.id)">
+          <Button size="sm" variant="outline" @click="editor?.openCreate(selectedDepartment.id)">
             <Plus class="size-3.5" aria-hidden="true" />
             <span>{{ t('pages.system.departments.actions.createChild') }}</span>
           </Button>
-          <Button size="sm" variant="outline" @click="openEdit(selectedDepartment)">
+          <Button size="sm" variant="outline" @click="editor?.openEdit(selectedDepartment)">
             <Pencil class="size-3.5" aria-hidden="true" />
             <span>{{ t('common.edit') }}</span>
           </Button>
@@ -1071,20 +543,12 @@ const tableHeading = computed(() => {
       </DataTable>
     </div>
 
-    <FormDrawer
-      v-model:open="drawerOpen"
-      :context="drawerContext"
-      :title="
-        isEditMode
-          ? t('pages.system.departments.drawer.editTitle')
-          : t('pages.system.departments.drawer.createTitle')
-      "
-      :description="t('pages.system.departments.drawer.description')"
-      :fields="formFields"
-      :load="loadDepartmentForm"
-      :submit="handleSubmit"
+    <DepartmentFormDrawer
+      ref="editor"
+      :auth-context-key="authContextKey"
+      :nodes="treeQuery.data.value ?? []"
+      :invalidate-department-data="invalidateDepartmentData"
     />
-
     <DepartmentMemberDialogs
       :active-dialog="memberDialog"
       :auth-context-key="authContextKey"

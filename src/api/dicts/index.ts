@@ -1,5 +1,6 @@
+import { deleteResultSchema } from '../shared/results';
 import { z } from 'zod';
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 import {
   dictItemListSchema,
   dictItemSchema,
@@ -22,22 +23,12 @@ import {
 export * from './contracts';
 
 const dictOptionsListSchema = z.array(dictOptionSchema);
-const deleteResultSchema = z.object({ deleted: z.boolean() });
 
 export async function listDictOptions(code: string, signal?: AbortSignal): Promise<DictOption[]> {
   return apiClient.get(`/dicts/options/${encodeURIComponent(code)}`, {
     schema: dictOptionsListSchema,
     signal,
   });
-}
-
-// Reusable query descriptor compatible with TanStack Query & SchemaForm SelectListOptionsSource.
-export function createDictOptionsQuery(code: string, contextKey: string) {
-  return {
-    queryKey: [...dictsQueryKeys.options(contextKey), code] as const,
-    queryFn: ({ signal }: { signal?: AbortSignal }) => listDictOptions(code, signal),
-    staleTime: 60_000,
-  };
 }
 
 export async function listDictTypes(

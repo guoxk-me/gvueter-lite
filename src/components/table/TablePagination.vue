@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { useMediaQuery } from '@vueuse/core';
-import { Button } from '@/components/ui/button';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
 import {
   Select,
   SelectTrigger,
@@ -13,7 +19,7 @@ import {
 import TablePageJump from './TablePageJump.vue';
 import { useAppI18n } from '@/locales';
 
-const props = defineProps<{
+defineProps<{
   page: number;
   pageSize: number;
   pageCount: number;
@@ -36,16 +42,6 @@ const emit = defineEmits<{
 
 const { t } = useAppI18n();
 const isWidePager = useMediaQuery('(min-width: 640px)');
-
-type PageItem = number | 'ellipsis-start' | 'ellipsis-end';
-const visiblePageItems = computed<PageItem[]>(() => {
-  const count = props.pageCount;
-  const current = props.page;
-  if (count <= 5) return Array.from({ length: count }, (_, idx) => idx + 1);
-  if (current <= 3) return [1, 2, 3, 4, 'ellipsis-end', count];
-  if (current >= count - 2) return [1, 'ellipsis-start', count - 3, count - 2, count - 1, count];
-  return [1, 'ellipsis-start', current - 1, current, current + 1, 'ellipsis-end', count];
-});
 </script>
 
 <template>
@@ -94,53 +90,50 @@ const visiblePageItems = computed<PageItem[]>(() => {
             }}</SelectItem></SelectGroup
           ></SelectContent
         ></Select
-      ><Button
-        variant="ghost"
-        class="text-muted-foreground hover:bg-secondary hover:text-foreground"
-        :disabled="isFetching || isUnavailable || page <= 1"
-        @click="emit('goToPage', page - 1)"
-        >{{ t('table.pagination.prev') }}</Button
       >
-      <div
-        v-if="isWidePager"
-        class="flex items-center gap-1"
-        role="group"
+      <!-- AI modified: Reka computes the page range for both desktop and compact navigation. -->
+      <Pagination
+        class="mx-0 w-auto justify-start"
+        :page="page"
+        :total="Math.max(1, total)"
+        :items-per-page="pageSize"
+        :sibling-count="1"
+        show-edges
         :aria-label="t('table.pagination.navLabel')"
+        :disabled="isFetching || isUnavailable"
+        @update:page="emit('goToPage', $event)"
       >
-        <template v-for="item in visiblePageItems" :key="item">
-          <span
-            v-if="typeof item !== 'number'"
-            data-slot="pagination-ellipsis"
-            aria-hidden="true"
-            class="px-1 text-xs text-muted-foreground select-none"
-            >…</span
+        <PaginationContent v-slot="{ items }">
+          <PaginationPrevious
+            :aria-label="t('table.pagination.prev')"
+            :disabled="isFetching || isUnavailable || page <= 1"
+            >{{ t('table.pagination.prev') }}</PaginationPrevious
           >
-          <Button
-            v-else
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="min-w-7 px-2 text-xs"
-            :class="
-              item === page
-                ? 'bg-accent font-semibold text-accent-foreground hover:bg-accent'
-                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
-            "
-            :aria-label="t('table.pagination.pageNumberLabel', { page: item })"
-            :aria-current="item === page ? 'page' : undefined"
-            :disabled="isFetching || isUnavailable"
-            @click="emit('goToPage', item)"
-            >{{ item }}</Button
+          <template v-if="isWidePager">
+            <template
+              v-for="(item, index) in items"
+              :key="item.type === 'page' ? item.value : 'ellipsis-' + index"
+            >
+              <PaginationItem
+                v-if="item.type === 'page'"
+                :value="item.value"
+                :is-active="item.value === page"
+                :aria-label="t('table.pagination.pageNumberLabel', { page: item.value })"
+                :aria-current="item.value === page ? 'page' : undefined"
+                size="sm"
+                class="min-w-7 px-2"
+                >{{ item.value }}</PaginationItem
+              >
+              <PaginationEllipsis v-else :index="index" aria-hidden="true">…</PaginationEllipsis>
+            </template>
+          </template>
+          <PaginationNext
+            :aria-label="t('table.pagination.next')"
+            :disabled="isFetching || isUnavailable || page * pageSize >= total"
+            >{{ t('table.pagination.next') }}</PaginationNext
           >
-        </template>
-      </div>
-      <Button
-        variant="ghost"
-        class="text-muted-foreground hover:bg-secondary hover:text-foreground"
-        :disabled="isFetching || isUnavailable || page * pageSize >= total"
-        @click="emit('goToPage', page + 1)"
-        >{{ t('table.pagination.next') }}</Button
-      >
+        </PaginationContent>
+      </Pagination>
     </div>
   </div>
 </template>

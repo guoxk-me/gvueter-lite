@@ -37,16 +37,16 @@ export function useNotificationStream(runtime: QueryRuntime, enabled: boolean) {
           }
           const update = unreadUpdateSchema.safeParse(payload);
           if (!update.success) return;
-          const unreadKey = [context, ...notificationQueryKeys.unreadCount];
+          const unreadKey = notificationQueryKeys.unreadCount(context);
           void runtime.client.cancelQueries({ queryKey: unreadKey, exact: true });
           runtime.client.setQueryData(unreadKey, update.data.unreadCount);
           isConnected.value = true;
           attempt = 0;
           void runtime.client.invalidateQueries({
-            queryKey: [context, ...notificationQueryKeys.list],
+            queryKey: notificationQueryKeys.list(context),
           });
           void runtime.client.invalidateQueries({
-            queryKey: [context, ...notificationQueryKeys.popovers],
+            queryKey: notificationQueryKeys.popovers(context),
           });
           const latest = update.data.latest;
           if (latest && latest.id !== lastAnnouncement) {

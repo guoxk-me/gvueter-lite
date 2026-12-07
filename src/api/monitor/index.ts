@@ -1,6 +1,6 @@
 import { monitorSnapshotSchema } from './contracts';
 export * from './contracts';
-import { apiClient } from '../auth';
+import { apiClient } from '../client';
 export const getSystemMonitor = (signal?: AbortSignal) =>
   apiClient.get('/system/monitor', { schema: monitorSnapshotSchema, signal });
 

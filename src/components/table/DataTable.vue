@@ -3,7 +3,6 @@
   lang="ts"
   generic="T extends object, S extends object = Record<string, never>, C = undefined"
 >
-// AI modified: explicit imports expose dependencies to type and boundary checks.
 import {
   computed,
   nextTick,
@@ -16,27 +15,8 @@ import {
   watch,
   type VNodeChild,
 } from 'vue';
-
-import {
-  SchemaForm,
-  type FormField,
-  type FormHandle,
-  type NumberRangeValue,
-  type SubmitValues,
-} from '@/components/form';
-import { Button } from '@/components/ui/button';
-
-import { ChevronDown, ChevronUp, LoaderCircle, Minimize2, RefreshCw } from '@lucide/vue';
-import { useEventListener } from '@vueuse/core';
-import { useQuery } from '@tanstack/vue-query';
-import {
-  useTable,
-  tableFeatures,
-  rowPaginationFeature,
-  rowSortingFeature,
-  rowSelectionFeature,
-  type RowSelectionState,
-} from '@tanstack/vue-table';
+import { type FormField, type FormHandle, type SubmitValues } from '@/components/form';
+import { useTableFullscreen } from './use-table-fullscreen';
 import TableContent from './TableContent.vue';
 import TableColumnSettings from './TableColumnSettings.vue';
 import TableBatchActions from './TableBatchActions.vue';
@@ -44,87 +24,46 @@ import TableExport from './TableExport.vue';
 import TablePagination from './TablePagination.vue';
 import TableSearchSummary from './TableSearchSummary.vue';
 import { useColumnLayout } from './use-column-layout';
-import { acquireFullscreenScrollLock, releaseFullscreenScrollLock } from './fullscreen-lock';
-import { reorderIds, type DropSide } from './use-drag-reorder';
-import { readCellValue } from './table-cell';
-import { readField, writeField } from '@/components/form/field-path';
-import { inspectColumns, inspectRows } from './table-structure';
+import { useTableRows } from './use-table-rows';
+import { readField } from '@/components/form/field-path';
+import { inspectColumns } from './table-structure';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
-
 import type {
   DataTableColumn,
   DataTableHandle,
   TableDensity,
-  TableQuery,
+  DataTableProps,
   TableRequest,
   TableSort,
-  TableBatchAction,
   TableCommandOutcome,
-  TableUrlSyncAdapter,
 } from './types';
-const props = withDefaults(
-  defineProps<{
-    tableId: string;
-    errorRole?: 'alert' | 'status';
-    legacyTableIds?: readonly string[];
-    label?: string;
-    summaryLabel?: string;
-    query: (request: TableRequest<S, C>) => TableQuery<T>;
-    columns: readonly DataTableColumn<T>[];
-    searchFields?: readonly FormField<S>[];
-    searchDefaults?: S;
-    searchSummary?: boolean;
-    defaultSearchCollapsed?: boolean;
-    collapsedVisibleCount?: number;
-    emptyText?: string;
-    queryContext?: C;
-    queryEnabled?: boolean;
-    selectable?: boolean;
-    selectionBar?: boolean;
-    columnSettings?: boolean;
-    rowDraggable?: boolean;
-    showIndex?: boolean;
-    striped?: boolean;
-    bordered?: boolean;
-    highlightCurrentRow?: boolean;
-    currentRowId?: string | number | null;
-    exportable?: boolean;
-    batchActions?: readonly TableBatchAction<T>[];
-    urlSync?: TableUrlSyncAdapter<S>;
-    getRowId?: (row: T) => string | number;
-    isRowSelectable?: (row: T) => boolean;
-    // AI modified: structural options are opt-in; existing paginated tables keep their behavior.
-    getChildren?: (row: T) => readonly T[] | undefined;
-    getRowLabel?: (row: T) => string;
-    paginated?: boolean;
-    fillHeight?: boolean;
-    scrollHeight?: number;
-    stickyHeader?: boolean;
-    pageSize?: number;
-    pageSizeOptions?: readonly number[];
-  }>(),
-  {
-    queryEnabled: true,
-    selectable: false,
-    selectionBar: true,
-    columnSettings: true,
-    rowDraggable: false,
-    showIndex: false,
-    striped: false,
-    bordered: false,
-    highlightCurrentRow: false,
-    defaultSearchCollapsed: false,
-    collapsedVisibleCount: 3,
-    exportable: true,
-    paginated: true,
-    stickyHeader: undefined,
-    pageSize: 20,
-    pageSizeOptions: () => [10, 20, 50, 100],
-  },
-);
+import TableToolbar from './TableToolbar.vue';
+import TableSearchBar from './TableSearchBar.vue';
+import TableEmptyErrorState from './TableEmptyErrorState.vue';
+import { useTableSearchSummary } from './use-table-search-summary';
+import { useTableExportReader } from './use-table-export-reader';
+import { useTableRequest } from './use-table-request';
+const props = withDefaults(defineProps<DataTableProps<T, S, C>>(), {
+  queryEnabled: true,
+  selectable: false,
+  selectionBar: true,
+  columnSettings: true,
+  rowDraggable: false,
+  showIndex: false,
+  striped: false,
+  bordered: false,
+  highlightCurrentRow: false,
+  defaultSearchCollapsed: false,
+  collapsedVisibleCount: 3,
+  exportable: true,
+  paginated: true,
+  stickyHeader: undefined,
+  pageSize: 20,
+  pageSizeOptions: () => [10, 20, 50, 100],
+});
 const emit = defineEmits<{
   rowMove: [fromId: string, toId: string, orderedIds: readonly string[]];
   rowClick: [row: T, event: MouseEvent];
@@ -156,36 +95,13 @@ const cellSlotNames = computed(() =>
   Object.keys(slots).filter((name): name is `cell-${string}` => name.startsWith('cell-')),
 );
 const runtime = useQueryRuntime();
-const { t, locale } = useAppI18n();
+const { t } = useAppI18n();
 const isVisible = shallowRef(true);
 const searchRef = shallowRef<FormHandle | null>(null);
 const sectionRef = useTemplateRef<HTMLElement>('tableSection');
 const summaryRef = useTemplateRef<{ focus: () => void }>('searchSummary');
 const accessibleLabel = computed(() => props.label || props.tableId);
-const searchConfig = { defaults: copySnapshot(props.searchDefaults ?? ({} as S)) };
-function mergeSyncedSearch(base: S, incoming?: Partial<S>, allowedKeys?: readonly string[]): S {
-  const next = copySnapshot(base);
-  if (!incoming) return next;
-  const keys = allowedKeys ?? Object.keys(incoming);
-  for (const key of keys) {
-    const value = readField(incoming, key);
-    if (value !== undefined) writeField(next, key, value);
-  }
-  return next;
-}
-const initialUrlState = props.urlSync?.initialState;
-const request = shallowRef<TableRequest<S, C>>({
-  search: mergeSyncedSearch(
-    searchConfig.defaults,
-    initialUrlState?.search,
-    props.urlSync?.syncedSearchKeys,
-  ),
-  context: copySnapshot(props.queryContext),
-  page: initialUrlState?.page ?? 1,
-  pageSize: initialUrlState?.pageSize ?? props.pageSize,
-  sort: initialUrlState?.sort ? copySnapshot(initialUrlState.sort) : null,
-} as TableRequest<S, C>);
-const selection = shallowRef<RowSelectionState>({});
+
 const internalCurrentRowId = shallowRef<string | number | null>(null);
 const activeCurrentRowId = computed(() =>
   props.currentRowId !== undefined ? props.currentRowId : internalCurrentRowId.value,
@@ -193,6 +109,25 @@ const activeCurrentRowId = computed(() =>
 let alive = true;
 let command = 0;
 let initialFormSynced = false;
+const {
+  searchConfig,
+  mergeSyncedSearch,
+  request,
+  options,
+  canRead,
+  enabled,
+  resource,
+  records,
+  total,
+  updateRequest,
+  waitForQuery,
+} = useTableRequest<T, S, C>(
+  props,
+  runtime,
+  isVisible,
+  () => alive,
+  () => command,
+);
 watch(searchRef, (form) => {
   if (!form || initialFormSynced || !props.urlSync) return;
   initialFormSynced = true;
@@ -201,31 +136,6 @@ watch(searchRef, (form) => {
     if (current !== undefined) form.syncField(key, current);
   }
 });
-const options = computed(() => props.query(copySnapshot(request.value)));
-const canRead = computed(
-  () =>
-    Boolean(runtime.identity.value) &&
-    props.queryEnabled &&
-    (!props.urlSync || props.urlSync.ready.value) &&
-    options.value.enabled !== false,
-);
-const enabled = computed(() => canRead.value && isVisible.value);
-const resource = useQuery(
-  computed(() => ({ ...options.value, enabled: enabled.value, placeholderData: undefined })),
-  runtime.client,
-);
-const records = computed(() => (canRead.value ? (resource.data.value?.records ?? []) : []));
-const total = computed(() => (canRead.value ? (resource.data.value?.total ?? 0) : 0));
-function rowId(row: T): string | number {
-  const id: unknown = props.getRowId ? props.getRowId(row) : 'id' in row ? row.id : undefined;
-  if (
-    (typeof id !== 'string' && typeof id !== 'number') ||
-    id === '' ||
-    (typeof id === 'number' && !Number.isFinite(id))
-  )
-    throw new Error(t('table.errors.missingRowKey'));
-  return id;
-}
 // AI modified: validate the source before applying saved visibility so a hidden column cannot mask an invalid definition.
 const columnDefinitions = computed(() => {
   try {
@@ -271,95 +181,10 @@ const effectiveCollapsedCount = computed(() => Math.max(1, props.collapsedVisibl
 const canCollapseSearch = computed(
   () => (props.searchFields?.length ?? 0) > effectiveCollapsedCount.value,
 );
-const isFullscreen = shallowRef(false);
-const fullscreenLockId = Symbol('table-fullscreen');
-let previousFullscreenFocus: HTMLElement | null = null;
-function setFullscreenScrollLock(locked: boolean) {
-  if (locked) acquireFullscreenScrollLock(fullscreenLockId);
-  else releaseFullscreenScrollLock(fullscreenLockId);
-}
-function restoreBodyOverflow() {
-  releaseFullscreenScrollLock(fullscreenLockId);
-}
-function focusableInside(container: HTMLElement): HTMLElement[] {
-  const selector =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
-    (element) =>
-      element.offsetParent !== null ||
-      getComputedStyle(element).position === 'fixed' ||
-      element === document.activeElement,
-  );
-}
-function trapFullscreenFocus(event: KeyboardEvent) {
-  if (!isFullscreen.value || !sectionRef.value) return;
-  const active = document.activeElement;
-  if (
-    active instanceof HTMLElement &&
-    active.closest(
-      '[role="dialog"]:not([data-fullscreen="true"]), [data-reka-popper-content-wrapper]',
-    )
-  )
-    return;
-  const focusables = focusableInside(sectionRef.value);
-  if (!focusables.length) {
-    event.preventDefault();
-    sectionRef.value.focus();
-    return;
-  }
-  const first = focusables[0]!;
-  const last = focusables[focusables.length - 1]!;
-  if (event.shiftKey) {
-    if (active === first || active === sectionRef.value || !sectionRef.value.contains(active)) {
-      event.preventDefault();
-      last.focus();
-    }
-  } else if (active === last || !sectionRef.value.contains(active)) {
-    event.preventDefault();
-    first.focus();
-  }
-}
 const effectiveStickyHeader = computed(
   () => props.stickyHeader ?? Boolean(props.fillHeight || props.scrollHeight),
 );
-function toggleFullscreen() {
-  isFullscreen.value = !isFullscreen.value;
-}
-watch(isFullscreen, (active) => {
-  if (typeof document === 'undefined') return;
-  if (active) {
-    const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    previousFullscreenFocus =
-      current && !current.closest('[role="dialog"]')
-        ? current
-        : (sectionRef.value?.querySelector<HTMLElement>(
-            '[data-slot="table-view-settings-trigger"]',
-          ) ?? null);
-    setFullscreenScrollLock(true);
-    void nextTick(() => sectionRef.value?.focus());
-  } else {
-    setFullscreenScrollLock(false);
-    const target = previousFullscreenFocus?.isConnected
-      ? previousFullscreenFocus
-      : (sectionRef.value?.querySelector<HTMLElement>(
-          '[data-slot="table-view-settings-trigger"]',
-        ) ?? null);
-    previousFullscreenFocus = null;
-    if (target?.isConnected) void nextTick(() => target.focus());
-  }
-});
-useEventListener('keydown', (event: KeyboardEvent) => {
-  if (
-    event.key === 'Escape' &&
-    !event.defaultPrevented &&
-    isFullscreen.value &&
-    !document.querySelector(
-      '[role="dialog"]:not([data-fullscreen="true"]), [role="alertdialog"], [role="listbox"], [data-reka-popper-content-wrapper]',
-    )
-  ) {
-    isFullscreen.value = false;
-  }
-});
+const { isFullscreen, toggleFullscreen, trapFullscreenFocus } = useTableFullscreen(sectionRef);
 function revealInvalidSearchField(fieldName?: string) {
   if (!isSearchVisible.value) isSearchVisible.value = true;
   if (!isSearchCollapsed.value || !canCollapseSearch.value) return;
@@ -369,10 +194,6 @@ function revealInvalidSearchField(fieldName?: string) {
   if (index < 0 || index >= effectiveCollapsedCount.value) {
     isSearchCollapsed.value = false;
   }
-}
-const customRowOrder = shallowRef<readonly string[]>([]);
-function resetRowOrder() {
-  customRowOrder.value = [];
 }
 function resetLayout() {
   resetColumnLayout();
@@ -386,145 +207,48 @@ const displayedColumns = computed(() =>
     ? inspectColumns(presentation.value.columns)
     : columnDefinitions.value,
 );
-const structure = computed(() => {
-  try {
-    return { rows: inspectRows(records.value, rowId, props.getChildren), error: '' };
-  } catch (error) {
-    return {
-      rows: [],
-      error: error instanceof Error ? error.message : t('table.errors.invalidRows'),
-    };
-  }
-});
-const contractError = computed(() => columnDefinitions.value.error || structure.value.error);
 const leafColumns = computed(() => columnDefinitions.value.leaves);
 const treeColumnId = computed(() => (props.getChildren ? leafColumns.value[0]?.id : undefined));
-const safeRecords = computed(() =>
-  contractError.value ? [] : structure.value.rows.map((row) => row.record),
-);
-const hasSelectableRows = computed(() =>
-  safeRecords.value.some((row) => props.isRowSelectable?.(row) ?? true),
-);
-const expandedIds = shallowRef<ReadonlySet<string>>(new Set());
-const orderedRows = computed(() => {
-  const base = structure.value.rows;
-  if (!props.rowDraggable || props.getChildren || !customRowOrder.value.length) return base;
-  const rank = new Map(customRowOrder.value.map((id, index) => [id, index]));
-  return [...base].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+const {
+  rowId,
+  contractError,
+  safeRecords,
+  hasSelectableRows,
+  expandedIds,
+  orderedRecords,
+  visibleRows,
+  moveRow,
+  toggleExpanded,
+  expandAll,
+  collapseAll,
+  selectedRows,
+  selectedIds,
+  selectedDescendants,
+  canExpandAll,
+  canCollapseAll,
+  table,
+  clearSelection,
+  resetRowOrder,
+  retainSelectedRows,
+} = useTableRows<T, S, C>(props, {
+  records,
+  total,
+  request,
+  leafColumns,
+  columnError: () => columnDefinitions.value.error,
+  hasDetails: () => Boolean(slots['row-detail']),
+  isFetching: () => enabled.value && resource.isFetching.value,
+  hasData: () => Boolean(resource.data.value),
+  queryKey: () => snapshotKey(options.value.queryKey),
+  hasAppliedSearch: () => snapshotKey(request.value.search) !== snapshotKey(searchConfig.defaults),
+  onMove: (fromId, toId, ids) => emit('rowMove', fromId, toId, ids),
 });
-const orderedRecords = computed(() => orderedRows.value.map((row) => row.record));
-const visibleRows = computed(() =>
-  orderedRows.value.filter((row) => row.ancestors.every((id) => expandedIds.value.has(id))),
-);
-function moveRow(fromId: string, toId: string, side?: DropSide) {
-  if (!props.rowDraggable || props.getChildren) return;
-  const ids = visibleRows.value.map((row) => row.id);
-  const next = reorderIds(ids, fromId, toId, side);
-  if (!next) return;
-  customRowOrder.value = next;
-  emit('rowMove', fromId, toId, next);
-}
-function toggleExpanded(id: string) {
-  const next = new Set(expandedIds.value);
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  expandedIds.value = next;
-}
-function expandAll() {
-  expandedIds.value = new Set(
-    structure.value.rows
-      .filter((row) => row.hasChildren || slots['row-detail'])
-      .map((row) => row.id),
-  );
-}
-function collapseAll() {
-  expandedIds.value = new Set();
-}
-const selectedRows = computed(() =>
-  orderedRecords.value.filter(
-    (row) => selection.value[String(rowId(row))] && (props.isRowSelectable?.(row) ?? true),
-  ),
-);
-const selectedIds = computed(() => selectedRows.value.map(rowId));
-// AI modified: derive branch hints and toolbar availability from current legal rows, including hidden descendants.
-const selectedDescendants = computed(() => {
-  const counts = new Map<string, number>();
-  const selected = new Set(selectedIds.value.map(String));
-  for (const row of structure.value.rows)
-    if (selected.has(row.id))
-      for (const ancestor of row.ancestors) counts.set(ancestor, (counts.get(ancestor) ?? 0) + 1);
-  return counts;
-});
-const canExpandAll = computed(
-  () =>
-    !isFetching.value &&
-    structure.value.rows.some(
-      (row) => (row.hasChildren || slots['row-detail']) && !expandedIds.value.has(row.id),
-    ),
-);
-const canCollapseAll = computed(() => !isFetching.value && expandedIds.value.size > 0);
-const columns = computed(() =>
-  leafColumns.value.map((column) => ({
-    id: column.id,
-    header: column.title,
-    accessorFn: (row: T) => readCellValue(column, row),
-    enableSorting: Boolean(column.sortField),
-  })),
-);
-// AI modified: TanStack owns row/column mechanics while all query changes pass one coordinator.
-const features = tableFeatures({ rowPaginationFeature, rowSortingFeature, rowSelectionFeature });
-const table = useTable<typeof features, T>({
-  features,
-  columns,
-  data: safeRecords,
-  getRowId: (row) => String(rowId(row)),
-  manualPagination: true,
-  manualSorting: true,
-  autoResetPageIndex: false,
-  rowCount: total,
-  enableRowSelection: (row) => props.selectable && (props.isRowSelectable?.(row.original) ?? true),
-  state: computed(() => ({
-    pagination: { pageIndex: request.value.page - 1, pageSize: request.value.pageSize },
-    rowSelection: selection.value,
-    sorting: request.value.sort
-      ? [
-          {
-            id:
-              leafColumns.value.find((column) => column.sortField === request.value.sort?.field)
-                ?.id ?? '',
-            desc: request.value.sort.direction === 'desc',
-          },
-        ]
-      : [],
-  })),
-  onRowSelectionChange: (update) => {
-    selection.value = typeof update === 'function' ? update(selection.value) : update;
-  },
-});
-function clearSelection(ids?: readonly (string | number)[]) {
-  if (!ids) {
-    selection.value = {};
-    return;
-  }
-  const remaining = { ...selection.value };
-  for (const id of ids) delete remaining[String(id)];
-  selection.value = remaining;
-}
 function apply(patch: Partial<TableRequest<S, C>>, syncUrl = true) {
   command++;
   clearSelection();
   collapseAll();
   resetRowOrder();
-  const next = { ...request.value, ...copySnapshot(patch) };
-  request.value = next;
-  if (syncUrl && props.urlSync) {
-    props.urlSync.write({
-      search: copySnapshot(next.search),
-      page: next.page,
-      pageSize: next.pageSize,
-      sort: next.sort ? copySnapshot(next.sort) : null,
-    });
-  }
+  updateRequest(patch, syncUrl);
 }
 function handleRowClick(row: T, event: MouseEvent) {
   if (props.highlightCurrentRow) {
@@ -564,23 +288,6 @@ watch(
     }
   },
 );
-async function waitForQuery(run: number, force = false): Promise<TableCommandOutcome> {
-  await nextTick();
-  if (!alive || !enabled.value) return { status: 'not-executed' };
-  if (run !== command) return { status: 'superseded' };
-  // AI modified: join the observer's new-key request instead of issuing a second fast request.
-  if (force) await resource.refetch({ cancelRefetch: false });
-  else if (resource.isFetching.value) {
-    try {
-      await runtime.client.fetchQuery(options.value);
-    } catch {
-      /* QueryCache owns final feedback. */
-    }
-  }
-  if (!alive || !enabled.value) return { status: 'not-executed' };
-  if (run !== command) return { status: 'superseded' };
-  return { status: resource.isError.value ? 'failed' : 'success' };
-}
 async function applySearch(search: SubmitValues<S, readonly FormField<S>[]>) {
   const previousKey = snapshotKey(options.value.queryKey);
   apply({ search: copySnapshot(search) as S, page: 1 });
@@ -706,25 +413,9 @@ watch(
   () => [resource.data.value, resource.dataUpdatedAt.value, resource.isFetching.value],
   () => {
     if (!enabled.value || resource.isFetching.value || resource.isError.value) return;
-    selection.value = Object.fromEntries(selectedIds.value.map((id) => [String(id), true]));
+    retainSelectedRows();
   },
 );
-// AI modified: new searches reveal matching ancestor paths; refresh only retains still-valid expansion IDs.
-let expandedQueryKey = '';
-watch(records, () => {
-  const ids = new Set(structure.value.rows.map((row) => row.id));
-  expandedIds.value = new Set([...expandedIds.value].filter((id) => ids.has(id)));
-  if (resource.data.value) {
-    const queryKey = snapshotKey(options.value.queryKey);
-    if (
-      queryKey !== expandedQueryKey &&
-      props.getChildren &&
-      snapshotKey(request.value.search) !== snapshotKey(searchConfig.defaults)
-    )
-      expandAll();
-    expandedQueryKey = queryKey;
-  }
-});
 watch(contractError, (error) => {
   if (error) runtime.notify(error);
 });
@@ -733,12 +424,10 @@ onActivated(() => {
 });
 onDeactivated(() => {
   isVisible.value = false;
-  isFullscreen.value = false;
 });
 onBeforeUnmount(() => {
   alive = false;
   command++;
-  restoreBodyOverflow();
 });
 const isLoading = computed(() => enabled.value && resource.isLoading.value);
 const isFetching = computed(() => enabled.value && resource.isFetching.value);
@@ -782,163 +471,37 @@ const firstRecord = computed(() =>
 const lastRecord = computed(() =>
   safeRecords.value.length ? firstRecord.value + safeRecords.value.length - 1 : 0,
 );
-const hasAppliedSearch = computed(
-  () => snapshotKey(request.value.search) !== snapshotKey(searchConfig.defaults),
-);
-function isNumberRangeValue(value: unknown): value is NumberRangeValue {
-  return typeof value === 'object' && value !== null && 'min' in value && 'max' in value;
-}
-// AI modified: summaries describe submitted conditions and translate select, date-range and number-range values into localized text.
-function formatSearchConditionText(field: FormField<S>, current: unknown): string {
-  if (typeof current === 'boolean') return current ? t('common.yes') : t('common.no');
-  if (field.control === 'select') {
-    const separator = field.props.separator ?? '、';
-    const labelMap = new Map(
-      (field.props.options ?? []).map((option) =>
-        typeof option === 'string' ? [option, option] : [String(option.value), option.label],
-      ),
-    );
-    const items = Array.isArray(current)
-      ? current.map(String)
-      : field.props.multiple && typeof current === 'string'
-        ? current.split(separator).filter(Boolean)
-        : [String(current)];
-    return items.map((item) => labelMap.get(item) ?? item).join(t('common.separator'));
-  }
-  if (field.control === 'date-range' && typeof current === 'string') {
-    const [start, end] = current.split(' 至 ');
-    if (start && end) return `${start}${t('form.date.rangeSeparator')}${end}`;
-    return current;
-  }
-  if (field.control === 'number-range' && isNumberRangeValue(current)) {
-    const formatter = new Intl.NumberFormat(locale.value);
-    const prefix = field.props?.prefix ?? '';
-    const suffix = field.props?.suffix ?? '';
-    const formatBound = (value: number) => `${prefix}${formatter.format(value)}${suffix}`;
-    if (current.min !== null && current.max !== null) {
-      return `${formatBound(current.min)} ${t('form.numberRange.separator')} ${formatBound(current.max)}`;
-    }
-    if (current.min !== null) {
-      return t('form.numberRange.atLeast', { value: formatBound(current.min) });
-    }
-    if (current.max !== null) {
-      return t('form.numberRange.atMost', { value: formatBound(current.max) });
-    }
-    return '';
-  }
-  if (Array.isArray(current)) return current.map(String).join(t('common.separator'));
-  return String(current);
-}
-const searchConditions = computed(() =>
-  (props.searchFields ?? []).flatMap((field, fieldIndex) => {
-    const current = readField(request.value.search, field.name);
-    if (
-      current === undefined ||
-      snapshotKey(current) === snapshotKey(readField(searchConfig.defaults, field.name))
-    )
-      return [];
-    return [
-      {
-        name: field.name,
-        label: field.label,
-        fieldIndex,
-        text: formatSearchConditionText(field, current),
-      },
-    ];
-  }),
-);
-const hiddenAppliedSearchCount = computed(
-  () =>
-    searchConditions.value.filter(
-      (condition) => condition.fieldIndex >= effectiveCollapsedCount.value,
-    ).length,
-);
-function hasHiddenDraft(dirtyFieldNames: readonly string[]): boolean {
-  if (!dirtyFieldNames.length || !props.searchFields?.length) return false;
-  const dirtySet = new Set(dirtyFieldNames);
-  return props.searchFields.some(
-    (field, index) => index >= effectiveCollapsedCount.value && dirtySet.has(field.name),
-  );
-}
-async function clearAllSearchConditions(event: MouseEvent) {
-  if (isFetching.value || !enabled.value) return;
-  const trigger = event.currentTarget;
-  const pending = resetSearch();
-  await nextTick();
-  if (
-    (document.activeElement === trigger || document.activeElement === document.body) &&
-    props.searchFields?.[0]
-  ) {
-    searchRef.value?.focusField(props.searchFields[0].name);
-  }
-  await pending;
-}
-async function removeSearchCondition(name: string, event: MouseEvent) {
-  if (isFetching.value || !enabled.value) return;
-  const search = copySnapshot(request.value.search);
-  if (
-    !writeField(search, name, readField(searchConfig.defaults, name)) ||
-    !searchRef.value?.restoreField(name)
-  )
-    return;
-  const trigger = event.currentTarget;
-  const pending = applySearch(search as SubmitValues<S, readonly FormField<S>[]>);
-  await nextTick();
-  // AI modified: return focus to remaining conditions or the first field after a chip disappears.
-  if (document.activeElement === trigger || document.activeElement === document.body) {
-    if (searchConditions.value.length) summaryRef.value?.focus();
-    else if (props.searchFields?.[0]) searchRef.value?.focusField(props.searchFields[0].name);
-  }
-  await pending;
-}
+const {
+  hasAppliedSearch,
+  searchConditions,
+  hiddenAppliedSearchCount,
+  hasHiddenDraft,
+  clearAllSearchConditions,
+  removeSearchCondition,
+} = useTableSearchSummary<S>({
+  fields: () => props.searchFields,
+  defaults: searchConfig.defaults,
+  search: () => request.value.search,
+  collapsedCount: () => effectiveCollapsedCount.value,
+  canChange: () => enabled.value && !isFetching.value,
+  form: searchRef,
+  summary: summaryRef,
+  resetSearch,
+  applySearch,
+});
 // AI modified: export reads the submitted query without moving the page or submitting drafts.
 const actionScope = computed(() =>
   snapshotKey([props.tableId, runtime.generation.value, enabled.value, options.value.queryKey]),
 );
-async function readExportRows(
-  signal: AbortSignal,
-  onProgress?: (progress: {
-    loaded: number;
-    total: number;
-    page: number;
-    pageCount: number;
-  }) => void,
-): Promise<readonly T[]> {
-  const scope = actionScope.value;
-  const snapshot = copySnapshot(request.value);
-  const expected = total.value;
-  const totalPages = Math.max(1, Math.ceil(expected / snapshot.pageSize));
-  const exported: T[] = [];
-  const ids = new Set<string>();
-  function checkScope() {
-    signal.throwIfAborted();
-    if (!alive || !enabled.value || actionScope.value !== scope)
-      throw new Error(t('table.errors.queryChangedReexport'));
-  }
-  for (let page = 1; exported.length < expected; page++) {
-    checkScope();
-    onProgress?.({ loaded: exported.length, total: expected, page, pageCount: totalPages });
-    const source = props.query({ ...snapshot, page });
-    if (source.enabled === false) throw new Error(t('table.errors.queryUnavailable'));
-    const response = await runtime.client.fetchQuery({ ...source, staleTime: 0 });
-    checkScope();
-    if (
-      response.total !== expected ||
-      response.records.length !== Math.min(snapshot.pageSize, expected - exported.length)
-    )
-      throw new Error(t('table.errors.listChangedReexport'));
-    for (const row of response.records) {
-      const id = String(rowId(row));
-      if (ids.has(id)) throw new Error(t('table.errors.listChangedReexport'));
-      ids.add(id);
-      exported.push(row);
-    }
-    onProgress?.({ loaded: exported.length, total: expected, page, pageCount: totalPages });
-  }
-  return props.getChildren
-    ? inspectRows(exported, rowId, props.getChildren).map((row) => row.record)
-    : exported;
-}
+const readExportRows = useTableExportReader<T, S, C>({
+  scope: () => actionScope.value,
+  request: () => request.value,
+  total: () => total.value,
+  canRead: () => alive && enabled.value,
+  query: (request) => props.query(request),
+  rowId,
+  children: () => props.getChildren,
+});
 function completeBatch(ids: readonly (string | number)[], label: string) {
   clearSelection(ids);
   runtime.notify(t('table.batch.actionSuccess', { label, count: ids.length }), 'success');
@@ -984,68 +547,22 @@ defineExpose({
       <div v-if="slots['header-tabs']" data-slot="table-header-tabs" class="min-w-0">
         <slot name="header-tabs" />
       </div>
-      <SchemaForm
+      <TableSearchBar
         v-if="searchFields?.length"
         v-show="isSearchVisible"
-        class="table-search"
-        :class="canCollapseSearch && isSearchCollapsed && 'table-search-collapsed'"
-        :ref="(instance: unknown) => (searchRef = instance as FormHandle | null)"
-        :initial-values="searchConfig.defaults"
-        :fields="searchFields"
-        :submit="applySearch"
-        :protect-reset="false"
-        :collapsed-count="canCollapseSearch ? effectiveCollapsedCount : undefined"
-        default-clearable
+        :search-fields="searchFields"
+        :defaults="searchConfig.defaults"
+        :apply-search="applySearch"
+        v-model:collapsed="isSearchCollapsed"
+        :can-collapse-search="canCollapseSearch"
+        :effective-collapsed-count="effectiveCollapsedCount"
+        :hidden-applied-search-count="hiddenAppliedSearchCount"
+        :has-hidden-draft="hasHiddenDraft"
+        @form="searchRef = $event"
+        @reset="resetSearch"
         @validation-failed="revealInvalidSearchField"
-      >
-        <template #actions="{ isSubmitting, isDirty, dirtyFieldNames }"
-          ><div data-slot="table-search-actions" class="table-search-actions">
-            <Button
-              type="submit"
-              class="shadow-[0_1px_2px_rgba(109,90,236,0.22)]"
-              :data-dirty="isDirty || undefined"
-              :title="isDirty ? t('table.pendingFilterChanges') : undefined"
-              :disabled="isSubmitting"
-              >{{ t('table.search')
-              }}<span
-                v-if="isDirty"
-                data-slot="search-dirty-indicator"
-                aria-hidden="true"
-                class="ml-1 inline-block size-1.5 rounded-full bg-primary-foreground/90"
-              /> </Button
-            ><Button
-              type="button"
-              variant="outline"
-              :disabled="isSubmitting"
-              @click="resetSearch"
-              >{{ t('table.reset') }}</Button
-            ><Button
-              v-if="canCollapseSearch"
-              data-slot="table-search-collapse-toggle"
-              type="button"
-              variant="ghost"
-              class="gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              :aria-expanded="!isSearchCollapsed"
-              @click="isSearchCollapsed = !isSearchCollapsed"
-            >
-              {{
-                isSearchCollapsed
-                  ? hiddenAppliedSearchCount > 0
-                    ? t('table.expandWithCount', { count: hiddenAppliedSearchCount })
-                    : hasHiddenDraft(dirtyFieldNames)
-                      ? t('table.expandWithDraft')
-                      : t('table.expand')
-                  : t('table.collapse')
-              }}<component
-                :is="isSearchCollapsed ? ChevronDown : ChevronUp"
-                class="size-3.5"
-                aria-hidden="true"
-              /> </Button
-            ><slot name="search-actions" />
-          </div>
-          <!-- AI modified: draft edits stay silent until the user submits the query. -->
-        </template>
-      </SchemaForm>
+        ><template #search-actions><slot name="search-actions" /></template
+      ></TableSearchBar>
       <TableSearchSummary
         v-if="searchSummary && searchConditions.length"
         ref="searchSummary"
@@ -1055,8 +572,15 @@ defineExpose({
         @remove="removeSearchCondition"
         @clear-all="clearAllSearchConditions"
       />
-      <div data-slot="table-toolbar" class="flex flex-wrap items-center justify-between gap-2">
-        <div data-slot="table-toolbar-left" class="flex max-w-full flex-wrap items-center gap-2.5">
+      <TableToolbar
+        :is-fullscreen="isFullscreen"
+        :enabled="enabled"
+        :is-loading="isLoading"
+        :is-fetching="isFetching"
+        @refresh="refresh"
+        @toggle-fullscreen="toggleFullscreen"
+      >
+        <template #default>
           <slot
             name="toolbar"
             :search="request.search"
@@ -1079,25 +603,8 @@ defineExpose({
             :collapse-all="collapseAll"
             :can-expand-all="canExpandAll"
             :can-collapse-all="canCollapseAll"
-          />
-        </div>
-        <div
-          data-slot="table-toolbar-right"
-          class="inline-flex shrink-0 flex-wrap items-center rounded-lg bg-secondary/80 p-0.5"
-        >
-          <template v-if="isFullscreen">
-            <Button
-              type="button"
-              variant="ghost"
-              class="h-11 gap-1.5 rounded-md px-2.5 text-xs font-medium text-accent-foreground hover:bg-card hover:text-accent-foreground hover:shadow-2xs md:h-7"
-              :aria-label="t('table.exitFullscreen')"
-              :title="t('table.exitFullscreenTitle')"
-              @click="toggleFullscreen"
-            >
-              <Minimize2 class="size-3.5" aria-hidden="true" />{{ t('table.exitFullscreen') }}
-            </Button>
-            <span aria-hidden="true" class="mx-0.5 h-3.5 w-px bg-border/80" />
-          </template>
+          /> </template
+        ><template #controls>
           <template v-if="exportable">
             <TableExport
               :key="'export-' + actionScope"
@@ -1134,26 +641,8 @@ defineExpose({
               @reset="resetLayout"
             />
             <span aria-hidden="true" class="mx-0.5 h-3.5 w-px bg-border/80" />
-          </template>
-          <Button
-            type="button"
-            variant="ghost"
-            class="h-11 gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground/80 hover:bg-card hover:text-foreground hover:shadow-2xs md:h-7"
-            :disabled="!enabled || isFetching"
-            @click="refresh"
-            ><component
-              :is="isFetching ? LoaderCircle : RefreshCw"
-              class="size-3.5"
-              :class="isFetching && 'animate-spin motion-reduce:animate-none'"
-              aria-hidden="true"
-            />{{ t('table.refresh') }}</Button
-          >
-        </div>
-        <!-- AI modified: loading announcements do not insert a new row above the table. -->
-        <span role="status" class="sr-only">{{
-          isLoading ? t('table.loadingList') : isFetching ? t('table.refreshing') : ''
-        }}</span>
-      </div>
+          </template> </template
+      ></TableToolbar>
       <TableBatchActions
         v-if="selectable && selectionBar && enabled"
         :key="actionScope"
@@ -1245,34 +734,23 @@ defineExpose({
           /></template>
         </TableContent>
         <!-- AI modified: empty and error recovery are centered in the visible area, outside horizontal table scrolling. -->
-        <div
+        <TableEmptyErrorState
           v-if="(!isLoading || isRetrying) && !safeRecords.length"
-          data-slot="table-state"
-          class="flex min-h-40 flex-col items-center justify-center gap-3 px-4 py-6 text-center text-sm text-muted-foreground"
+          :has-error="Boolean(error)"
+          :is-retrying="isRetrying"
+          :error-role="errorRole"
+          :is-fetching="isFetching"
+          :has-applied-search="hasAppliedSearch"
+          @retry="retryRead"
+          @reset="resetSearch"
         >
-          <template v-if="error || isRetrying">
-            <!-- AI modified: operational screens can announce failed reads immediately. -->
-            <p :role="isRetrying ? 'status' : (errorRole ?? 'status')">
-              {{ isRetrying ? t('table.retryingList') : t('table.loadFailed') }}
-            </p>
-            <Button variant="outline" :disabled="isFetching" @click="retryRead">{{
-              isRetrying ? t('table.retrying') : t('common.retry')
-            }}</Button>
-            <slot name="error-actions" :focus-results="focusResults" :is-fetching="isFetching" />
-          </template>
-          <slot
-            v-else-if="slots.empty"
-            name="empty"
-            :has-applied-search="hasAppliedSearch"
-            :reset-search="resetSearch"
-          />
-          <template v-else>
-            <p role="status">{{ t('table.empty') }}</p>
-            <Button v-if="hasAppliedSearch" variant="outline" @click="resetSearch">{{
-              t('table.resetFilters')
-            }}</Button>
-          </template>
-        </div>
+          <template #error-actions
+            ><slot name="error-actions" :focus-results="focusResults" :is-fetching="isFetching"
+          /></template>
+          <template v-if="slots.empty" #empty
+            ><slot name="empty" :has-applied-search="hasAppliedSearch" :reset-search="resetSearch"
+          /></template>
+        </TableEmptyErrorState>
       </div>
       <TablePagination
         v-if="paginated"
@@ -1394,158 +872,5 @@ defineExpose({
 .table-fill [data-slot='table-state'] {
   flex: 1 0 auto;
   min-height: 0;
-}
-/* AI modified: query layouts use compact inline-prefix fields matching the Soft Inset prototype. */
-.table-search {
-  container-type: inline-size;
-}
-.table-search :deep([data-slot='field-group']) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 10px 12px;
-}
-.table-search :deep([data-slot='field']) {
-  min-width: 0;
-  position: relative;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--secondary) 88%, transparent);
-  padding-inline: 12px 4px;
-  transition:
-    background-color 150ms ease,
-    box-shadow 150ms ease;
-}
-/* AI modified: place collapsed-field hiding after the base flex rule with higher specificity so collapsed filters stay hidden. */
-.table-search.table-search-collapsed :deep([data-slot='field'][data-collapsed-field='true']) {
-  display: none;
-}
-.table-search :deep([data-slot='field']:hover) {
-  background: var(--secondary);
-}
-.table-search :deep([data-slot='field']:focus-within) {
-  background: var(--card);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
-}
-.table-search :deep([data-slot='field']:has([data-slot='field-switch-control']):focus-within) {
-  background: var(--secondary);
-  box-shadow: none;
-}
-.table-search :deep([data-slot='field-label']) {
-  width: auto;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  user-select: none;
-}
-.table-search :deep([data-slot='field-label']::after) {
-  content: '';
-  display: inline-block;
-  width: 1px;
-  height: 12px;
-  background: color-mix(in srgb, var(--foreground) 12%, transparent);
-}
-.table-search :deep([data-slot='field']:has([data-slot='field-switch-control'])) {
-  width: fit-content;
-  max-width: 100%;
-  padding-right: 10px;
-}
-.table-search
-  :deep(
-    [data-slot='field']:has([data-slot='field-switch-control']) [data-slot='field-label']::after
-  ) {
-  display: none;
-}
-.table-search :deep([data-slot='field'] > :not([data-slot='field-label'])) {
-  flex: 1 1 0%;
-  min-width: 0;
-}
-.table-search :deep(input),
-.table-search :deep([data-slot='select-trigger']),
-.table-search :deep([data-date-trigger]) {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  padding-inline: 2px 6px;
-}
-.table-search :deep([data-slot='field']:has([data-filter-kind='date-range'])) {
-  padding-inline: 8px 2px;
-  gap: 4px;
-}
-.table-search :deep([data-slot='field']:has([data-filter-kind='number-range'])) {
-  padding-inline: 10px 4px;
-  gap: 6px;
-}
-.table-search :deep(button[data-slot='field-clear']) {
-  min-height: 24px;
-}
-.table-search
-  :deep([data-slot='field']:has([data-filter-kind='date-range']) [data-slot='field-label']) {
-  gap: 5px;
-}
-/* AI modified: center compact switches in the same control row as inputs and actions. */
-.table-search :deep([data-slot='field-switch-control']) {
-  flex: 0 0 auto;
-  min-height: 44px;
-  justify-content: flex-end;
-  padding-left: 4px;
-}
-@media (min-width: 768px) {
-  .table-search :deep([data-slot='field-switch-control']) {
-    min-height: 34px;
-  }
-}
-.table-search-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.table-search-actions > :deep(button) {
-  flex: 1;
-}
-/* AI modified: equal-width fields keep complete date ranges readable without a special column span. */
-@container (min-width: 520px) {
-  .table-search :deep([data-slot='field-group']) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (min-width: 780px) {
-  .table-search :deep([data-slot='field-group']) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@container (min-width: 520px) {
-  .table-search-actions {
-    grid-column: auto / -1;
-    justify-content: flex-end;
-  }
-  .table-search-actions > :deep(button) {
-    flex: none;
-  }
-}
-@container (min-width: 1040px) {
-  .table-search :deep([data-slot='field-group']) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  /* AI modified: when an uncollapsed search form has up to 4 fields, place actions inline on the same row instead of dropping to an empty second line. */
-  .table-search:not(.table-search-collapsed)
-    :deep([data-slot='field-group']:not(:has([data-slot='field']:nth-of-type(5)))) {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
-  }
-  /* AI modified: give keyword + switch forms room so the keyword placeholder never clips while the switch stays compact. */
-  .table-search :deep([data-slot='field-group']:not(:has([data-slot='field']:nth-of-type(3)))) {
-    grid-template-columns: minmax(280px, 340px) auto 1fr auto;
-  }
 }
 </style>

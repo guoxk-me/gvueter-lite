@@ -17,7 +17,7 @@ export interface DiscardConfirmation {
   ask: () => Promise<boolean>;
 }
 
-export interface FormContainerOptions<
+interface FormContainerOptions<
   T extends object,
   F extends readonly FormField<T>[],
   C extends EditorContext,

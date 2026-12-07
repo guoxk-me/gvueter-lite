@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { projectColumns, projectImportSchema } from '@/types/table-import';
+import { projectColumns, projectImportSchema } from './project-import';
 import { importProjects } from './project-query';
 import { computed } from 'vue';
 import {
@@ -168,7 +168,6 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
   padding-inline: 0;
 }
 .project-table :deep(button),
-.project-table :deep(select),
 .project-table :deep(input:not([type='hidden'])) {
   min-height: 44px;
 }
@@ -191,7 +190,6 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
 }
 @media (min-width: 768px) {
   .project-table :deep(button),
-  .project-table :deep(select),
   .project-table :deep(input:not([type='hidden'])) {
     min-height: 32px;
   }

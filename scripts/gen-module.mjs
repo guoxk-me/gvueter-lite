@@ -102,7 +102,12 @@ const initial = (f) =>
         : "''";
 const api = 'src/api/' + name;
 const page = 'src/pages/' + group + '/' + name + '/' + model + 'Page.vue';
-if (project.read('src/router/routes.ts').includes("name: '" + name + "'") && !values.force)
+if (
+  !values.force &&
+  ['src/router/page-meta.ts', 'src/router/routes.ts'].some((file) =>
+    project.read(file).includes("name: '" + name + "'"),
+  )
+)
   throw Error('Route already exists: ' + name);
 create(
   project,
@@ -119,8 +124,8 @@ export const listSchema=z.object({records:z.array(recordSchema),total:z.number()
 create(
   project,
   api + '/index.ts',
-  `import {z} from 'zod';
-import {apiClient} from '../auth';
+  `import {deleteResultSchema} from '../shared/results';
+import {apiClient} from '../client';
 import {listSchema,recordSchema,type RecordInput} from './contracts';
 const endpoint='/${name}';
 export * from './contracts';
@@ -129,7 +134,7 @@ export const listRecords=(page:number,pageSize:number,signal?:AbortSignal)=>apiC
 export const getRecord=(id:string)=>apiClient.get(endpoint+'/'+encodeURIComponent(id),{schema:recordSchema});
 export const createRecord=(input:RecordInput)=>apiClient.post(endpoint,input,{schema:recordSchema});
 export const updateRecord=(id:string,input:RecordInput)=>apiClient.patch(endpoint+'/'+encodeURIComponent(id),input,{schema:recordSchema});
-export const deleteRecord=(id:string)=>apiClient.delete(endpoint+'/'+encodeURIComponent(id),{schema:z.object({deleted:z.boolean()})});`,
+export const deleteRecord=(id:string)=>apiClient.delete(endpoint+'/'+encodeURIComponent(id),{schema:deleteResultSchema});`,
 );
 create(
   project,
@@ -162,29 +167,29 @@ register(
 );
 register(
   project,
-  'src/router/routes.ts',
+  'src/router/page-meta.ts',
   'export type PageTitleKey =',
   "\n  | 'nav.pages." + name + "'",
   "| 'nav.pages." + name + "'",
 );
 register(
   project,
-  'src/router/routes.ts',
-  'export const pageRoutes: ShellPage[] = [',
+  'src/router/page-meta.ts',
+  'const shellPages = [',
   `\n  {name: '${name}',path:'/${group}/${name}',meta:{titleKey:'nav.pages.${name}',icon:'table',group:'${group}',permission:{action:'manage',subject:'${subject}'},keepAlive:true}},`,
   "name: '" + name + "'",
 );
 register(
   project,
   'src/router/routes.ts',
-  "const componentPages: Record<string, RouteRecordRaw['component']> = {",
+  'const componentPages = {',
   `\n  '${name}':()=>import('../pages/${group}/${name}/${model}Page.vue'),`,
   model + 'Page.vue',
 );
 for (const lang of ['zh-CN', 'en-US'])
   register(
     project,
-    'src/locales/' + lang + '.ts',
+    'src/locales/' + lang + '/core.ts',
     '    pages: {',
     '\n      ' + json(name) + ': ' + json(label) + ',',
   );

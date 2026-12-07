@@ -127,41 +127,6 @@ export const authHandlers = [
       );
     return HttpResponse.json({ data: session });
   }),
-  http.post('/api/auth/verify-password', async ({ request }) => {
-    const context = request.headers.get('X-Auth-Context');
-    const session = await accessSessionServer((state) => state.session);
-    if (!session || session.expiresAt <= Date.now()) return fail(401, 'UNAUTHORIZED', '请先登录。');
-    if (session.authContext !== context)
-      return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
-    const input = z.object({ password: z.string().min(1) }).safeParse(await request.json());
-    if (!input.success) return fail(400, 'VALIDATION_FAILED', '请输入密码。');
-    const matches = await checkDemoPassword(session.user.username, input.data.password);
-    const threshold = readMockSettings().security.maxLoginFailures;
-    // AI modified: audit, revoke or renew only the still-current session in one storage transaction.
-    const outcome = await accessSessionServer((state) => {
-      const { session: current, sessionPolicy } = state;
-      const now = Date.now();
-      if (!current || current.expiresAt <= now) return 'expired';
-      if (context !== current.authContext) return 'changed';
-      const decision = recordDemoPasswordAttempt(
-        state,
-        current.user.id,
-        current.user.username,
-        'auth.unlock_screen',
-        matches,
-        threshold,
-      );
-      if (decision !== 'accepted') return decision;
-      if (sessionPolicy)
-        current.expiresAt = Math.min(now + sessionPolicy.idleMs, sessionPolicy.absoluteExpiresAt);
-      return 'verified';
-    });
-    if (outcome === 'locked') return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
-    if (outcome === 'invalid') return fail(401, 'INVALID_CREDENTIALS', '密码不正确。');
-    if (outcome === 'expired') return fail(401, 'UNAUTHORIZED', '请先登录。');
-    if (outcome === 'changed') return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
-    return HttpResponse.json({ data: { verified: true } });
-  }),
   http.post('/_mock/auth/change-password', async ({ request }) => {
     const lang = resolveRequestLocale(request);
     const context = request.headers.get('X-Auth-Context');

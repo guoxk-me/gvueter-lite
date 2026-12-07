@@ -54,6 +54,33 @@ test('pagination visits every page forward and backward with correct boundaries'
   await expect(previousPage(page)).toBeDisabled();
 });
 
+// AI modified: verify the Reka pager and its portalled size picker through their keyboard controls.
+test('pager exposes the current page and supports a compact keyboard page-size change', async ({
+  page,
+}) => {
+  const secondPage = page.getByRole('button', { name: '第 2 页', exact: true });
+  await secondPage.focus();
+  await secondPage.press('Enter');
+  await expectPage(page, 36, 2, 10);
+  await expect(secondPage).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(secondPage).toHaveCount(0);
+  const size = page.getByRole('combobox', { name: '每页条数' });
+  await size.focus();
+  await size.press('Enter');
+  const largerSize = page.getByRole('option', { name: '20 条／页' });
+  await expect(largerSize).toBeVisible();
+  // AI modified: measure the target after the popover finishes its opening scale transition.
+  await expect
+    .poll(async () => (await largerSize.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('ArrowDown');
+  await expect(largerSize).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expectPage(page, 36, 1, 20);
+  await expect(size).toBeFocused();
+});
+
 test('keyword drafts wait for submission and search supports name owner ID whitespace and Enter', async ({
   page,
 }) => {

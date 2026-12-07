@@ -1,5 +1,5 @@
-import { z } from 'zod';
-import { apiClient } from '../auth';
+import { revokeResultSchema } from '../shared/results';
+import { apiClient } from '../client';
 import {
   adminSessionListSchema,
   type AdminSessionList,
@@ -7,8 +7,6 @@ import {
 } from './contracts';
 
 export * from './contracts';
-
-const revokeAdminSessionResultSchema = z.object({ revoked: z.boolean() });
 
 export async function listAdminSessions(
   query: AdminSessionListQuery = {},
@@ -27,7 +25,7 @@ export async function listAdminSessions(
 
 export async function revokeAdminSession(id: string): Promise<{ revoked: boolean }> {
   return apiClient.delete(`/sessions/${encodeURIComponent(id)}`, {
-    schema: revokeAdminSessionResultSchema,
+    schema: revokeResultSchema,
   });
 }
 

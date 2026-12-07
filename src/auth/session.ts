@@ -324,7 +324,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
   }
   const ability = computed(() => createAppAbility(account.value));
   function can(requirement?: RoutePermission): boolean {
-    return hasRoutePermission(account.value, requirement);
+    return hasRoutePermission(account.value, requirement, ability.value);
   }
   return {
     status: readonly(status),

@@ -23,7 +23,7 @@ import {
 import { useAppI18n } from '@/locales';
 import { useNotificationStream } from '@/features/notifications/use-notification-stream';
 import { useQueryRuntime } from '@/query/runtime';
-import { dictsQueryKeys, listDictOptions, type DictOption } from '@/api/dicts';
+import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
 import {
   getUnreadNotificationCount,
   listMyNotifications,
@@ -55,7 +55,7 @@ const isStreamConnected = useNotificationStream(
   import.meta.env.VITE_API_MODE === 'real' && import.meta.env.MODE !== 'mock-demo',
 );
 const unreadQuery = useQuery({
-  queryKey: computed(() => [authContextKey.value, ...notificationQueryKeys.unreadCount]),
+  queryKey: computed(() => notificationQueryKeys.unreadCount(authContextKey.value)),
   queryFn: ({ signal }) => getUnreadNotificationCount(signal),
   enabled: computed(() => Boolean(authContextKey.value)),
   refetchInterval: computed(() => (isStreamConnected.value ? false : 60_000)),
@@ -63,18 +63,11 @@ const unreadQuery = useQuery({
   staleTime: 15_000,
 });
 
-const noticeTypeDictQuery = useQuery({
-  queryKey: computed(() => [...dictsQueryKeys.options(authContextKey.value), 'notice_type']),
-  queryFn: ({ signal }) => listDictOptions('notice_type', signal),
-  enabled: computed(() => Boolean(authContextKey.value)),
-  staleTime: 5 * 60_000,
-});
+const { getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
+  useNoticeCategories(authContextKey);
 
 const listQuery = useQuery({
-  queryKey: computed(() => [
-    authContextKey.value,
-    ...notificationQueryKeys.popover(activeTab.value),
-  ]),
+  queryKey: computed(() => notificationQueryKeys.popover(authContextKey.value, activeTab.value)),
   queryFn: ({ signal }) =>
     listMyNotifications({ status: activeTab.value, page: 1, pageSize: 6 }, signal),
   enabled: computed(() => Boolean(authContextKey.value) && popoverOpen.value),
@@ -83,42 +76,9 @@ const listQuery = useQuery({
 const unreadCount = computed(() => unreadQuery.data.value ?? 0);
 const badgeText = computed(() => (unreadCount.value > 99 ? '99+' : String(unreadCount.value)));
 
-const categoryMap = computed(() => {
-  const map = new Map<string, DictOption>();
-  for (const option of noticeTypeDictQuery.data.value ?? []) {
-    map.set(option.value, option);
-  }
-  return map;
-});
-
-function getCategoryLabel(category: string): string {
-  return categoryMap.value.get(category)?.label ?? category;
-}
-
-function getCategoryBadgeVariant(
-  category: string,
-): 'default' | 'secondary' | 'destructive' | 'outline' {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'destructive') return 'destructive';
-  if (color === 'secondary') return 'secondary';
-  if (color === 'outline') return 'outline';
-  return 'default';
-}
-
-function getCategoryBadgeClass(category: string): string {
-  const color = categoryMap.value.get(category)?.color;
-  if (color === 'success') {
-    return 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300';
-  }
-  if (color === 'warning') {
-    return 'border-amber-500/30 bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300';
-  }
-  return '';
-}
-
 async function invalidateNotificationQueries() {
   await queryClient.invalidateQueries({
-    queryKey: [authContextKey.value, ...notificationQueryKeys.all],
+    queryKey: notificationQueryKeys.all(authContextKey.value),
   });
 }
 

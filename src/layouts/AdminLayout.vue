@@ -14,7 +14,7 @@ import {
 import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
 import ErrorBoundary from '@/components/error/ErrorBoundary.vue';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
-import { pageRoutes } from '../router/routes';
+import { pageRoutes } from '../router/page-meta';
 import { Button } from '@/components/ui/button';
 
 import { RouterView, useRoute } from 'vue-router';
@@ -30,7 +30,7 @@ import AppTabs from './AppTabs.vue';
 import MenuSearch from './MenuSearch.vue';
 import DisplayPreferences from './DisplayPreferences.vue';
 import MobileNavigation from './MobileNavigation.vue';
-import type { MenuGroup } from '../router/routes';
+import type { MenuGroup } from '../router/page-meta';
 const props = defineProps<{ canRememberPreferences: boolean; locked?: boolean }>();
 const emit = defineEmits<{ resetPreferences: []; lock: [] }>();
 const { t } = useAppI18n();

@@ -1,6 +1,16 @@
 <script setup lang="ts">
 // AI modified: route icon names share the existing Lucide library without embedding SVG strings.
 import {
+  ChartColumn,
+  LayoutTemplate,
+  CircleCheckBig,
+  CircleX,
+  TriangleAlert,
+  Activity,
+  ShieldAlert,
+  Info,
+  Scale,
+  ExternalLink,
   CalendarClock,
   House,
   Blocks,
@@ -21,6 +31,16 @@ import {
 import type { ShellIcon } from '../router/page-meta';
 defineProps<{ name: ShellIcon }>();
 const icons = {
+  charts: ChartColumn,
+  pages: LayoutTemplate,
+  'result-success': CircleCheckBig,
+  'result-fail': CircleX,
+  exception: TriangleAlert,
+  monitor: Activity,
+  'login-security': ShieldAlert,
+  about: Info,
+  license: Scale,
+  external: ExternalLink,
   jobs: CalendarClock,
   home: House,
   components: Blocks,

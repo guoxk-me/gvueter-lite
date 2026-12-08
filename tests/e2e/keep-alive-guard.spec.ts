@@ -95,6 +95,7 @@ test('table refresh keeps pagination and search draft; reload restores only tab 
   await tableTab.click({ button: 'right' });
   await page.getByRole('menuitem', { name: '刷新当前页' }).click();
   await expect(keyword).toHaveValue('筛选草稿');
+  await menu.getByRole('button', { name: '表单', exact: true }).press('ArrowRight');
   await menu.locator('[href="/components/forms"]').click();
   await expect(page).toHaveURL(/\/components\/forms$/);
   await tableTab.click();
@@ -108,6 +109,7 @@ test('table refresh keeps pagination and search draft; reload restores only tab 
 
 test('browser back hides a cached table dialog and releases its focus trap', async ({ page }) => {
   const { menu } = await openWorkspace(page, '/components/forms');
+  await menu.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   await menu.locator('[href="/components/tables"]').click();
   await page.getByRole('button', { name: '视图', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '视图设置' })).toBeVisible();

@@ -45,9 +45,8 @@ const route = useRoute();
 const top = shallowRef(0);
 const left = shallowRef(80);
 const isOpen = computed(() => (props.collapsed ? flyout.value === props.group.id : expanded.value));
-const hasCurrent = computed(() =>
-  menuAncestors(route.meta.group as MenuGroup | undefined).includes(props.group.id),
-);
+const activeGroups = computed(() => menuAncestors(route.meta.group as MenuGroup | undefined));
+const hasCurrent = computed(() => activeGroups.value.includes(props.group.id));
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 function close() {
   if (flyout.value === props.group.id) flyout.value = null;
@@ -198,6 +197,7 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
         <div class="max-h-[calc(100dvh-5rem)] overflow-y-auto">
           <SidebarMenuList
             :group="group"
+            :active-groups="activeGroups"
             v-model:expanded-groups="expandedGroups"
             :badges="badges"
             flyout
@@ -222,6 +222,7 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
         <div class="shell-submenu-content relative my-0.5 pl-[30px]">
           <SidebarMenuList
             :group="group"
+            :active-groups="activeGroups"
             v-model:expanded-groups="expandedGroups"
             :badges="badges"
           />

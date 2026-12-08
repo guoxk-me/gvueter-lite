@@ -1,5 +1,11 @@
 {
   "components": null,
+  "component-forms": null,
+  "component-tables": null,
+  "pages": null,
+  "result": null,
+  "exception": null,
   "system": null,
-  "resources": "components"
+  "monitor": null,
+  "about": null
 }

@@ -178,13 +178,24 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.ok(existsSync(businessPage));
     assert.doesNotMatch(routes(), /import\('\.\.\/pages\/components\//);
     assert.match(routes(), /ProjectsPage/);
+    // AI modified: cleanup drops preview routes while retaining the genuine error pages and project resources.
+    assert.doesNotMatch(routes(), /path: '\/examples\/|import\('\.\.\/pages\/examples\//);
+    assert.match(routes(), /AboutPage/);
+    assert.match(routes(), /path: '\/resources\/license'/);
+    assert.match(routes(), /name: 'repository'/);
+    assert.match(routes(), /name: 'server-error'/);
+    assert.ok(!existsSync(join(front, 'src/pages/examples/result/ResultSuccessPage.vue')));
+    assert.ok(!existsSync(join(front, 'src/pages/examples/result/ResultFailPage.vue')));
+
     // AI modified: a generated module must keep its navigation label after both cleanup modes.
     for (const lang of ['zh-CN', 'en-US']) {
       const locale = await import(join(front, 'src/locales/' + lang + '.ts'));
       const messages = lang === 'zh-CN' ? locale.zhCN : locale.enUS;
       assert.equal(messages.nav.pages.projects, '项目管理');
       assert.ok(messages.pages.system);
-      for (const key of ['contacts', 'tables', 'forms']) assert.ok(!(key in messages.pages));
+      assert.ok(messages.pages.about);
+      for (const key of ['contacts', 'tables', 'forms', 'result'])
+        assert.ok(!(key in messages.pages));
     }
     assert.ok(!existsSync(join(front, 'src/pages/components/detail')));
     assert.ok(existsSync(join(front, 'src/components/descriptions/Descriptions.vue')));

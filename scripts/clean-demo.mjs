@@ -21,11 +21,18 @@ const pages = [
   'expandable-table',
   'charts',
   'detail',
+  'result-success',
+  'result-fail',
+  'exception-403',
+  'exception-404',
+  'exception-500',
 ];
 const names = new Set(pages);
 const dropContacts = !values['keep-contacts'];
 // AI modified: only remove shipped files so downstream pages in these directories survive.
 const exampleFiles = [
+  'src/pages/examples/result/ResultSuccessPage.vue',
+  'src/pages/examples/result/ResultFailPage.vue',
   'src/pages/components/forms/ComplexFormsPage.vue',
   'src/pages/components/forms/BookingWizard.vue',
   'src/pages/components/forms/ExtendedFormsPage.vue',
@@ -81,8 +88,10 @@ project.change('playwright.config.ts', (s) =>
     .join('\n'),
 );
 project.change('src/router/page-meta.ts', (s) =>
-  s.replace(/^  \{\n    path: '\/components\/([^']+)',[\s\S]*?^  \},\n/gm, (block, name) =>
-    names.has(name) ? '' : block,
+  // AI modified: remove only shipped example records, including previews that share a fallback component.
+  s.replace(
+    /^  \{\n    path: '\/(?:components|examples)\/[^']+',\n    name: '([^']+)',[\s\S]*?^  \},\n/gm,
+    (block, name) => (names.has(name) ? '' : block),
   ),
 );
 project.change('src/router/routes.ts', (s) =>
@@ -90,11 +99,7 @@ project.change('src/router/routes.ts', (s) =>
     .split('\n')
     .filter(
       (line) =>
-        !pages.some(
-          (n) =>
-            line.includes("import('../pages/components/") &&
-            line.trim().startsWith((n.includes('-') ? "'" + n + "'" : n) + ':'),
-        ),
+        !pages.some((n) => line.trim().startsWith((n.includes('-') ? "'" + n + "'" : n) + ':')),
     )
     .join('\n'),
 );
@@ -107,7 +112,7 @@ project.change('src/pages/home/HomePage.vue', (s) =>
 );
 for (const lang of ['zh-CN', 'en-US']) {
   project.change('src/locales/' + lang + '/pages-demo.ts', (source) => {
-    for (const group of [...(dropContacts ? ['contacts'] : []), 'tables', 'forms'])
+    for (const group of [...(dropContacts ? ['contacts'] : []), 'tables', 'forms', 'result'])
       source = source.replace(new RegExp('^  ' + group + ': \\{\\n[\\s\\S]*?^  \\},\\n', 'm'), '');
     return source;
   });

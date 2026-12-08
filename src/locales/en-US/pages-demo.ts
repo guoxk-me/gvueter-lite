@@ -1,4 +1,39 @@
 export default {
+  result: {
+    success: 'Purchase request archived',
+    successDescription:
+      'All approvals are complete. Open the purchase order to review its history.',
+    list: 'Return to list',
+    detail: 'View details',
+    effective: 'Effective date',
+    archived: 'Archived',
+    progress: 'Approval progress',
+    submit: 'Request submitted',
+    department: 'Department approved',
+    finance: 'Finance reviewed',
+    archive: 'Archived',
+    fail: 'Purchase request could not be submitted',
+    failDescription:
+      'The request is pending submission. Review the following details before submitting again.',
+    edit: 'Edit request',
+    checks: 'Before submitting',
+    fields: 'Complete the required fields, including the purchase reason and requested amount.',
+    access: 'Check that your department can submit this type of request.',
+  },
+  about: {
+    intro:
+      'A Vue and TypeScript admin template with access control, business forms and data tables.',
+    build: 'Build information',
+    version: 'Project version',
+    time: 'Build time',
+    id: 'Build ID',
+    node: 'Node.js requirement',
+    preview: 'Live preview',
+    license: 'License',
+    packages: 'Dependency versions',
+    dependencies: 'Production',
+    devDependencies: 'Development',
+  },
   components: {
     detail: {
       back: 'Go back',

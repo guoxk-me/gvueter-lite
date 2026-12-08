@@ -90,6 +90,10 @@ test('expired sessions return to login and successful logout clears tabs and bro
   await expect(page.getByRole('heading', { name: '角色管理', exact: true })).toBeVisible();
   await page
     .getByRole('navigation', { name: '主导航' })
+    .getByRole('button', { name: '表单', exact: true })
+    .press('ArrowRight');
+  await page
+    .getByRole('navigation', { name: '主导航' })
     .getByRole('link', { name: '基础表单', exact: true })
     .click();
   await expect(page).toHaveURL(/\/components\/forms$/);

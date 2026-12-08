@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import manifest from '../../package.json' with { type: 'json' };
 import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { expect, test } from '@playwright/test';
 import type { AccountSession } from '../../src/api/auth/contracts.js';
@@ -18,28 +20,28 @@ test('navigation groups survive drawer reopening and viewport changes', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   const openNavigation = page.getByRole('button', { name: '打开导航菜单', exact: true });
   await openNavigation.click();
-  const components = page.getByRole('button', { name: '组件中心', exact: true });
+  const tablesGroup = page.getByRole('button', { name: '表格', exact: true });
   const system = page.getByRole('button', { name: '系统管理', exact: true });
-  await components.click();
+  await tablesGroup.click();
   await system.click();
   await page.getByRole('button', { name: '关闭导航菜单', exact: true }).click();
   await openNavigation.click();
-  await expect(components).toHaveAttribute('aria-expanded', 'false');
+  await expect(tablesGroup).toHaveAttribute('aria-expanded', 'false');
   await expect(system).toHaveAttribute('aria-expanded', 'false');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(components).toHaveAttribute('aria-expanded', 'false');
+  await expect(tablesGroup).toHaveAttribute('aria-expanded', 'false');
   await expect(system).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
   await page.getByRole('dialog').getByRole('combobox').fill('角色管理');
   await page.getByRole('dialog').getByRole('combobox').press('Enter');
   await expect(page).toHaveURL(/\/system\/roles$/);
   await expect(system).toHaveAttribute('aria-expanded', 'true');
-  await expect(components).toHaveAttribute('aria-expanded', 'false');
+  await expect(tablesGroup).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 390, height: 844 });
   await openNavigation.click();
   await expect(system).toHaveAttribute('aria-expanded', 'true');
-  await expect(components).toHaveAttribute('aria-expanded', 'false');
+  await expect(tablesGroup).toHaveAttribute('aria-expanded', 'false');
 });
 
 // AI modified: the first keyboard stop bypasses chrome without replacing query/hash or opening another tab.
@@ -156,6 +158,7 @@ test('route, browser history and tabs stay aligned without mounting business pag
   const sidebar = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
   const crumbs = page.getByRole('navigation', { name: '面包屑' });
+  await sidebar.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   await sidebar.getByRole('link', { name: '基础表格', exact: true }).click();
   await expect(page).toHaveURL(/\/components\/tables$/);
   await page.goBack();
@@ -234,6 +237,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await expect(sidebar).toHaveCSS('width', '224px');
   expect(await toggleSeamOffset()).toBe(0);
   await expect(header).toHaveCSS('height', '56px');
+  await nav.getByRole('button', { name: '表单', exact: true }).press('ArrowRight');
   await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toHaveCSS(
     'height',
     '36px',
@@ -251,7 +255,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
       return box.left + box.width / 2;
     });
   expect(avatarCenter).toBe(36);
-  const group = nav.getByRole('button', { name: '组件中心', exact: true });
+  const group = nav.getByRole('button', { name: '表单', exact: true });
   await group.hover();
   await expect(nav.getByRole('link', { name: '基础表单', exact: true })).toBeVisible();
   // AI modified: pausing inside the detached flyout gap must survive the delayed pointer-leave close.
@@ -329,6 +333,7 @@ test('collapsed navigation, search, preferences and desktop geometry match layou
   await page.locator('main').evaluate((element) => {
     element.scrollTop = 0;
   });
+  await nav.getByRole('button', { name: '表单', exact: true }).press('ArrowRight');
   // AI modified: capture a nested route with multiple tabs to review the complete shell hierarchy.
   await nav.getByRole('link', { name: '基础表单', exact: true }).click();
   await nav.getByRole('link', { name: '基础表格', exact: true }).click();
@@ -360,6 +365,7 @@ test('responsive shell keeps tools reachable and mobile navigation dismissible',
   await menu.click();
   await expect(drawer).toBeVisible();
   await expect(drawer).toHaveCSS('animation-name', 'shell-drawer-in');
+  await drawer.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   await drawer.getByRole('link', { name: '基础表格', exact: true }).click();
   await expect(page).toHaveURL(/\/components\/tables$/);
   await expect(drawer).toBeHidden();
@@ -375,6 +381,8 @@ test('responsive shell keeps tools reachable and mobile navigation dismissible',
   await expect(menu).toBeFocused();
   for (const title of ['基础表格', '基础表单', '用户管理', '角色管理']) {
     await menu.click();
+    if (title === '基础表单')
+      await drawer.getByRole('button', { name: '表单', exact: true }).click();
     await drawer.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(drawer).toBeHidden();
@@ -412,6 +420,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`page transitions keep the shell stable with ${reducedMotion} motion`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     await expect(page.locator('main .shell-page')).toHaveCSS('opacity', '1');
+    await page
+      .getByRole('navigation', { name: '主导航' })
+      .getByRole('button', { name: '表单', exact: true })
+      .press('ArrowRight');
     const frames = await page.evaluate(async () => {
       const header = document.querySelector('header')!;
       const sidebar = document.getElementById('app-sidebar')!;
@@ -529,7 +541,7 @@ test('sidebar and submenu motion can reverse without remounting menu content', a
     const toggle = document.querySelector<HTMLButtonElement>(
       'button[aria-controls="app-sidebar"]',
     )!;
-    const group = sidebar.querySelector<HTMLButtonElement>('button[aria-label="组件中心"]')!;
+    const group = sidebar.querySelector<HTMLButtonElement>('button[aria-label="图表"]')!;
     const submenu = document.getElementById('inline-menu-components')!;
     const link = submenu.querySelector('a')!;
     // AI modified: sample the CSS transition timeline independently of runner frame rate.
@@ -589,6 +601,7 @@ test('tab surfaces navigate and closing controls restore a surviving link', asyn
   await page.goto('/components/forms');
   const navigation = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
+  await navigation.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   await navigation.getByRole('link', { name: '基础表格', exact: true }).click();
   await expect(page).toHaveURL(/\/components\/tables$/);
   const form = tabs.getByRole('link', { name: '基础表单', exact: true });
@@ -644,7 +657,7 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await expect(dialog.getByRole('option').last()).toHaveAttribute('aria-selected', 'true');
   await expect(query).toBeFocused();
   expect((await query.boundingBox())!.y).toBeCloseTo(inputTop, 1);
-  await query.fill('不存在');
+  await query.fill('不存在的菜单');
   await expect(dialog.getByRole('status')).toHaveText('没有匹配的菜单');
   await query.press('ArrowDown');
   await query.press('Enter');
@@ -762,6 +775,10 @@ test('account popover hands focus to shell dialogs at 1440px', async ({ page }) 
 // AI modified: larger touch rows must preserve menu targeting, enabled actions and close-focus restoration.
 test('mobile tab menu rows are 44px while desktop stays compact', async ({ page }) => {
   await page.goto('/components/forms');
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('button', { name: '表格', exact: true })
+    .press('ArrowRight');
   await page
     .getByRole('navigation', { name: '主导航' })
     .getByRole('link', { name: '基础表格', exact: true })
@@ -951,6 +968,8 @@ test('fullscreen request rejection leaves the control available for retry', asyn
 test('active tab stays visible when the available width shrinks', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const navigation = page.getByRole('navigation', { name: '主导航', exact: true });
+  await navigation.getByRole('button', { name: '表单', exact: true }).press('ArrowRight');
+  await navigation.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   for (const title of ['基础表格', '扩展表单', '基础表单', '用户管理', '角色管理']) {
     await navigation.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
@@ -1067,7 +1086,7 @@ test('menu search finds pages by their displayed group', async ({ page }) => {
   expect(systemPages).toContain('角色管理');
   await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
   const query = page.getByRole('combobox', { name: '菜单名称' });
-  await query.fill(' 系统 ');
+  await query.fill(' 系统管理 ');
   await expect(page.getByRole('option')).toHaveText(systemPages.map((title) => title + '系统管理'));
   await query.press('ArrowDown');
   await query.press('Enter');
@@ -1202,6 +1221,8 @@ test('pinned tabs survive directional and bulk close and content maximization pr
 }) => {
   const sidebar = page.getByRole('navigation', { name: '主导航' });
   const tabs = page.getByRole('navigation', { name: '已打开的页面' });
+  await sidebar.getByRole('button', { name: '表单', exact: true }).press('ArrowRight');
+  await sidebar.getByRole('button', { name: '表格', exact: true }).press('ArrowRight');
   for (const name of ['基础表单', '基础表格', '用户管理']) {
     await sidebar.getByRole('link', { name, exact: true }).click();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
@@ -1262,6 +1283,10 @@ test('a slow route keeps the current page visible and finishes its progress indi
   try {
     await page
       .getByRole('navigation', { name: '主导航' })
+      .getByRole('button', { name: '表格', exact: true })
+      .press('ArrowRight');
+    await page
+      .getByRole('navigation', { name: '主导航' })
       .getByRole('link', { name: '基础表格' })
       .click();
     await expect(progress).toBeVisible();
@@ -1274,9 +1299,7 @@ test('a slow route keeps the current page visible and finishes its progress indi
 });
 
 // AI modified: all three menu surfaces use the same source tree and trusted destinations.
-test('nested menu resources work in the sidebar, flyout, search and mobile drawer', async ({
-  page,
-}) => {
+test('two-level menus work in the sidebar, flyout, search and mobile drawer', async ({ page }) => {
   const breadcrumb = page.getByRole('navigation', { name: '面包屑', exact: true });
   await expect(breadcrumb.getByRole('link', { name: '工作空间' })).toHaveAttribute('href', '/');
   const sidebar = page.locator('#app-sidebar');
@@ -1284,7 +1307,8 @@ test('nested menu resources work in the sidebar, flyout, search and mobile drawe
   await resources.focus();
   await resources.press('ArrowRight');
   const license = sidebar.getByRole('link', { name: '开源许可证', exact: true });
-  await expect(license).toBeFocused();
+  await expect(sidebar.getByRole('link', { name: '项目信息', exact: true })).toBeFocused();
+  await license.focus();
   await license.press('ArrowLeft');
   await expect(resources).toBeFocused();
   await expect(resources).toHaveAttribute('aria-expanded', 'false');
@@ -1296,31 +1320,34 @@ test('nested menu resources work in the sidebar, flyout, search and mobile drawe
   await expect(page).toHaveURL(/\/resources\/license$/);
   const frame = page.frameLocator('iframe[title="开源许可证"]');
   await expect(frame.locator('body')).toContainText('MIT License');
-  await expect(breadcrumb).toContainText('组件中心');
+  await expect(breadcrumb).toContainText('项目资料');
   const groupCrumb = breadcrumb.getByRole('button', { name: '浏览项目资料菜单' });
   await groupCrumb.press('Enter');
   const groupMenu = page.getByRole('dialog', { name: '项目资料', exact: true });
-  await expect(groupMenu.getByRole('option')).toHaveCount(2);
+  await expect(groupMenu.getByRole('option')).toHaveCount(3);
   await groupMenu.getByRole('combobox').fill('项目仓库');
   await expect(groupMenu.getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(groupCrumb).toBeFocused();
 
   await page.getByRole('button', { name: '折叠侧栏', exact: true }).click();
-  const root = sidebar.getByRole('button', { name: '组件中心', exact: true });
   await expect(sidebar).toHaveCSS('width', '72px');
-  await root.press('ArrowRight');
-  await expect(sidebar.getByRole('link', { name: '基础表单', exact: true })).toBeFocused();
-  await resources.focus();
-  await resources.press('ArrowRight');
-  await expect(license).toBeFocused();
-  await license.press('Escape');
-  await expect(root).toBeFocused();
+  const forms = sidebar.getByRole('button', { name: '表单', exact: true });
+  const basicForm = sidebar.getByRole('link', { name: '基础表单', exact: true });
+  await forms.press('ArrowRight');
+  await expect(basicForm).toBeFocused();
+  await basicForm.press('ArrowLeft');
+  await expect(forms).toBeFocused();
+  await expect(forms).toHaveAttribute('aria-expanded', 'false');
+  await forms.press('ArrowDown');
+  await expect(basicForm).toBeFocused();
+  await basicForm.press('Escape');
+  await expect(forms).toBeFocused();
 
   await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
   await page.getByRole('combobox', { name: '菜单名称' }).fill('项目资料');
   const results = page.getByRole('dialog');
-  await expect(results.getByRole('option')).toHaveCount(2);
+  await expect(results.getByRole('option')).toHaveCount(3);
   await expect(results.getByRole('option', { name: /开源许可证/ })).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -1329,4 +1356,70 @@ test('nested menu resources work in the sidebar, flyout, search and mobile drawe
   await expect(license).toBeVisible();
   await license.click();
   await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+// AI modified: preview routes behave like normal pages while genuine failures stay outside the tab strip.
+test('result actions and exception previews follow the grouped navigation', async ({ page }) => {
+  const sidebar = page.getByRole('navigation', { name: '主导航' });
+  await sidebar.getByRole('button', { name: '操作结果', exact: true }).click();
+  await sidebar.getByRole('link', { name: '申请已归档', exact: true }).click();
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: '采购申请已归档' })).toBeVisible();
+  await main.getByRole('link', { name: '查看详情' }).click();
+  await expect(main.getByText('PO-2026-0418', { exact: true }).first()).toBeVisible();
+  await sidebar.getByRole('link', { name: '提交失败', exact: true }).click();
+  await expect(main.getByText('提交前检查')).toBeVisible();
+  await main.getByRole('link', { name: '返回修改' }).click();
+  await expect(page).toHaveURL(/\/components\/forms$/);
+  const crumbs = page.getByRole('navigation', { name: '面包屑' });
+  await expect(crumbs.getByRole('button', { name: /浏览.*菜单/ })).toHaveCount(1);
+  await expect(crumbs).toContainText('表单');
+  await sidebar.getByRole('button', { name: '异常状态', exact: true }).click();
+  const tabs = page.getByRole('navigation', { name: '已打开的页面' });
+  for (const code of [403, 404, 500]) {
+    const path = '/examples/exception/' + code;
+    await sidebar.locator('a[href="' + path + '"]').click();
+    await expect(main.getByText(String(code), { exact: true })).toBeVisible();
+    await expect(tabs.locator('a[aria-current="page"]')).toHaveAttribute('href', path);
+  }
+  const tabCount = await tabs.getByRole('link').count();
+  await page.goto('/no-such-page');
+  await expect(main.getByText('404', { exact: true })).toBeVisible();
+  await expect(tabs.getByRole('link')).toHaveCount(tabCount);
+  await expect(tabs.locator('a[href="/no-such-page"]')).toHaveCount(0);
+});
+
+test('project details expose current catalog versions on a narrow English dark layout', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByRole('button', { name: '打开导航菜单', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '导航菜单' });
+  await drawer.getByRole('button', { name: '项目资料' }).click();
+  await drawer.getByRole('link', { name: '项目信息', exact: true }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await page.getByRole('button', { name: '切换为 English', exact: true }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const main = page.getByRole('main');
+  await expect(main.getByText('v' + manifest.version, { exact: true })).toBeVisible();
+  const workspace = readFileSync(new URL('../../pnpm-workspace.yaml', import.meta.url), 'utf8');
+  for (const [tab, dependency] of [
+    ['Production', 'vue'],
+    ['Development', 'vite'],
+  ] as const) {
+    await main.getByRole('tab', { name: tab }).click();
+    const dependencyRow = main
+      .getByRole('tabpanel')
+      .locator('div')
+      .filter({ has: page.getByText(dependency, { exact: true }) })
+      .last();
+    const version = (await dependencyRow.locator('dd').innerText()).trim();
+    expect(version).toBeTruthy();
+    expect(version).not.toContain('catalog:');
+    expect(workspace).toContain("'" + dependency + "': '" + version + "'");
+  }
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await main.getByRole('link', { name: 'Open-source license' }).click();
+  await expect(page).toHaveURL(/\/resources\/license$/);
 });

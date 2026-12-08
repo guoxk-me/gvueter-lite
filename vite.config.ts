@@ -1,9 +1,45 @@
+import { readFileSync } from 'node:fs';
+import manifest from './package.json' with { type: 'json' };
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite-plus';
 import { loadEnv } from 'vite';
 import { msw } from 'msw/vite';
+
+// AI modified: publish only display metadata and resolve declared versions from the workspace catalog.
+function projectAboutInfo() {
+  const workspace = readFileSync(new URL('./pnpm-workspace.yaml', import.meta.url), 'utf8');
+  const catalogBlock = workspace.split(/^catalog:\s*$\n/m)[1]?.split(/\n(?=[^\s#])/)[0] ?? '';
+  const catalog = new Map<string, string>();
+  for (const line of catalogBlock.split('\n')) {
+    const entry = /^\s+['"]?([^'":\s]+)['"]?:\s+(.+?)\s*$/.exec(line);
+    if (!entry) continue;
+    const [, name, declared] = entry;
+    const version = declared!.replace(/\s+#.*$/, '').replace(/^(['"])(.*)\1$/, '$2');
+    catalog.set(name!, version);
+  }
+  function declaredVersions(packages: Record<string, string>): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(packages).map(([name, specifier]) => {
+        const version = specifier === 'catalog:' ? catalog.get(name) : specifier;
+        if (!version) throw new Error('Missing workspace catalog version for ' + name);
+        return [name, version];
+      }),
+    );
+  }
+  return {
+    version: manifest.version,
+    name: manifest.name,
+    license: manifest.license,
+    homepage: manifest.homepage,
+    repositoryUrl: manifest.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''),
+    nodeEngine: manifest.engines.node,
+    buildTime: new Date().toISOString(),
+    dependencies: declaredVersions(manifest.dependencies),
+    devDependencies: declaredVersions(manifest.devDependencies),
+  };
+}
 
 const mockUnavailableResponse = JSON.stringify({
   code: 'MOCK_WORKER_UNAVAILABLE',
@@ -60,7 +96,10 @@ export default defineConfig(({ mode, command, isPreview }) => {
         },
       },
     },
-    define: { __APP_BUILD_ID__: JSON.stringify(buildId) },
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+      __APP_ABOUT_INFO__: JSON.stringify(projectAboutInfo()),
+    },
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
     server: useRealApi
       ? {

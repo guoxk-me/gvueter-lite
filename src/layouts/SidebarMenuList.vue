@@ -4,10 +4,12 @@ import { ChevronDown } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { useAppI18n } from '@/locales';
 import type { ExpandedMenuGroups, MenuBadge, MenuBranch, MenuGroup } from '@/router/page-meta';
+import ShellIcon from './ShellIcon.vue';
 import SidebarLink from './SidebarLink.vue';
 
 const props = defineProps<{
   group: MenuBranch;
+  activeGroups: MenuGroup[];
   badges: Readonly<Record<MenuBadge, number>>;
   flyout?: boolean;
 }>();
@@ -39,20 +41,27 @@ function leave(event: KeyboardEvent, id: MenuGroup) {
     nested
     :flyout="flyout"
   />
+  <!-- AI modified: identify the active ancestor even when its child links are collapsed. -->
   <div v-for="child in group.children" :key="child.id">
     <Button
       :id="panelId(child.id) + '-trigger'"
       variant="ghost"
       type="button"
       class="my-0.5 min-h-9 h-auto w-full justify-between gap-1 px-3 py-2 text-[13px]"
+      :class="
+        activeGroups.includes(child.id)
+          ? 'font-medium text-accent-foreground'
+          : 'text-muted-foreground'
+      "
       :aria-expanded="!!expandedGroups[child.id]"
       :aria-controls="panelId(child.id)"
       @keydown.right.prevent="enter(child.id)"
       @keydown.down.prevent="enter(child.id)"
       @click="setExpanded(child.id, !expandedGroups[child.id])"
     >
-      {{ t('nav.groups.' + child.id)
-      }}<ChevronDown class="size-3 shrink-0" :class="!expandedGroups[child.id] && '-rotate-90'" />
+      <ShellIcon :name="child.icon" class="size-4" />
+      <span class="flex-1 text-left">{{ t('nav.groups.' + child.id) }}</span>
+      <ChevronDown class="size-3 shrink-0" :class="!expandedGroups[child.id] && '-rotate-90'" />
     </Button>
     <div
       :id="panelId(child.id)"
@@ -62,6 +71,7 @@ function leave(event: KeyboardEvent, id: MenuGroup) {
     >
       <SidebarMenuList
         :group="child"
+        :active-groups="activeGroups"
         :badges="badges"
         :flyout="flyout"
         v-model:expanded-groups="expandedGroups"

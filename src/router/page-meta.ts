@@ -2,6 +2,16 @@ import groupParents from './menu-groups.json';
 import type { RoutePermission } from '../auth/permissions';
 
 export type ShellIcon =
+  | 'charts'
+  | 'pages'
+  | 'result-success'
+  | 'result-fail'
+  | 'exception'
+  | 'monitor'
+  | 'login-security'
+  | 'about'
+  | 'license'
+  | 'external'
   | 'jobs'
   | 'home'
   | 'components'
@@ -24,6 +34,12 @@ export type PageTitleKey =
   | 'nav.pages.user-detail'
   | 'nav.pages.license'
   | 'nav.pages.repository'
+  | 'nav.pages.about'
+  | 'nav.pages.result-success'
+  | 'nav.pages.result-fail'
+  | 'nav.pages.exception-403'
+  | 'nav.pages.exception-404'
+  | 'nav.pages.exception-500'
   | 'nav.pages.jobs'
   | 'nav.pages.detail'
   | 'nav.pages.monitor'
@@ -69,25 +85,99 @@ export interface ShellPage {
 // AI modified: group identifiers and parent relationships share one source with the module generator.
 export const menuGroups = Object.keys(groupParents) as MenuGroup[];
 
+// AI modified: generated groups can use the default icon until they choose their own.
+const groupIcons: Partial<Record<MenuGroup, ShellIcon>> = {
+  components: 'components',
+  'component-forms': 'form',
+  'component-tables': 'table',
+  pages: 'pages',
+  result: 'result-success',
+  exception: 'exception',
+  system: 'settings',
+  monitor: 'monitor',
+  about: 'about',
+};
+
 export function menuAncestors(group?: MenuGroup): MenuGroup[] {
   const ancestors: MenuGroup[] = [];
   while (group) {
     if (ancestors.includes(group) || !Object.hasOwn(groupParents, group))
       throw new Error('Invalid menu ancestry: ' + [...ancestors, group].join(' → '));
     ancestors.unshift(group);
-    group = groupParents[group] as MenuGroup | undefined;
+    // AI modified: top-level groups use null in the shared menu registry.
+    group = (groupParents[group] as MenuGroup | null) ?? undefined;
   }
   return ancestors;
 }
 
 export const shellPages = [
   {
+    path: '/about',
+    name: 'about',
+    meta: {
+      titleKey: 'nav.pages.about',
+      icon: 'about',
+      group: 'about',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/examples/result/success',
+    name: 'result-success',
+    meta: {
+      titleKey: 'nav.pages.result-success',
+      icon: 'result-success',
+      group: 'result',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/examples/result/fail',
+    name: 'result-fail',
+    meta: {
+      titleKey: 'nav.pages.result-fail',
+      icon: 'result-fail',
+      group: 'result',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/examples/exception/403',
+    name: 'exception-403',
+    meta: {
+      titleKey: 'nav.pages.exception-403',
+      icon: 'exception',
+      group: 'exception',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/examples/exception/404',
+    name: 'exception-404',
+    meta: {
+      titleKey: 'nav.pages.exception-404',
+      icon: 'exception',
+      group: 'exception',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/examples/exception/500',
+    name: 'exception-500',
+    meta: {
+      titleKey: 'nav.pages.exception-500',
+      icon: 'exception',
+      group: 'exception',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
     path: '/resources/license',
     name: 'license',
     meta: {
       titleKey: 'nav.pages.license',
-      icon: 'components',
-      group: 'resources',
+      icon: 'license',
+      group: 'about',
       frame: { document: 'license' },
       permission: { action: 'read', subject: 'Components' },
     },
@@ -127,7 +217,7 @@ export const shellPages = [
       titleKey: 'nav.pages.forms',
       keepAlive: true,
       icon: 'form',
-      group: 'components',
+      group: 'component-forms',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -138,7 +228,7 @@ export const shellPages = [
       titleKey: 'nav.pages.extended-forms',
       keepAlive: true,
       icon: 'form',
-      group: 'components',
+      group: 'component-forms',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -149,7 +239,7 @@ export const shellPages = [
       titleKey: 'nav.pages.complex-forms',
       keepAlive: true,
       icon: 'form',
-      group: 'components',
+      group: 'component-forms',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -160,7 +250,7 @@ export const shellPages = [
       titleKey: 'nav.pages.tables',
       keepAlive: true,
       icon: 'table',
-      group: 'components',
+      group: 'component-tables',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -170,7 +260,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.tree-table',
       icon: 'table',
-      group: 'components',
+      group: 'component-tables',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -180,7 +270,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.grouped-table',
       icon: 'table',
-      group: 'components',
+      group: 'component-tables',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -190,7 +280,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.fixed-table',
       icon: 'table',
-      group: 'components',
+      group: 'component-tables',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -200,7 +290,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.expandable-table',
       icon: 'table',
-      group: 'components',
+      group: 'component-tables',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -209,7 +299,7 @@ export const shellPages = [
     name: 'charts',
     meta: {
       titleKey: 'nav.pages.charts',
-      icon: 'components',
+      icon: 'charts',
       group: 'components',
       permission: { action: 'read', subject: 'Components' },
     },
@@ -219,8 +309,8 @@ export const shellPages = [
     name: 'detail',
     meta: {
       titleKey: 'nav.pages.detail',
-      icon: 'components',
-      group: 'components',
+      icon: 'pages',
+      group: 'pages',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -256,12 +346,23 @@ export const shellPages = [
     },
   },
   {
+    path: '/system/monitor',
+    name: 'monitor',
+    meta: {
+      titleKey: 'nav.pages.monitor',
+      icon: 'monitor',
+      group: 'monitor',
+      keepAlive: true,
+      permission: { superAdminOnly: true },
+    },
+  },
+  {
     path: '/system/sessions',
     name: 'sessions',
     meta: {
       titleKey: 'nav.pages.sessions',
       icon: 'sessions',
-      group: 'system',
+      group: 'monitor',
       permission: { superAdminOnly: true },
     },
   },
@@ -270,8 +371,8 @@ export const shellPages = [
     name: 'login-security',
     meta: {
       titleKey: 'nav.pages.login-security',
-      icon: 'audit-logs',
-      group: 'system',
+      icon: 'login-security',
+      group: 'monitor',
       permission: { action: 'read', subject: 'AuditLog' },
       keepAlive: true,
     },
@@ -282,7 +383,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.audit-logs',
       icon: 'audit-logs',
-      group: 'system',
+      group: 'monitor',
       permission: { action: 'read', subject: 'AuditLog' },
     },
   },
@@ -333,18 +434,7 @@ export const shellPages = [
     meta: {
       titleKey: 'nav.pages.jobs',
       icon: 'jobs',
-      group: 'system',
-      permission: { superAdminOnly: true },
-    },
-  },
-  {
-    path: '/system/monitor',
-    name: 'monitor',
-    meta: {
-      titleKey: 'nav.pages.monitor',
-      icon: 'sessions',
-      group: 'system',
-      keepAlive: true,
+      group: 'monitor',
       permission: { superAdminOnly: true },
     },
   },
@@ -366,8 +456,8 @@ export const menuDestinations: MenuDestination[] = [
     external: true,
     meta: {
       titleKey: 'nav.pages.repository',
-      icon: 'components',
-      group: 'resources',
+      icon: 'external',
+      group: 'about',
       permission: { action: 'read', subject: 'Components' },
     },
   },
@@ -406,7 +496,7 @@ export function visibleMenu(
     for (const id of menuAncestors(page.meta.group)) {
       group = branches.get(id);
       if (!group) {
-        group = { id, icon: id === 'system' ? 'settings' : 'components', pages: [], children: [] };
+        group = { id, icon: groupIcons[id] ?? 'components', pages: [], children: [] };
         branches.set(id, group);
         siblings.push(group);
       }

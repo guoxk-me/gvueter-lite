@@ -190,7 +190,7 @@ test('direct links render the page and equivalent addresses reuse its tab and in
   expect(wrapper.findAll('h1')).toHaveLength(1);
   expect(wrapper.get('header h1').text()).toBe('在线会话');
   expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
-  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('系统管理');
+  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('运维监控');
   expect(wrapper.text()).not.toContain('新增联系人');
   const pageContent = wrapper.get('.shell-page').element;
   await router.push('/system/sessions?mode=second');

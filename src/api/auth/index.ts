@@ -5,6 +5,10 @@ import { ApiError } from '../../http';
 import { auditLogListSchema, type AuditLogList } from '../audit-logs/contracts';
 import {
   authSessionListSchema,
+  accountFactorsSchema,
+  factorChangeSchema,
+  recoveredAccountSchema,
+  type AuthenticatorChange,
   verifiedPasswordSchema,
   sessionSchema,
   type AuthSessionList,
@@ -122,6 +126,42 @@ export function verifyOwnPassword(password: string, context: string, signal: Abo
 }
 
 export const authQueryKeys = {
+  factors: (context: string) => [context, 'account-factors'] as const,
   sessions: (context: string | undefined) => [context ?? '', 'dashboard-sessions'] as const,
   activity: (context: string | undefined) => [context ?? '', 'profile-own-activity'] as const,
 };
+
+// AI modified: bind each credential change to the account displaying the security form.
+export function getAccountFactors(context: string, signal?: AbortSignal) {
+  return apiClient.get('/auth/factors', {
+    schema: accountFactorsSchema,
+    headers: { 'X-Auth-Context': context },
+    signal,
+  });
+}
+export function changeAuthenticator(
+  context: string,
+  password: string,
+  otpCode: string,
+  change: AuthenticatorChange,
+) {
+  return apiClient.post(
+    '/auth/authenticator',
+    { ...change, password, otpCode },
+    { schema: factorChangeSchema, headers: { 'X-Auth-Context': context } },
+  );
+}
+export function issueRecoveryCode(context: string, password: string, otpCode?: string) {
+  return apiClient.post(
+    '/auth/recovery-code',
+    { password, otpCode },
+    { schema: factorChangeSchema, headers: { 'X-Auth-Context': context } },
+  );
+}
+export function recoverAccount(username: string, recoveryCode: string, newPassword: string) {
+  return apiClient.post(
+    '/auth/recover',
+    { username, recoveryCode, newPassword },
+    { schema: recoveredAccountSchema },
+  );
+}

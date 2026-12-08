@@ -58,6 +58,7 @@
     "@tanstack/vue-form": "catalog:",
     "@tanstack/vue-query": "catalog:",
     "@tanstack/vue-table": "catalog:",
+    "@tanstack/vue-virtual": "catalog:",
     "@tiptap/extension-placeholder": "catalog:",
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",

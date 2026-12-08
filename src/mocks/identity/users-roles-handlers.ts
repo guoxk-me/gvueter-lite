@@ -1,3 +1,4 @@
+import { issueDemoPassword } from '../auth/demo-password';
 import { http, HttpResponse } from 'msw/http';
 import type { RoleRecord } from '@/api/roles/contracts';
 import type { AdminUser } from '@/api/users/contracts';
@@ -9,9 +10,9 @@ import {
   getMockDepartmentSubtreeIds,
   rolesStore,
   usersStore,
+  hasDemoUsername,
   fail,
   parsePermissionList,
-  generateTempPassword,
   mockBatch,
   saveDirectory,
   roleScopeEdit,
@@ -217,14 +218,14 @@ export const usersRolesHandlers = [
         : null;
     const enabled = typeof body.enabled === 'boolean' ? body.enabled : true;
 
-    if (usersStore.some((item) => item.username.toLowerCase() === username.toLowerCase())) {
+    const { temporaryPassword, tempPasswordExpiresAt, verifier } = await issueDemoPassword();
+    if (hasDemoUsername(username)) {
       return fail(409, 'USERNAME_EXISTS', '用户名已存在', { username: '用户名已存在' });
     }
     const role = rolesStore.find((item) => item.id === roleId);
     if (!role) return fail(400, 'ROLE_NOT_FOUND', '所选角色不存在', { roleId: '所选角色不存在' });
     const dept = departmentId ? departmentsStore.find((d) => d.id === departmentId) : null;
 
-    const tempPasswordExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     const user: AdminUser = {
       id: `user-${crypto.randomUUID().slice(0, 8)}`,
       username,
@@ -243,11 +244,8 @@ export const usersRolesHandlers = [
       updatedAt: nowIso(),
     };
     usersStore.unshift(user);
-    await saveDirectory();
-    return HttpResponse.json(
-      { data: { user, temporaryPassword: generateTempPassword() } },
-      { status: 201 },
-    );
+    await saveDirectory(new Map([[username, verifier]]));
+    return HttpResponse.json({ data: { user, temporaryPassword } }, { status: 201 });
   }),
 
   http.patch('/api/users/:id', async ({ params, request }) => {
@@ -310,20 +308,20 @@ export const usersRolesHandlers = [
     // AI modified: match the administrative reset boundary for the active administrator.
     if (params.id === caller.id)
       return fail(409, 'SELF_MODIFICATION_FORBIDDEN', '请在个人中心修改自己的密码');
+    const { temporaryPassword, tempPasswordExpiresAt, verifier } = await issueDemoPassword();
     const index = usersStore.findIndex((item) => item.id === params.id);
     if (index === -1) return fail(404, 'USER_NOT_FOUND', '用户不存在');
-    const tempPasswordExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     usersStore[index] = {
       ...usersStore[index]!,
       mustChangePassword: true,
       tempPasswordExpiresAt,
       updatedAt: nowIso(),
     };
-    await saveDirectory();
+    await saveDirectory(new Map([[usersStore[index]!.username, verifier]]));
     return HttpResponse.json({
       data: {
         userId: usersStore[index]!.id,
-        temporaryPassword: generateTempPassword(),
+        temporaryPassword,
         tempPasswordExpiresAt,
       },
     });
@@ -343,7 +341,7 @@ export const usersRolesHandlers = [
       return fail(409, 'LAST_SUPER_ADMIN', '系统至少需要保留一名启用中的超级管理员');
     }
     usersStore.splice(index, 1);
-    await saveDirectory();
+    await saveDirectory(new Map([[target.username, null]]));
     return HttpResponse.json({ data: { deleted: true } });
   }),
 

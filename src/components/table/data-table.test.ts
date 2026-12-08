@@ -1471,7 +1471,7 @@ test('keyboard column pin restores focus, wide resize starts from rendered width
     revokeUrl.mockRestore();
     vi.restoreAllMocks();
   });
-  await wrapper.get('button[aria-label="导出 CSV"]').trigger('click');
+  await wrapper.get('button[aria-label="导出 CSV / Excel"]').trigger('click');
   await settled();
   const currentPageBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
     b.textContent?.includes('当前页'),

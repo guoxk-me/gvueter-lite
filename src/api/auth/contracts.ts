@@ -32,7 +32,19 @@ export const sessionSchema = z.object({
 });
 export type AccountSession = z.infer<typeof sessionSchema>;
 
+export const accountFactorsSchema = z.object({
+  enabled: z.boolean(),
+  hasRecoveryCode: z.boolean(),
+  canEnroll: z.boolean(),
+});
+export const factorChangeSchema = accountFactorsSchema.omit({ canEnroll: true }).extend({
+  recoveryCode: z.string().optional(),
+});
+export const recoveredAccountSchema = z.object({ recovered: z.literal(true) });
+export type AuthenticatorChange = { action: 'enable'; secret: string } | { action: 'disable' };
+
 export interface LoginCredentials {
+  otpCode?: string;
   username: string;
   password: string;
   remember: boolean;

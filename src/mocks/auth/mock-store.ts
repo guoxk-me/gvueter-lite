@@ -2,6 +2,7 @@ import type { DepartmentRecord } from '../../api/departments/contracts';
 import type { AuditLogRecord } from '../../api/audit-logs/contracts';
 import type { RoleRecord } from '../../api/roles/contracts';
 import type { AdminUser } from '../../api/users/contracts';
+import type { AdminSession } from '../../api/sessions/contracts';
 import type { AccountSession } from '../../api/auth/contracts';
 export type AuthScenario =
   | 'normal'
@@ -13,13 +14,23 @@ export type AuthScenario =
 export interface DemoPassword {
   salt: string;
   digest: string;
+  expiresAt?: number;
 }
 export interface MockSessionState {
+  recoveryAttempts?: number[];
+  factors?: Record<string, { secret?: string; recoveryHash?: string; lastStep: number }>;
   loginEvents?: AuditLogRecord[];
   passwords?: Record<string, DemoPassword>;
   directory?: { roles: RoleRecord[]; users: AdminUser[]; departments?: DepartmentRecord[] };
+  otherDevices?: AdminSession[];
   session: AccountSession | null;
-  sessionPolicy?: { idleMs: number; absoluteExpiresAt: number };
+  sessionPolicy?: {
+    idleMs: number;
+    absoluteExpiresAt: number;
+    id?: string;
+    startedAt?: number;
+    remember?: boolean;
+  };
   scenario: AuthScenario;
 }
 let database: Promise<IDBDatabase> | undefined;

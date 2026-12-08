@@ -34,6 +34,13 @@ export const settingsSchema = z.strictObject({
   }),
   upload: uploadPolicySchema,
 });
+// AI modified: editors send only fields changed from their last saved snapshot.
+export const settingsChangesSchema = z.strictObject({
+  site: siteSchema.partial().optional(),
+  security: settingsSchema.shape.security.partial().optional(),
+  upload: uploadPolicySchema.partial().optional(),
+});
+export type SettingsChanges = z.infer<typeof settingsChangesSchema>;
 export const settingsResponseSchema = z.object({
   settings: settingsSchema,
   defaults: settingsSchema,

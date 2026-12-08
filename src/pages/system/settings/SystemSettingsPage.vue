@@ -35,7 +35,7 @@ import {
   settingsQueryKeys,
   getSystemSettings,
   settingsSchema,
-  updateSystemSettings,
+  editSystemSettings,
   type SystemSettings,
 } from '@/api/settings';
 import { useQueryRuntime } from '@/query/runtime';
@@ -94,7 +94,22 @@ async function save() {
   const context = runtime.identity.value?.context;
   saving.value = true;
   try {
-    const response = await updateSystemSettings(checked.data);
+    // AI modified: preserve concurrent edits to fields this editor never changed.
+    const original: SystemSettings = JSON.parse(saved.value);
+    const changes = Object.fromEntries(
+      (['site', 'security', 'upload'] as const).flatMap((group) => {
+        const before: Readonly<Record<string, unknown>> = original[group];
+        const fields = Object.entries(checked.data[group]).filter(
+          ([key, field]) => JSON.stringify(field) !== JSON.stringify(before[key]),
+        );
+        return fields.length ? [[group, Object.fromEntries(fields)]] : [];
+      }),
+    );
+    if (!Object.keys(changes).length) {
+      accept(original);
+      return;
+    }
+    const response = await editSystemSettings(changes);
     // AI modified: a read started before this save must not overwrite the new site policy.
     const publicKey = settingsQueryKeys.publicSite(context);
     await runtime.client.cancelQueries({ queryKey: publicKey, exact: true });

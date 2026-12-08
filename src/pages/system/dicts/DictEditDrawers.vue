@@ -19,8 +19,9 @@ const props = defineProps<{
   dictTypes: readonly DictType[];
   selectedType: DictType | null;
   invalidateDicts: () => Promise<void>;
+  selectCreatedType: (id: string) => Promise<void>;
 }>();
-const emit = defineEmits<{ select: [id: string] }>();
+
 interface DictTypeFormValues {
   code: string;
   name: string;
@@ -184,8 +185,7 @@ async function submitTypeForm(values: DictTypeFormValues, context: EditorContext
       description: values.description.trim(),
       enabled: values.enabled,
     });
-    await props.invalidateDicts();
-    emit('select', created.id);
+    await props.selectCreatedType(created.id);
     toast.success(t('pages.system.dicts.messages.typeCreated'));
     return created;
   }

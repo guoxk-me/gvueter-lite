@@ -2,7 +2,9 @@ import { shallowRef, toRaw, watch, type Ref } from 'vue';
 import { useAppI18n } from '@/locales';
 import { readField } from './field-path';
 import type { FormField, FormCrossRule, FieldState, FieldPath } from './types';
-import { isObjectArray, isNumberRange } from './schema-field-values';
+import { cascaderLevels } from './cascader';
+import type { TreeOptionNode, SelectOptionValue } from './types';
+import { isObjectArray, isNumberRange, isDateTimeRange } from './schema-field-values';
 import type { RuntimeFormField } from './SchemaFieldControl.vue';
 export function useSchemaFormFields<T extends object>(
   props: { active: boolean; fields: readonly FormField<T>[]; rules?: readonly FormCrossRule<T>[] },
@@ -88,6 +90,27 @@ export function useSchemaFormFields<T extends object>(
     }
     return targets;
   }
+  // AI modified: nested rows and top-level filters enforce the same path and interval rules.
+  function selectionErrors(
+    control: string,
+    value: unknown,
+    nodes?: readonly TreeOptionNode<SelectOptionValue>[],
+  ): string[] {
+    if (control === 'datetime-range' && isDateTimeRange(value) && value.start && value.end) {
+      const start = value.start.replace('T', ' ').padEnd(19, ':00');
+      const end = value.end.replace('T', ' ').padEnd(19, ':00');
+      if (end < start) return [t('form.datetime.invalidOrder')];
+    }
+    if (control === 'cascader' && Array.isArray(value) && value.length && nodes) {
+      const levels = cascaderLevels(nodes, value);
+      if (
+        levels.length !== value.length ||
+        levels.some((level) => !level.selected || level.selected.disabled)
+      )
+        return [t('form.cascader.incomplete')];
+    }
+    return [];
+  }
   // AI modified: validate row controls rendered through the shared dispatcher, including child arrays.
   async function checkArrayRows(
     rows: readonly Record<string, unknown>[],
@@ -107,7 +130,11 @@ export function useSchemaFormFields<T extends object>(
           continue;
         const fieldPath = `${path}${index}.${field.name}`;
         const value = readField(row, field.name);
-        const fieldErrors: string[] = [];
+        const fieldErrors = selectionErrors(
+          field.control,
+          value,
+          field.props?.nodes as readonly TreeOptionNode<SelectOptionValue>[] | undefined,
+        );
         if (field.control === 'field-array' && isObjectArray(value)) {
           const nestedFields = field.props?.itemFields as readonly RuntimeFormField[];
           if (await checkArrayRows(value, nestedFields, before, `${fieldPath}.`, errors)) {
@@ -139,7 +166,11 @@ export function useSchemaFormFields<T extends object>(
     }
     const before = revision();
     const currentValue = readField(values.value, field.name);
-    const builtInErrors: string[] = [];
+    const builtInErrors = selectionErrors(
+      field.control,
+      currentValue,
+      field.control === 'cascader' ? field.props.nodes : undefined,
+    );
     if (
       (field.control === 'number' || field.control === 'number-range') &&
       drafts.value.has(field.name)

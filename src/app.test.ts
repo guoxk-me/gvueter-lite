@@ -10,6 +10,7 @@ import { pageRoutes, type ShellPage } from './router/page-meta';
 import { createAppRouter } from './router';
 import App from './App.vue';
 import { apiClient } from './api/client';
+import * as notifications from './api/notifications';
 import { createSession, sessionKey } from './auth/session';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
 import { useScreenLock, screenLockKey } from './layouts/use-screen-lock';
@@ -39,6 +40,7 @@ beforeEach(() => {
     '/roles': { records: [], total: 0 },
     '/departments/tree': [],
     '/dicts/options/notice_type': [],
+    '/notifications': { records: [], total: 0, unreadCount: 0 },
     '/notifications/unread-count': { unreadCount: 0 },
   };
   const unexpected: string[] = [];
@@ -126,6 +128,46 @@ async function openApp(path = '/') {
   }
   return { wrapper, router, session, runtime, revokePagePermissions };
 }
+test('the visible dashboard refreshes unread notices on fallback polls even when their count stays level', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+  const notice = {
+    id: 'notice-1',
+    announcementId: null,
+    category: 'announcement',
+    title: '第一条公告',
+    content: '',
+    linkUrl: null,
+    senderName: 'admin',
+    isRead: false,
+    readAt: null,
+    createdAt: '2026-12-01T09:00:00Z',
+  };
+  const unreadCount = vi.spyOn(notifications, 'getUnreadNotificationCount').mockResolvedValue(0);
+  const list = vi.spyOn(notifications, 'listMyNotifications').mockResolvedValue({
+    records: [],
+    total: 0,
+    unreadCount: 0,
+  });
+  try {
+    const { wrapper } = await openApp();
+    await vi.waitFor(() => expect(wrapper.text()).toContain('所有通知均已读'));
+    unreadCount.mockResolvedValue(1);
+    list.mockResolvedValue({ records: [notice], total: 1, unreadCount: 1 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(wrapper.get('main').text()).toContain('第一条公告'));
+
+    const replacement = { ...notice, id: 'notice-2', title: '第二条公告' };
+    list.mockResolvedValue({ records: [replacement], total: 1, unreadCount: 1 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => expect(wrapper.get('main').text()).toContain('第二条公告'));
+    expect(wrapper.get('main').text()).not.toContain('第一条公告');
+  } finally {
+    list.mockRestore();
+    unreadCount.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 // AI modified: exercise URL-driven composition rather than duplicating navigation state in tests.
 test('login has a standalone layout and returning home restores the existing shell', async () => {
   const { wrapper, router, session } = await openApp('/login');

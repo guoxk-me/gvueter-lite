@@ -139,3 +139,59 @@ test('explicit logout confirms hidden edits and clears the account workspace', a
     ),
   ).toEqual([]);
 });
+
+test('workspace release prompts preserve dirty forms and deduplicate deferred versions', async ({
+  page,
+  context,
+}) => {
+  let release = 'test-build-a';
+  let checks = 0;
+  await page.exposeFunction('readReleaseFixture', () => {
+    checks++;
+    return release;
+  });
+  // AI modified: switch the manifest above the service worker so offline and visibility events use the same fixture.
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const address = input instanceof Request ? input.url : String(input);
+      if (new URL(address, location.href).pathname === '/version.json') {
+        const fixture = window as typeof window & { readReleaseFixture: () => Promise<string> };
+        return Response.json({ version: await fixture.readReleaseFixture() });
+      }
+      return original(input, init);
+    };
+  });
+  await openWorkspace(page, '/components/forms');
+  const banner = page
+    .getByRole('status', { includeHidden: true })
+    .filter({ hasText: '新版本已发布' });
+  await banner.getByRole('button', { name: '稍后' }).click();
+  const last = checks;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => checks).toBeGreaterThan(last);
+  await expect(banner).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(page.getByText('网络已断开', { exact: false })).toBeVisible();
+  release = 'test-build-b';
+  await context.setOffline(false);
+  const age = page.getByLabel('年龄（数字）', { exact: true });
+  await age.fill('draft');
+  await banner.getByRole('button').first().click();
+  const discard = page.getByRole('alertdialog');
+  await discard.getByRole('button', { name: '继续编辑' }).click();
+  await expect(age).toHaveValue('draft');
+  await banner.getByRole('button').first().click();
+  await expect(discard).toBeVisible();
+  release = 'test-build-a';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(banner).toHaveCount(0);
+  await discard.getByRole('button', { name: '放弃修改' }).click();
+  await expect(discard).toHaveCount(0);
+  await expect(age).toHaveValue('draft');
+  release = 'test-build-c';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await banner.getByRole('button').first().click();
+  await discard.getByRole('button', { name: '放弃修改' }).click();
+  await expect(age).toHaveValue('28');
+});

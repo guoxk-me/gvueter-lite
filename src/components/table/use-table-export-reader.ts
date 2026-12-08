@@ -41,7 +41,13 @@ export function useTableExportReader<T extends object, S extends object, C>(sour
       onProgress?.({ loaded: exported.length, total: expected, page, pageCount: totalPages });
       const query = source.query({ ...snapshot, page });
       if (query.enabled === false) throw new Error(t('table.errors.queryUnavailable'));
-      const response = await runtime.client.fetchQuery({ ...query, staleTime: 0 });
+      // AI modified: the export owns this read, so cancelling it never cancels a visible page's query.
+      const response = await query.queryFn({
+        queryKey: query.queryKey,
+        client: runtime.client,
+        signal,
+        meta: undefined,
+      });
       checkScope();
       if (
         response.total !== expected ||

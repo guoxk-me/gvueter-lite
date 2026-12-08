@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isNavigationFailure, NavigationFailureType } from 'vue-router';
 import { accentPresets, uiDensities } from '@/composables/use-display-preferences';
 import { supportedLocales, t } from '@/locales';
-import { pageRoutes } from '@/router/page-meta';
+import { menuAncestors, pageRoutes } from '@/router/page-meta';
 import type { ToolContext } from './context';
 
 export function registerShellTools({ expose, session, preferences, router }: ToolContext) {
@@ -58,7 +58,7 @@ export function registerShellTools({ expose, session, preferences, router }: Too
     description:
       'List pages available to this account, optionally filtered by group or search text.',
     inputSchema: z.strictObject({
-      group: z.enum(['components', 'system']).optional(),
+      group: z.string().trim().min(1).optional(),
       keyword: z.string().trim().optional(),
     }),
     annotations: { readOnlyHint: true },
@@ -66,7 +66,12 @@ export function registerShellTools({ expose, session, preferences, router }: Too
       const search = keyword?.toLowerCase();
       return {
         pages: pageRoutes
-          .filter(({ meta }) => session.can(meta.permission) && (!group || group === meta.group))
+          .filter(
+            ({ meta, path }) =>
+              !path.includes(':') &&
+              session.can(meta.permission) &&
+              (!group || menuAncestors(meta.group).some((parent) => parent === group)),
+          )
           .map(({ name, path, meta }) => ({
             name,
             path,
@@ -90,7 +95,7 @@ export function registerShellTools({ expose, session, preferences, router }: Too
     annotations: { readOnlyHint: false, idempotentHint: true },
     async execute({ name, path }) {
       const page = pageRoutes.find((entry) => entry.name === name || entry.path === path);
-      if (!page || !session.can(page.meta.permission))
+      if (!page || page.path.includes(':') || !session.can(page.meta.permission))
         throw Object.assign(new Error('Page is unavailable.'), { code: 'FORBIDDEN' });
       const failure = await router.push({ name: page.name });
       if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated))

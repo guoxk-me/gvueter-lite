@@ -131,8 +131,19 @@ function installGlobalErrorHandlers(app: VueApp, router: ReturnType<typeof creat
   app.config.errorHandler = (error, component, source) => {
     reportClientError(error, source, component?.$options.name);
   };
-  router.onError((error) => {
+  router.onError((error, to) => {
     reportClientError(error, 'router');
+    // AI modified: a failed destination can be retried without guessing its dynamic parameters.
+    if (
+      to.name !== 'server-error' &&
+      error instanceof Error &&
+      'status' in error &&
+      Number(error.status) >= 500
+    ) {
+      void router
+        .replace({ name: 'server-error', query: { retry: to.fullPath } })
+        .catch(() => undefined);
+    }
     toast.error(t('clientError.navigation'), {
       action: { label: t('clientError.reload'), onClick: () => location.reload() },
     });

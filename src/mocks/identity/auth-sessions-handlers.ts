@@ -1,5 +1,5 @@
 import { accessSessionServer } from '../auth/mock-store';
-import { checkDemoPassword } from '../auth/demo-password';
+import { prepareDemoPasswordCheck } from '../auth/demo-password';
 import { z } from 'zod';
 import { demoSecurityOverview, unlockDemoLogin, recordDemoPasswordAttempt } from './login-security';
 import { mockAccess, readMockSettings, checkMockSession } from './settings';
@@ -7,7 +7,8 @@ import { http, HttpResponse } from 'msw/http';
 import {
   writeReceipts,
   receiptKey,
-  sessionsStore,
+  listDemoSessions,
+  revokeDemoSessions,
   usersStore,
   fail,
   auditLogsStore,
@@ -23,7 +24,10 @@ export const authSessionsHandlers = [
       return fail(409, 'AUTH_CONTEXT_MISMATCH', '登录状态已变化。');
     const input = z.object({ password: z.string().min(1) }).safeParse(await request.json());
     if (!input.success) return fail(400, 'VALIDATION_FAILED', '请输入密码。');
-    const matches = await checkDemoPassword(session.user.username, input.data.password);
+    const passwordMatches = await prepareDemoPasswordCheck(
+      session.user.username,
+      input.data.password,
+    );
     const threshold = readMockSettings().security.maxLoginFailures;
     // AI modified: audit, revoke or renew only the still-current session in one storage transaction.
     const outcome = await accessSessionServer((state) => {
@@ -36,7 +40,7 @@ export const authSessionsHandlers = [
         current.user.id,
         current.user.username,
         'auth.unlock_screen',
-        matches,
+        passwordMatches(state),
         threshold,
       );
       if (decision !== 'accepted') return decision;
@@ -69,52 +73,37 @@ export const authSessionsHandlers = [
   http.get('/api/auth/sessions', async ({ request }) => {
     const user = await checkMockSession(request);
     if (user instanceof Response) return user;
-    const own = sessionsStore.filter((item) => item.userId === user.id);
+    const own = await accessSessionServer((state) =>
+      listDemoSessions(state).filter((device) => device.userId === user.id),
+    );
     return HttpResponse.json({ data: { records: own, total: own.length } });
   }),
 
   http.delete('/api/auth/sessions/others', async ({ request }) => {
     const user = await checkMockSession(request);
     if (user instanceof Response) return user;
-    let revokedCount = 0;
-    for (let i = sessionsStore.length - 1; i >= 0; i--) {
-      if (sessionsStore[i]!.userId === user.id && !sessionsStore[i]!.current) {
-        sessionsStore.splice(i, 1);
-        revokedCount++;
-      }
-    }
+    const revokedCount = await accessSessionServer((state) =>
+      revokeDemoSessions(state, (device) => device.userId === user.id && !device.current),
+    );
     return HttpResponse.json({ data: { revokedCount } });
   }),
 
   http.delete('/api/auth/sessions', async ({ request }) => {
     const user = await checkMockSession(request);
     if (user instanceof Response) return user;
-    let revokedCount = 0;
-    for (let i = sessionsStore.length - 1; i >= 0; i--) {
-      if (sessionsStore[i]!.userId === user.id) {
-        sessionsStore.splice(i, 1);
-        revokedCount++;
-      }
-    }
-    await accessSessionServer((state) => {
-      if (state.session?.user.id === user.id) state.session = null;
-    });
+    const revokedCount = await accessSessionServer((state) =>
+      revokeDemoSessions(state, (device) => device.userId === user.id),
+    );
     return HttpResponse.json({ data: { revokedCount } });
   }),
 
   http.delete('/api/auth/sessions/:id', async ({ params, request }) => {
     const user = await checkMockSession(request);
     if (user instanceof Response) return user;
-    const index = sessionsStore.findIndex(
-      (item) => item.id === params.id && item.userId === user.id,
+    const revoked = await accessSessionServer((state) =>
+      revokeDemoSessions(state, (device) => device.id === params.id && device.userId === user.id),
     );
-    if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在');
-    const [removed] = sessionsStore.splice(index, 1);
-    if (removed?.current) {
-      await accessSessionServer((state) => {
-        if (state.session?.user.id === user.id) state.session = null;
-      });
-    }
+    if (!revoked) return fail(404, 'SESSION_NOT_FOUND', '会话不存在');
     return HttpResponse.json({ data: { revoked: true } });
   }),
 
@@ -129,13 +118,14 @@ export const authSessionsHandlers = [
       100,
       Math.max(1, Number(url.searchParams.get('pageSize') ?? 20) || 20),
     );
+    const devices = await accessSessionServer(listDemoSessions);
     const filtered = keyword
-      ? sessionsStore.filter((item) =>
+      ? devices.filter((item) =>
           `${item.username} ${item.displayName} ${item.roleName} ${item.ipAddress} ${item.userAgent}`
             .toLowerCase()
             .includes(keyword),
         )
-      : sessionsStore;
+      : devices;
     const start = (page - 1) * pageSize;
     return HttpResponse.json({
       data: {
@@ -149,14 +139,10 @@ export const authSessionsHandlers = [
     const caller = await checkMockSession(request);
     if (caller instanceof Response) return caller;
     if (!caller.isSuperAdmin) return fail(403, 'FORBIDDEN', '权限不足');
-    const index = sessionsStore.findIndex((item) => item.id === params.id);
-    if (index === -1) return fail(404, 'SESSION_NOT_FOUND', '会话不存在或已失效');
-    const [removed] = sessionsStore.splice(index, 1);
-    if (removed?.current && removed.userId === caller.id) {
-      await accessSessionServer((state) => {
-        if (state.session?.user.id === caller.id) state.session = null;
-      });
-    }
+    const revoked = await accessSessionServer((state) =>
+      revokeDemoSessions(state, (device) => device.id === params.id),
+    );
+    if (!revoked) return fail(404, 'SESSION_NOT_FOUND', '会话不存在或已失效');
     return HttpResponse.json({ data: { revoked: true } });
   }),
 

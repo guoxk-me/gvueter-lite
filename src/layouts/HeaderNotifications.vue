@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatDateTime, isSafeInternalPath } from '@/utils';
 
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { Bell, CheckCheck, ExternalLink, Inbox } from '@lucide/vue';
@@ -23,7 +23,7 @@ import {
 import { useAppI18n } from '@/locales';
 import { useNotificationStream } from '@/features/notifications/use-notification-stream';
 import { useQueryRuntime } from '@/query/runtime';
-import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
+import { useDict } from '@/features/dicts/use-dict';
 import {
   getUnreadNotificationCount,
   listMyNotifications,
@@ -62,9 +62,20 @@ const unreadQuery = useQuery({
   refetchOnWindowFocus: true,
   staleTime: 15_000,
 });
+watch(unreadQuery.dataUpdatedAt, (updatedAt, previousUpdate) => {
+  if (!updatedAt || !previousUpdate || isStreamConnected.value || !authContextKey.value) return;
+  // AI modified: unread notices can change during polling even when their total stays the same.
+  void queryClient.invalidateQueries(
+    { queryKey: notificationQueryKeys.popover(authContextKey.value, 'unread'), exact: true },
+    { cancelRefetch: false },
+  );
+});
 
-const { getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
-  useNoticeCategories(authContextKey);
+const {
+  label: getCategoryLabel,
+  variant: getCategoryBadgeVariant,
+  badgeClass: getCategoryBadgeClass,
+} = useDict('notice_type');
 
 const listQuery = useQuery({
   queryKey: computed(() => notificationQueryKeys.popover(authContextKey.value, activeTab.value)),

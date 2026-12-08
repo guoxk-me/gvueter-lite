@@ -16,7 +16,7 @@ const route = useRoute();
 const session = useSession();
 // AI modified: await the actual destination, including forced password changes.
 async function enterAccount() {
-  const redirect = safeReturnPath(route.query.redirect);
+  const redirect = safeReturnPath(route.query.redirect, router);
   const failure = await router.replace(
     session.account.value?.mustChangePassword
       ? { name: 'change-password', query: { redirect } }

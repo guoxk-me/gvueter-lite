@@ -40,6 +40,14 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 pnpm dev
 
 已有本地 `.env` 时，核对数据库名和 HTTP 端口是否与初始化参数一致。登录后打开 `/system/projects`，依次新建、编辑、删除一条项目记录。生成模块使用真实 API，Mock 模式只提供模板内置的处理器。
 
+## 扩展菜单
+
+`gen:module --group operations` 将模块写入 `src/pages/operations/` 并登记菜单分组。首次生成后可在两种语言的 `nav.groups.operations` 设置显示名称。已有分组会沿用现有文案和层级。
+
+[菜单分组](../../src/router/menu-groups.json) 中的键是分组 ID，值是父分组 ID。根分组的值为 `null`。例如把 `operations` 的值设为 `"system"` 后，侧栏和命令面板都会将其页面归入“系统管理 / 运营”。菜单先按页面权限筛选，再显示有可见页面的分组。点击桌面面包屑中的分组，可在命令面板中检索该分组及其子分组下的入口。
+
+[页面元数据](../../src/router/page-meta.ts) 中的 `meta.badge` 可引用工作区提供的计数，如 `unreadNotifications`。外部链接在 `menuDestinations` 声明 `external: true` 和 HTTPS 地址，点击后在新标签打开。内嵌文档使用 `EmbeddedPage.vue` 路由和源码声明的 `meta.frame`。内置示例展示仓库的 MIT 许可证；业务可将其配置为 `{ url: 'https://docs.example.com/report' }`。目标服务需允许当前站点嵌入，iframe 采用只读沙箱。
+
 ## 接入业务范围
 
 上面的 Projects 默认只校验 `manage:Project`。如果新模块需要行级权限，在首次生成时加入 `--with-data-scope`。下面用另一个模块演示，先预览，确认后移除 `--dry-run` 再运行。

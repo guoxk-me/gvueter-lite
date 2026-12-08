@@ -68,7 +68,14 @@ export default {
     time: {
       clear: 'Clear time',
     },
+    cascader: {
+      level: 'Choose level {level}',
+      incomplete: 'Choose an available option at every level.',
+    },
     datetime: {
+      start: 'Start date and time',
+      end: 'End date and time',
+      invalidOrder: 'The end must be at or after the start.',
       placeholder: 'Select date and time',
       now: 'Now',
       clear: 'Clear',
@@ -281,9 +288,10 @@ export default {
       unavailable: 'This action is no longer available. Close and try again.',
     },
     export: {
-      buttonLabel: 'Export CSV',
+      fileType: 'File format',
+      buttonLabel: 'Export CSV / Excel',
       buttonText: 'Export',
-      title: 'Export CSV',
+      title: 'Export CSV / Excel',
       currentPage: 'Current page',
       selectedRows: 'Selected rows',
       allResults: 'All filtered results',

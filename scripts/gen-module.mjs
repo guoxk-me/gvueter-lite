@@ -44,12 +44,16 @@ if (
   !/^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/.test(name ?? '') ||
   name.length > 45 ||
   !/^[A-Z][A-Za-z0-9]{0,45}$/.test(subject ?? '') ||
-  !['system', 'components'].includes(group) ||
+  !/^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/.test(group) ||
+  group.length > 45 ||
+  ['constructor', 'prototype'].includes(group) ||
   !label?.trim() ||
   label.length > 80 ||
   !definition
 )
-  throw Error('Supply --name --label --subject and --fields. Group must be system or components.');
+  throw Error(
+    'Supply --name --label --subject and --fields. Group must be a kebab-case directory name.',
+  );
 const seen = new Set(['id', 'constructor', 'prototype', 'toString', '__proto__']);
 // AI modified: ownership is assigned by the session and cannot be declared as an editable field.
 if (withDataScope) {
@@ -192,7 +196,21 @@ for (const lang of ['zh-CN', 'en-US'])
     'src/locales/' + lang + '/core.ts',
     '    pages: {',
     '\n      ' + json(name) + ': ' + json(label) + ',',
+    '\n      ' + json(name) + ':',
   );
+// AI modified: register a new source group once; later modules reuse its label and ancestry.
+const groupsFile = 'src/router/menu-groups.json';
+const groupParents = JSON.parse(project.read(groupsFile));
+if (!Object.hasOwn(groupParents, group)) {
+  project.write(groupsFile, JSON.stringify({ ...groupParents, [group]: null }, null, 2) + '\n');
+  for (const language of ['zh-CN', 'en-US']) {
+    project.insert(
+      'src/locales/' + language + '/core.ts',
+      '    groups: {',
+      '\n      ' + json(group) + ': ' + json(group) + ',',
+    );
+  }
+}
 const projects = [project];
 if (values['with-backend']) {
   const backend = new ProjectChanges(
@@ -316,11 +334,6 @@ import {${model}Service} from './${name}.service.js';
   const existing = readdirSync(backend.path(migrations));
   const suffix = '-Create' + model + 'Table.ts';
   const previous = existing.find((file) => file.endsWith(suffix));
-  if (previous && values.force) {
-    const existingSql = backend.read(migrations + '/' + previous);
-    if (existingSql.includes('created_by_user_id') !== withDataScope)
-      throw Error('Changing ownership on an existing module requires a new migration.');
-  }
   const timestamp = previous
     ? Number(previous.split('-')[0])
     : Math.max(Date.now(), ...existing.map((file) => Number(file.split('-')[0]) || 0)) + 1;
@@ -340,17 +353,30 @@ import {${model}Service} from './${name}.service.js';
     await queryRunner.query('CREATE INDEX "IDX_${table}_created_by" ON "${table}" ("created_by_user_id")');
     await queryRunner.query('CREATE INDEX "IDX_${table}_department" ON "${table}" ("department_id")');`
     : '';
-  create(
-    backend,
-    migrations + '/' + timestamp + suffix,
-    `import type { MigrationInterface, QueryRunner } from 'typeorm';
+  const migrationSource = `import type { MigrationInterface, QueryRunner } from 'typeorm';
 export class Create${model}Table${timestamp} implements MigrationInterface {
  async up(queryRunner:QueryRunner) {
     await queryRunner.query('CREATE TABLE "${table}" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ${tableColumns.join(', ')})');${indexSql}
  }
  async down(queryRunner:QueryRunner){await queryRunner.query('DROP TABLE "${table}"');}
-}`,
-  );
+}`;
+  // AI modified: an applied migration keeps its identity and contents across forced regeneration.
+  if (previous) {
+    // Compare the template tokens so formatting outside SQL does not prevent regeneration.
+    const migrationTokens = (source) => {
+      const tokens = source.match(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[\w$]+|[^\s]/g) ?? [];
+      return JSON.stringify(
+        tokens.filter((token, index) => token !== ',' || tokens[index + 1] !== ')'),
+      );
+    };
+    if (
+      migrationTokens(backend.read(migrations + '/' + previous)) !==
+      migrationTokens(migrationSource)
+    )
+      throw Error('Changing an existing table requires a new migration.');
+  } else {
+    create(backend, migrations + '/' + timestamp + suffix, migrationSource);
+  }
   const wiring = [
     ['src/database/database.config.ts', '    entities: [', '\n      ' + model + 'Entity,'],
     [

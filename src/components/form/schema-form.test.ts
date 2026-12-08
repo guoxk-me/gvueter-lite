@@ -623,7 +623,7 @@ test('numeric select, multi-select, and nullable date preserve exact types and n
             { label: '管理员', value: 1 },
             { label: '审核员', value: 2 },
           ],
-          searchable: true,
+          searchable: false,
         },
       },
       {
@@ -669,7 +669,7 @@ test('numeric select, multi-select, and nullable date preserve exact types and n
   });
 
   // Clearing nullable fields emits null / [].
-  expect(handle.syncField('roleId', null)).toBe(true);
+  wrapper.findComponent({ name: 'SelectRoot' }).vm.$emit('update:modelValue', '__all__');
   expect(handle.syncField('teamIds', [])).toBe(true);
   expect(handle.syncField('birthday', null)).toBe(true);
   await flushPromises();

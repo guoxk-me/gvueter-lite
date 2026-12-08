@@ -1,19 +1,29 @@
-// AI modified: the main entry awaits mocks in development; failures never fall back to real APIs.
+// AI modified: the browser owns interception for the page lifetime, including unrelated Vite hot updates.
+import { setupWorker } from 'msw/browser';
+import { createMockSessionGateway } from './auth/client';
+import { authHandlers } from './auth/handlers';
+import { handlers } from './contacts/handlers';
+import { identityHandlers, restoreDemoDirectory } from './identity/handlers';
+
 export async function startMocks() {
-  const { network } = await import('virtual:msw');
-  const { handlers } = await import('./contacts/handlers');
-  const { authHandlers } = await import('./auth/handlers');
-  const { identityHandlers, restoreDemoDirectory } = await import('./identity/handlers');
-  const { createMockSessionGateway } = await import('./auth/client');
   await restoreDemoDirectory();
-  network.configure({
-    handlers: [...authHandlers, ...identityHandlers, ...handlers],
-    onUnhandledFrame: 'bypass',
-  });
-  await network.enable();
-  // AI modified: resume interception after browser suspension without reloading or trusting stale identity.
-  return createMockSessionGateway(async () => {
-    await network.disable();
-    await network.enable();
+  const worker = setupWorker(...authHandlers, ...identityHandlers, ...handlers);
+  async function start() {
+    await worker.start({
+      serviceWorker: { url: import.meta.env.BASE_URL + 'mockServiceWorker.js' },
+      onUnhandledFrame: 'bypass',
+    });
+  }
+  await start();
+
+  // Concurrent session requests after browser suspension share one reactivation.
+  let recovery: Promise<void> | undefined;
+  return createMockSessionGateway(() => {
+    recovery ??= Promise.resolve(worker.stop())
+      .then(start)
+      .finally(() => {
+        recovery = undefined;
+      });
+    return recovery;
   });
 }

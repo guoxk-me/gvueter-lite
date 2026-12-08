@@ -20,6 +20,8 @@ import FormRadioGroupField from './FormRadioGroupField.vue';
 import FormSelectField from './FormSelectField.vue';
 import type {
   ArrayFieldProps,
+  CascaderFieldProps,
+  DateTimeRangeValue,
   CheckboxGroupFieldProps,
   DateFieldProps,
   DateTimeFieldProps,
@@ -64,6 +66,8 @@ export interface FieldControlContext<V> extends FieldContext<V> {
 
 const FormDateField = defineAsyncComponent(() => import('./FormDateField.vue'));
 const FormDateTimeField = defineAsyncComponent(() => import('./FormDateTimeField.vue'));
+const FormCascaderField = defineAsyncComponent(() => import('./FormCascaderField.vue'));
+const FormDateTimeRangeField = defineAsyncComponent(() => import('./FormDateTimeRangeField.vue'));
 const FormTimeField = defineAsyncComponent(() => import('./FormTimeField.vue'));
 const FormTreeSelectField = defineAsyncComponent(() => import('./FormTreeSelectField.vue'));
 const FormUploadField = defineAsyncComponent(() => import('./FormUploadField.vue'));
@@ -256,6 +260,18 @@ function describedBy(): string | undefined {
     :label="field.label"
     :range="field.control === 'date-range'"
     :context="context as FieldContext<string | null>"
+  />
+  <FormCascaderField
+    v-else-if="field.control === 'cascader'"
+    :label="field.label"
+    v-bind="field.props as unknown as CascaderFieldProps<SelectOptionValue>"
+    :context="context as FieldContext<readonly string[] | readonly number[]>"
+  />
+  <FormDateTimeRangeField
+    v-else-if="field.control === 'datetime-range'"
+    :label="field.label"
+    v-bind="field.props as DateTimeFieldProps | undefined"
+    :context="context as FieldContext<DateTimeRangeValue>"
   />
   <FormTimeField
     v-else-if="field.control === 'time'"

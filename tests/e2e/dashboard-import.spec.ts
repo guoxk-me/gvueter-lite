@@ -90,13 +90,52 @@ for (const entity of ['users', 'dicts'] as const) {
         .setInputFiles({ name: 'import.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
       await dialog.getByRole('button', { name: '提交有效行' }).click();
       await expect(dialog.getByRole('status')).toContainText('已创建 1 行');
+      let issuedPassword: string | undefined;
       if (entity === 'users') {
         await expect(dialog.getByRole('status')).toContainText('提交失败 1 行');
-        await expect(dialog.getByRole('status')).toContainText('qa.import');
+        const credential = dialog.getByRole('listitem').filter({ hasText: 'qa.import' });
+        issuedPassword = (await credential.innerText()).split(' · ')[1]?.trim();
+        expect(issuedPassword).toBeTruthy();
       }
       await dialog.getByRole('button', { name: '关闭', exact: true }).first().click();
       await expect(dialog).toBeHidden();
       await expect(page.getByText('QA Import', { exact: true })).toBeVisible();
+      if (issuedPassword) {
+        // AI modified: prove imported credentials can sign in and that a reset replaces them.
+        const login = (username: string, password: string) =>
+          page.evaluate(
+            async (credentials) => {
+              const response = await fetch('/_mock/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...credentials, remember: false }),
+              });
+              const body = await response.json();
+              return { status: response.status, mustChangePassword: body.data?.mustChangePassword };
+            },
+            { username, password },
+          );
+        expect(await login('qa.import', issuedPassword)).toEqual({
+          status: 200,
+          mustChangePassword: true,
+        });
+        expect((await login('admin', '123456')).status).toBe(200);
+        await page.reload();
+        const user = page.getByRole('row').filter({ hasText: 'qa.import' });
+        await user.getByRole('button', { name: /重置密码/ }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: '重置密码' }).click();
+        const resetPassword = await page
+          .getByRole('dialog', { name: /临时密码/ })
+          .locator('code')
+          .innerText();
+        expect((await login('qa.import', issuedPassword)).status).toBe(401);
+        expect(await login('qa.import', resetPassword)).toEqual({
+          status: 200,
+          mustChangePassword: true,
+        });
+        await page.clock.setFixedTime(new Date(Date.now() + 25 * 3600000));
+        expect((await login('qa.import', resetPassword)).status).toBe(401);
+      }
     },
   );
 }

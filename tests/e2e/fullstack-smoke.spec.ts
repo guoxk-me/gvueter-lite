@@ -68,6 +68,24 @@ test('first login, admin operations, realtime delivery, audit download and logou
 
   // AI modified: a failed first read must recover the saved watermark without reloading the workspace.
   await page.goto('/system/settings');
+  const secondEditor = await page.context().newPage();
+  await secondEditor.goto('/system/settings');
+  await secondEditor.getByLabel('页脚文字').fill('并发保存的页脚');
+  await page.getByLabel('站点简介').fill('并发保存的简介');
+  await Promise.all(
+    [page, secondEditor].map(async (editor) => {
+      const response = editor.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === '/api/settings' && res.request().method() === 'PATCH',
+      );
+      await editor.getByRole('button', { name: '保存设置' }).click();
+      expect((await response).status()).toBe(200);
+    }),
+  );
+  await secondEditor.close();
+  await page.reload();
+  await expect(page.getByLabel('站点简介')).toHaveValue('并发保存的简介');
+  await expect(page.getByLabel('页脚文字')).toHaveValue('并发保存的页脚');
   await page.getByRole('switch', { name: '显示工作区水印' }).click();
   await page.getByRole('button', { name: '保存设置' }).click();
   const watermark = page.locator('[data-slot="app-watermark"]');
@@ -86,7 +104,16 @@ test('first login, admin operations, realtime delivery, audit download and logou
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(watermark).toBeVisible();
 
-  await page.goto('/system/users');
+  const missingUser = '/users/85c81634-2533-46fa-bedc-48fbe783b700';
+  const missingUserApi = (url: URL) => url.pathname === '/api' + missingUser;
+  await page.route(missingUserApi, (route) =>
+    route.fulfill({ status: 404, json: { code: 'ROUTE_NOT_FOUND', message: 'Unavailable route' } }),
+  );
+  await page.goto('/system' + missingUser);
+  await expect(page.getByRole('alert').filter({ hasText: '加载失败' })).toBeVisible();
+  await page.unroute(missingUserApi);
+  await page.getByRole('button', { name: '重试' }).click();
+  await page.getByRole('link', { name: '返回用户列表' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'smoke-admin' })).toBeVisible();
   await page.goto('/system/roles');
   await page.getByRole('button', { name: /新增角色|新建角色/ }).click();
@@ -166,7 +193,30 @@ test('first login, admin operations, realtime delivery, audit download and logou
   const csv = await readFile((await (await download).path())!, 'utf8');
   expect(csv).toContain('全栈验收公告');
   expect(csv).not.toContain('auth.login');
+  // AI modified: issue the recovery credential through the profile, then consume it through the public login page.
+  await page.goto('/profile?tab=security');
+  const factors = page.getByRole('region', { name: '账号安全' });
+  await factors.getByRole('button', { name: '生成恢复码' }).click();
+  await factors.getByLabel('当前密码').fill(password);
+  await factors.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(factors.getByRole('button', { name: '我已保存恢复码' })).toBeVisible();
+  const recoveryCode = await factors.locator('code').innerText();
+  expect(recoveryCode).toMatch(/^[0-9a-f]{48}$/);
+  await factors.getByRole('button', { name: '我已保存恢复码' }).click();
+  await expect(factors.locator('code')).toHaveCount(0);
   await page.getByRole('button', { name: /个人信息：/ }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
+  await page.getByRole('button', { name: '忘记密码？' }).click();
+  await page.getByRole('button', { name: '使用一次性恢复码' }).click();
+  const reset = page.getByRole('dialog', { name: '找回密码' });
+  const recoveredPassword = 'Reset-' + randomUUID() + '8';
+  await reset.getByLabel('用户名', { exact: true }).fill('smoke-admin');
+  await reset.getByLabel('一次性恢复码', { exact: true }).fill(recoveryCode);
+  await reset.getByLabel('新密码', { exact: true }).fill(recoveredPassword);
+  await reset.getByLabel('确认新密码', { exact: true }).fill(recoveredPassword);
+  await reset.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(reset).toBeHidden();
+  await login(page, recoveredPassword);
+  await expect(page).toHaveURL(/\/$/);
 });

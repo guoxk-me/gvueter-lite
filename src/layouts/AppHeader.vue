@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
+import { RouterLink } from 'vue-router';
+import type { MenuGroup, ShellPage } from '@/router/page-meta';
 import { computed, shallowRef } from 'vue';
 
 import { Button } from '@/components/ui/button';
@@ -20,8 +22,14 @@ import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
 import { useTabActive } from '@/composables/use-tab-lifecycle';
 import HeaderNotifications from './HeaderNotifications.vue';
-defineProps<{ title: string; parent: string; isNavigationOpen: boolean; showMaximize: boolean }>();
-const emit = defineEmits<{ search: []; settings: []; menu: []; maximize: [] }>();
+defineProps<{
+  title: string;
+  parents: MenuGroup[];
+  parentPage?: ShellPage;
+  isNavigationOpen: boolean;
+  showMaximize: boolean;
+}>();
+const emit = defineEmits<{ search: [group?: MenuGroup]; settings: []; menu: []; maximize: [] }>();
 // AI modified: unmount the bell to close its event stream and fallback poller during a screen lock.
 const workspaceActive = useTabActive();
 const { t } = useAppI18n();
@@ -73,8 +81,30 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
       :aria-label="t('nav.breadcrumbLabel')"
       class="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-muted-foreground"
     >
-      <span class="hidden md:inline">{{ parent }}</span
-      ><ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 opacity-60 md:block" />
+      <template v-if="!parents.length">
+        <RouterLink to="/" class="hidden truncate hover:underline md:inline">{{
+          t('nav.workspace')
+        }}</RouterLink>
+        <ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 opacity-60 md:block" />
+      </template>
+      <!-- AI modified: a structural ancestor opens its permitted destinations without inventing a landing page. -->
+      <template v-for="parent in parents" :key="parent">
+        <Button
+          variant="link"
+          :aria-label="t('nav.search.groupAction', { group: t('nav.groups.' + parent) })"
+          aria-haspopup="dialog"
+          class="hidden h-auto min-w-0 truncate p-0 text-xs font-normal text-muted-foreground hover:text-foreground md:inline-block"
+          @click="emit('search', parent)"
+          >{{ t('nav.groups.' + parent) }}</Button
+        >
+        <ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 opacity-60 md:block" />
+      </template>
+      <template v-if="parentPage"
+        ><RouterLink :to="parentPage.path" class="hover:underline">{{
+          t(parentPage.meta.titleKey)
+        }}</RouterLink
+        ><ChevronRight :size="12" aria-hidden="true"
+      /></template>
       <h1 id="shell-page-title" aria-current="page" class="truncate font-medium text-foreground">
         {{ title }}
       </h1>

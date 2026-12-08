@@ -13,6 +13,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
+import ImagePreview from './ImagePreview.vue';
+
 const props = defineProps<{ open: boolean; file: StoredFile; sizeLabel: string }>();
 const emit = defineEmits<{ closed: []; close: []; download: []; copyLink: [] }>();
 const { t } = useAppI18n();
@@ -77,7 +79,10 @@ async function copyContent() {
 </script>
 <template>
   <Dialog :open="open" @update:open="(open) => !open && emit('close')">
-    <DialogContent class="sm:max-w-2xl" @close-auto-focus="emit('closed')">
+    <DialogContent
+      class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"
+      @close-auto-focus="emit('closed')"
+    >
       <DialogHeader>
         <DialogTitle class="break-all">{{ file.originalName }}</DialogTitle>
         <DialogDescription>{{ file.mimeType }} · {{ sizeLabel }}</DialogDescription>
@@ -92,11 +97,11 @@ async function copyContent() {
         <Button size="sm" variant="outline" @click="attempt++">{{ t('common.retry') }}</Button>
       </div>
       <p v-else-if="!preview" role="status">{{ t('common.loading') }}</p>
-      <img
-        v-else-if="kind === 'image'"
-        :src="preview.source"
-        :alt="file.originalName"
-        class="mx-auto max-h-[60vh] max-w-full rounded-md object-contain"
+      <ImagePreview
+        v-else-if="kind === 'image' && preview.source"
+        :key="preview.source"
+        :source="preview.source"
+        :description="file.originalName"
         @error="hasFailed = true"
       />
       <iframe

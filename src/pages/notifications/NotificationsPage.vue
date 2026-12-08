@@ -3,8 +3,9 @@ import { PageContainer } from '@/components/layout';
 
 import { formatDateTime, isSafeInternalPath } from '@/utils';
 
-import { computed, shallowRef } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, shallowRef, watch } from 'vue';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useRoute, useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { CheckCheck, ExternalLink } from '@lucide/vue';
 import { toast } from 'vue-sonner';
@@ -29,7 +30,8 @@ import {
 import type { FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
+import DictBadge from '@/features/dicts/DictBadge.vue';
+import { useDict } from '@/features/dicts/use-dict';
 import {
   deleteMyNotification,
   listMyNotifications,
@@ -43,7 +45,6 @@ import {
 
 interface NotificationSearch {
   keyword: string;
-  status: NotificationReadStatusFilter;
   category: string | null;
 }
 
@@ -65,8 +66,7 @@ const unreadQuery = useQuery({
 });
 const currentUnreadCount = computed(() => unreadQuery.data.value ?? 0);
 
-const { categoryOptions, getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
-  useNoticeCategories(authContextKey);
+const { optionsSource, label: getCategoryLabel } = useDict('notice_type');
 
 const statusOptions = computed(() => [
   { label: t('notifications.tabs.all'), value: 'all' as const },
@@ -74,6 +74,10 @@ const statusOptions = computed(() => [
   { label: t('notifications.tabs.read'), value: 'read' as const },
 ]);
 
+const status = shallowRef<NotificationReadStatusFilter>('all');
+function chooseStatus(next: unknown) {
+  if (next === 'unread' || next === 'read' || next === 'all') status.value = next;
+}
 const searchFields = computed(
   () =>
     [
@@ -84,17 +88,11 @@ const searchFields = computed(
         props: { placeholder: t('pages.notifications.search.keywordPlaceholder') },
       },
       {
-        name: 'status',
-        label: t('pages.notifications.search.status'),
-        control: 'select',
-        props: { options: statusOptions.value },
-      },
-      {
         name: 'category',
         label: t('pages.notifications.search.category'),
         control: 'select',
         props: {
-          options: categoryOptions.value,
+          optionsSource,
           placeholder: t('pages.notifications.search.categoryPlaceholder'),
           nullable: true,
         },
@@ -104,7 +102,6 @@ const searchFields = computed(
 
 const searchDefaults: NotificationSearch = {
   keyword: '',
-  status: 'all',
   category: null,
 };
 
@@ -155,12 +152,12 @@ const columns = computed<readonly DataTableColumn<NotificationItem>[]>(() => [
 ]);
 
 const query = (
-  request: TableRequest<NotificationSearch, undefined>,
+  request: TableRequest<NotificationSearch, NotificationReadStatusFilter>,
 ): TableQuery<NotificationItem> => ({
   queryKey: [
     ...notificationQueryKeys.list(authContextKey.value),
     request.search.keyword.trim(),
-    request.search.status,
+    request.context,
     request.search.category ?? '',
     request.page,
     request.pageSize,
@@ -169,7 +166,7 @@ const query = (
     const result = await listMyNotifications(
       {
         keyword: request.search.keyword,
-        status: request.search.status,
+        status: request.context,
         category: request.search.category ?? undefined,
         page: request.page,
         pageSize: request.pageSize,
@@ -189,6 +186,52 @@ async function invalidateNotificationQueries() {
   });
 }
 
+// AI modified: opening a workbench link obtains the account-owned notification and its read receipt together.
+const route = useRoute();
+const requestedNotice = computed(() =>
+  route.name === 'notifications' && typeof route.query.notice === 'string'
+    ? route.query.notice
+    : '',
+);
+const detailError = shallowRef('');
+const isOpening = shallowRef(false);
+let openedRequest = 0;
+async function readLinkedNotice() {
+  const id = requestedNotice.value;
+  const request = ++openedRequest;
+  if (!id) {
+    detailOpen.value = false;
+    isOpening.value = false;
+    return;
+  }
+  const context = authContextKey.value;
+  if (!context) return;
+  activeDetail.value = null;
+  detailError.value = '';
+  detailOpen.value = true;
+  isOpening.value = true;
+  try {
+    const notice = await markNotificationAsRead(id);
+    if (context !== authContextKey.value) return;
+    // AI modified: closing a pending detail still leaves a successful read receipt to refresh the bell and inbox.
+    if (request === openedRequest) activeDetail.value = notice;
+    await invalidateNotificationQueries();
+  } catch (error) {
+    if (request === openedRequest && context === authContextKey.value)
+      detailError.value =
+        error instanceof Error ? error.message : t('notifications.markReadFailed');
+  } finally {
+    if (request === openedRequest) isOpening.value = false;
+  }
+}
+watch([requestedNotice, authContextKey], readLinkedNotice, { immediate: true });
+watch(detailOpen, (open) => {
+  if (!open && requestedNotice.value) {
+    openedRequest++;
+    const { notice: _notice, ...query } = route.query;
+    void router.replace({ query });
+  }
+});
 const inFlightReadIds = new Set<string>();
 function openDetail(row: NotificationItem) {
   activeDetail.value = row;
@@ -261,11 +304,13 @@ function getRowActions(row: NotificationItem): readonly TableRowAction[] {
   return actions;
 }
 
-function handleJumpToLink(linkUrl: string) {
-  detailOpen.value = false;
-  if (isSafeInternalPath(linkUrl)) {
-    void router.push(linkUrl);
-  }
+async function handleJumpToLink(linkUrl: string) {
+  if (!isSafeInternalPath(linkUrl)) return;
+  // AI modified: finish navigation before closing so clearing the notice query cannot cancel the destination.
+  const failure = requestedNotice.value
+    ? await router.replace(linkUrl)
+    : await router.push(linkUrl);
+  if (!failure) detailOpen.value = false;
 }
 </script>
 
@@ -277,6 +322,7 @@ function handleJumpToLink(linkUrl: string) {
       table-id="personal-notifications"
       :label="t('notifications.title')"
       :query="query"
+      :query-context="status"
       :columns="columns"
       :search-fields="searchFields"
       :search-defaults="searchDefaults"
@@ -286,7 +332,16 @@ function handleJumpToLink(linkUrl: string) {
     >
       <template #toolbar>
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:basis-full">
-          <p class="shrink-0 text-sm font-semibold">{{ t('notifications.title') }}</p>
+          <Tabs :model-value="status" @update:model-value="chooseStatus"
+            ><TabsList :aria-label="t('pages.notifications.search.status')">
+              <TabsTrigger v-for="option in statusOptions" :key="option.value" :value="option.value"
+                >{{ option.label
+                }}<span v-if="option.value === 'unread' && unreadQuery.isSuccess.value">
+                  ({{ currentUnreadCount }})</span
+                ></TabsTrigger
+              >
+            </TabsList></Tabs
+          >
           <Button
             variant="outline"
             size="sm"
@@ -318,12 +373,7 @@ function handleJumpToLink(linkUrl: string) {
       </template>
 
       <template #cell-category="{ row }">
-        <Badge
-          :variant="getCategoryBadgeVariant(row.category)"
-          :class="getCategoryBadgeClass(row.category)"
-        >
-          {{ getCategoryLabel(row.category) }}
-        </Badge>
+        <DictBadge code="notice_type" :entry="row.category" />
       </template>
 
       <template #cell-status="{ row }">
@@ -348,12 +398,7 @@ function handleJumpToLink(linkUrl: string) {
         <template v-if="activeDetail">
           <DialogHeader>
             <div class="mb-1 flex items-center gap-2">
-              <Badge
-                :variant="getCategoryBadgeVariant(activeDetail.category)"
-                :class="getCategoryBadgeClass(activeDetail.category)"
-              >
-                {{ getCategoryLabel(activeDetail.category) }}
-              </Badge>
+              <DictBadge code="notice_type" :entry="activeDetail.category" />
               <span class="text-xs text-muted-foreground">
                 {{ activeDetail.senderName }} · {{ formatDateTime(activeDetail.createdAt) }}
               </span>
@@ -381,6 +426,19 @@ function handleJumpToLink(linkUrl: string) {
             <Button @click="detailOpen = false">{{ t('common.close') }}</Button>
           </DialogFooter>
         </template>
+        <template v-else
+          ><DialogHeader
+            ><DialogTitle>{{ t('notifications.title') }}</DialogTitle>
+            <DialogDescription>{{
+              t('notifications.detailDescription')
+            }}</DialogDescription></DialogHeader
+          >
+          <p v-if="detailError" role="alert">{{ detailError }}</p>
+          <p v-else role="status">{{ t('common.loading') }}</p>
+          <Button v-if="detailError" :disabled="isOpening" @click="readLinkedNotice">{{
+            t('common.retry')
+          }}</Button></template
+        >
       </DialogContent>
     </Dialog>
   </PageContainer>

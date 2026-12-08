@@ -261,3 +261,44 @@ test('Escape restores the dictionary workspace with its inline listbox', async (
   await page.getByRole('button', { name: '退出内容全屏' }).press('Escape');
   await expect(maximize).toBeFocused();
 });
+
+test('pending notices open the matching account notice and clear the unread filter', async ({
+  page,
+}) => {
+  await login(page);
+  const unread = page.getByRole('heading', { name: '待阅读通知' }).locator('..');
+  const link = unread.getByRole('link').first();
+  const title = await link.innerText();
+  await link.click();
+  await expect(page).toHaveURL(/\/notifications\?notice=/);
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByRole('heading', { name: title })).toBeVisible();
+  await detail.getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await page.getByRole('tab', { name: /未读/ }).click();
+  await expect(page.getByRole('row').filter({ hasText: title })).toHaveCount(0);
+  await page.getByRole('navigation', { name: '已打开的页面' }).locator('a[href="/"]').click();
+  await expect(unread.getByText('所有通知均已读。')).toBeVisible();
+});
+
+test('read-only project actions explain restricted deletion and hide importing', async ({
+  page,
+}) => {
+  await login(page, 'lin.wei', 'demo-only');
+  await page.goto('/components/tables');
+  const row = page.locator('tr[data-row-id="PRJ-001"]');
+  await expect(row).toBeVisible();
+  await expect(page.getByRole('button', { name: /导入/ })).toHaveCount(0);
+  const reason = row.locator('[tabindex="0"][aria-disabled="true"]');
+  await reason.focus();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await expect(row.getByRole('button', { name: /删除/ })).toBeDisabled();
+});
+
+test('server error retry returns to a validated local page', async ({ page }) => {
+  await login(page);
+  await page.goto('/500?retry=/system/users');
+  await expect(page.getByRole('alert')).toContainText('500');
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page).toHaveURL(/\/system\/users$/);
+});

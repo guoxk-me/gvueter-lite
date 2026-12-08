@@ -229,3 +229,51 @@ test('complex forms page exercises upload, field-array add/validate/reorder, and
   expect(parsed.attachments.map((file) => file.name)).toEqual(['architecture-v2.pdf', 'scope.txt']);
   expect(parsed.content).toContain('SchemaForm');
 });
+
+test('booking wizard validates each step and preserves the selected path and seconds on return', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/components/complex-forms');
+  const wizard = page.locator('[data-slot="booking-wizard"]');
+  const next = wizard.getByRole('button', { name: '下一步' });
+  await next.click();
+  await expect(wizard.getByRole('alert')).toHaveText('请完整填写本项。');
+  await wizard.getByLabel('会议主题').fill('周例会');
+  await next.click();
+  await next.click();
+  await expect(wizard.getByRole('alert').first()).toBeVisible();
+  const site = wizard.getByRole('combobox').first();
+  await site.press('Enter');
+  const east = page.getByRole('option', { name: '东区' });
+  await expect(east).toBeVisible();
+  await expect.poll(async () => (await east.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await east.press('Enter');
+  const room = wizard.getByRole('combobox').nth(1);
+  await room.click();
+  await page.getByRole('option', { name: '培训室' }).click();
+  await site.click();
+  await page.getByRole('option', { name: '西区' }).click();
+  await expect(room).not.toContainText('培训室');
+  await room.click();
+  await page.getByRole('option', { name: '会议室' }).click();
+  for (const name of ['开始日期与时间', '结束日期与时间']) {
+    await wizard.getByRole('button', { name: '会议时段 · ' + name }).click();
+    await page
+      .getByRole('dialog', { name: '会议时段 · ' + name, exact: true })
+      .getByRole('button', { name: '此刻' })
+      .click();
+  }
+  await next.click();
+  await expect(wizard.getByText('西区 / 会议室')).toBeVisible();
+  await expect(wizard.locator('dd').last()).toHaveText(/\d{2}:\d{2}:\d{2} — .*\d{2}:\d{2}:\d{2}/);
+  await wizard.getByRole('button', { name: '上一步' }).click();
+  await expect(room).toContainText('会议室');
+  await wizard.getByRole('button', { name: '上一步' }).click();
+  await expect(wizard.getByLabel('会议主题')).toHaveValue('周例会');
+  await next.click();
+  await next.click();
+  await wizard.getByRole('button', { name: '确认预约' }).click();
+  await expect(wizard.getByRole('status')).toContainText('周例会');
+  await expect(wizard.getByRole('button', { name: '确认预约' })).toHaveCount(0);
+});

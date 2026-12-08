@@ -28,8 +28,10 @@ const emit = defineEmits<{
   refresh: [name: string];
   togglePin: [name: string];
   maximize: [];
+  move: [source: string, target: string];
 }>();
 const { t } = useAppI18n();
+const draggedTab = shallowRef('');
 const tabbar = useTemplateRef<HTMLElement>('tabbar');
 // AI modified: removed tabs and closing menus return focus to a surviving page link, not the document body.
 function focusTab(name = props.activeName) {
@@ -113,6 +115,18 @@ watch(
       <ContextMenu v-for="(tab, index) in tabs" :key="tab.name">
         <ContextMenuTrigger as-child>
           <div
+            :draggable="!busy && !tab.pinned"
+            @dragstart="
+              draggedTab = tab.name;
+              $event.dataTransfer?.setData('text/plain', tab.name);
+            "
+            @dragend="draggedTab = ''"
+            @dragover="!tab.pinned && draggedTab && $event.preventDefault()"
+            @drop.prevent="
+              emit('move', draggedTab, tab.name);
+              draggedTab = '';
+            "
+            @auxclick.middle.prevent="!busy && !tab.pinned && emit('close', [tab.name])"
             :data-page-tab="tab.name"
             :data-active="tab.name === activeName"
             @keydown="openKeyboardMenu"
@@ -125,6 +139,7 @@ watch(
           >
             <!-- AI modified: the link fills the entire tab surface; the close control remains a separate button. -->
             <RouterLink
+              :draggable="false"
               :to="tab.fullPath"
               :data-tab-name="tab.name"
               :aria-current="tab.name === activeName ? 'page' : undefined"

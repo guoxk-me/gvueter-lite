@@ -5,10 +5,13 @@ import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack, useForwardPropsEmits } from 'reka-ui';
 
-const props = defineProps<SliderRootProps & { class?: HTMLAttributes['class'] }>();
+// AI modified: the keyboard-focusable thumb owns the accessible name for labeled crop controls.
+const props = defineProps<
+  SliderRootProps & { class?: HTMLAttributes['class']; thumbLabel?: string }
+>();
 const emits = defineEmits<SliderRootEmits>();
 
-const delegatedProps = reactiveOmit(props, 'class');
+const delegatedProps = reactiveOmit(props, 'class', 'thumbLabel');
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 </script>
 
@@ -34,6 +37,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       v-for="(_, index) in modelValue ?? [0]"
       :key="index"
       data-slot="slider-thumb"
+      :aria-label="thumbLabel"
       class="border-primary bg-background ring-ring/50 block size-4 shrink-0 rounded-full border-2 shadow-xs transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
     />
   </SliderRoot>

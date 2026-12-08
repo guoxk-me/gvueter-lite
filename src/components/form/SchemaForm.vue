@@ -44,6 +44,7 @@ import {
   omitInactiveFields,
   isCompatibleFieldValue,
   isNumberRange,
+  isDateTimeRange,
   emptyValueForField,
   shouldClearOnDependency,
   type RuntimeFieldValue,
@@ -250,7 +251,9 @@ function cascadeClearFrom(originPath: string): Set<string> {
       if (didChange) {
         form.setFieldValue(
           String(candidate.name),
-          Array.isArray(emptyVal) || isNumberRange(emptyVal) ? copySnapshot(emptyVal) : emptyVal,
+          Array.isArray(emptyVal) || isNumberRange(emptyVal) || isDateTimeRange(emptyVal)
+            ? copySnapshot(emptyVal)
+            : emptyVal,
         );
         queue.push(candidate.name);
       }
@@ -274,7 +277,9 @@ function fieldContext(field: FormField<T>): FieldControlContext<RuntimeFieldValu
     revision++;
     form.setFieldValue(
       String(field.name),
-      Array.isArray(next) || isNumberRange(next) ? copySnapshot(next) : next,
+      Array.isArray(next) || isNumberRange(next) || isDateTimeRange(next)
+        ? copySnapshot(next)
+        : next,
     );
     const remaining = { ...serverErrors.value };
     delete remaining[field.name];

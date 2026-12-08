@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { HttpClient } from '../../src/http/index.ts';
 
 async function signIn(page: Page, username = 'admin') {
   await page.getByLabel('用户名', { exact: true }).fill(username);
@@ -336,8 +337,8 @@ test('site watermark follows saves across open tabs and survives reload', async 
   await page.goto('/system/settings');
   await signIn(page);
   const workspace = await context.newPage();
-  await workspace.goto('/profile');
-  await expect(workspace.getByLabel('显示名称', { exact: true })).toBeVisible();
+  await workspace.goto('/system/settings');
+  await workspace.getByLabel('页脚文字').fill('第二个窗口的页脚');
   const otherLayer = workspace.locator('[data-slot="app-watermark"]');
   await expect(otherLayer).toHaveCount(0);
   const enabled = page.getByRole('switch', { name: '显示工作区水印' });
@@ -347,19 +348,196 @@ test('site watermark follows saves across open tabs and survives reload', async 
   await page.getByLabel('水印附加文字').fill('QA Internal');
   const saved = page.waitForResponse(
     (r) =>
-      new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'PUT' && r.ok(),
+      new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'PATCH' && r.ok(),
   );
   await page.getByRole('button', { name: /保存/ }).click();
   await saved;
   await expect(layer).toBeVisible();
   await expect(otherLayer).toBeVisible();
+  // AI modified: the second editor opened before the first save and owns only the footer change.
+  const footerSaved = workspace.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/settings' &&
+      response.request().method() === 'PATCH',
+  );
+  await workspace.getByRole('button', { name: '保存设置' }).click();
+  expect((await footerSaved).status()).toBe(200);
   await expect(layer).toHaveCSS('pointer-events', 'none');
   await layer.evaluate((node) => node.remove());
   await expect(layer).toBeVisible();
   await page.reload();
+  await expect(page.getByLabel('页脚文字')).toHaveValue('第二个窗口的页脚');
   await expect(layer).toBeVisible();
   await enabled.click();
   await page.getByRole('button', { name: /保存/ }).click();
   await expect(layer).toHaveCount(0);
   await expect(otherLayer).toHaveCount(0);
+});
+
+test('an in-flight Vite update keeps mock authentication and business requests intercepted', async ({
+  page,
+}) => {
+  let viteSocket: import('@playwright/test').WebSocketRoute | undefined;
+  await page.routeWebSocket(
+    (url) => url.searchParams.has('token'),
+    (socket) => {
+      viteSocket = socket;
+      socket.connectToServer();
+    },
+  );
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+  if (!viteSocket) throw Error('Vite HMR socket was not connected');
+  // AI modified: hold the hot update open to exercise API calls while unrelated UI code is replaced.
+  await page.evaluate(async () => {
+    const viteClient = new URL('/@vite/client', location.href).href;
+    const { createHotContext } = await import(viteClient);
+    createHotContext('/mock-worker-regression').on('vite:beforeUpdate', () => {
+      document.documentElement.dataset.mockTestUpdating = 'true';
+    });
+  });
+  viteSocket.send(
+    JSON.stringify({ type: 'custom', event: 'vite:beforeUpdate', data: { updates: [] } }),
+  );
+  await page.waitForFunction(() => document.documentElement.dataset.mockTestUpdating === 'true');
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const responses = await page.evaluate(async () => {
+        const [business, auth] = await Promise.all([
+          fetch('/api/settings/public'),
+          fetch('/_mock/auth/session'),
+        ]);
+        return [business.status, business.headers.get('Content-Type')?.split(';')[0], auth.status];
+      });
+      expect(responses).toEqual([200, 'application/json', 401]);
+    }
+  } finally {
+    viteSocket.send(
+      JSON.stringify({ type: 'custom', event: 'vite:afterUpdate', data: { updates: [] } }),
+    );
+  }
+});
+
+test('recovery code issuance keeps the profile until the one-time result is acknowledged', async ({
+  page,
+}) => {
+  await page.goto('/profile?tab=security');
+  await signIn(page);
+  const panel = page.getByRole('region', { name: '账号安全' });
+  await panel.getByRole('button', { name: '生成恢复码' }).click();
+  await panel.getByLabel('当前密码').fill('123456');
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.exposeFunction('holdRecoveryReply', () => held);
+  // AI modified: let the mock commit the credential, then hold its response at the real HTTP client.
+  await page.evaluate(async () => {
+    const path = '/src/api/client.ts';
+    const { apiClient }: { apiClient: HttpClient } = await import(path);
+    apiClient.interceptors.response.use(async (reply) => {
+      if (reply.config.url === '/auth/recovery-code') {
+        await (
+          window as Window & { holdRecoveryReply?: () => Promise<void> }
+        ).holdRecoveryReply?.();
+      }
+      return reply;
+    });
+  });
+  const processed = page.waitForResponse((r) => r.url().endsWith('/auth/recovery-code') && r.ok());
+  await panel.getByRole('button', { name: '确认', exact: true }).click();
+  try {
+    await processed;
+    await expect(page.getByRole('tab', { name: '基本资料' })).toBeDisabled();
+    await page.getByRole('navigation', { name: '主导航' }).locator('[href="/"]').click();
+    await expect(page.getByText('账号安全设置正在保存，请稍候。')).toBeVisible();
+    await expect(page).toHaveURL(/\/profile\?tab=security$/);
+    expect(
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+      ),
+    ).toBe(false);
+  } finally {
+    release();
+  }
+  await expect(panel.locator('code')).toHaveText(/^[a-f\d]{48}$/);
+  const closeTab = page.getByRole('button', { name: '关闭个人中心标签' });
+  await closeTab.click();
+  await expect(page.getByText('请先保存恢复码，再点击「我已保存恢复码」。')).toBeVisible();
+  await signOut(page);
+  await expect(page).toHaveURL(/\/profile\?tab=security$/);
+  await expect(page.getByRole('tab', { name: '基本资料' })).toBeDisabled();
+  await page.getByRole('button', { name: /个人信息：/ }).click();
+  await page.getByRole('button', { name: '锁定屏幕', exact: true }).click();
+  const lock = page.getByRole('dialog', { name: '屏幕已锁定' });
+  await lock.getByRole('button', { name: '切换账号' }).click();
+  await expect(lock.getByRole('button', { name: '退出登录' })).toBeDisabled();
+  await lock.getByRole('button', { name: '取消' }).click();
+  await lock.getByLabel('当前密码').fill('123456');
+  await lock.getByRole('button', { name: '解锁', exact: true }).click();
+  await panel.getByRole('button', { name: '我已保存恢复码' }).click();
+  await expect(page.getByRole('tab', { name: '基本资料' })).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    ),
+  ).toBe(true);
+  await closeTab.click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('lost public recovery response protects the consumed code and directs the user to sign in', async ({
+  page,
+}) => {
+  await page.goto('/profile?tab=security');
+  await signIn(page);
+  const panel = page.getByRole('region', { name: '账号安全' });
+  await panel.getByRole('button', { name: '生成恢复码' }).click();
+  await panel.getByLabel('当前密码').fill('123456');
+  await panel.getByRole('button', { name: '确认', exact: true }).click();
+  const code = await panel.locator('code').innerText();
+  await panel.getByRole('button', { name: '我已保存恢复码' }).click();
+  await signOut(page);
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  async function openRecovery() {
+    await page.getByRole('button', { name: '忘记密码？' }).click();
+    await page.getByRole('button', { name: '使用一次性恢复码' }).click();
+    return page.getByRole('dialog', { name: '找回密码' });
+  }
+  const dialog = await openRecovery();
+  const password = 'ResetReview2026';
+  await dialog.getByLabel('新密码', { exact: true }).fill(password);
+  await dialog.getByLabel('确认新密码').fill(password);
+  await dialog.getByLabel('一次性恢复码').fill('invalid');
+  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('账号或恢复码无效');
+  await page.evaluate(async () => {
+    const path = '/src/api/client.ts';
+    const { apiClient }: { apiClient: HttpClient } = await import(path);
+    apiClient.interceptors.response.use((reply) => {
+      if (reply.config.url === '/auth/recover') throw Error('Simulated lost response after commit');
+      return reply;
+    });
+  });
+  await dialog.getByLabel('一次性恢复码').fill(code);
+  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('暂时无法确认密码是否已重置');
+  await expect(dialog.getByRole('button', { name: '确认', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await openRecovery();
+  await expect(dialog.getByRole('alert')).toContainText('请先尝试用刚设置的新密码登录');
+  await page.reload();
+  await page.getByLabel('用户名', { exact: true }).fill('admin');
+  await openRecovery();
+  await expect(dialog.getByRole('alert')).toContainText('暂时无法确认密码是否已重置');
+  await dialog.getByRole('button', { name: '前往登录' }).click();
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      Object.keys(sessionStorage).filter((key) => key.startsWith('gvueter.recovery.v1:')),
+    ),
+  ).toEqual([]);
 });

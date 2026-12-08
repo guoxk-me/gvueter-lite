@@ -1,17 +1,23 @@
-import { demoDirectoryUser, syncMockUserProfile } from '../identity/handlers';
+import { accountSecurityHandlers, demoAuthenticatorStep } from './account-security';
+import {
+  demoDirectoryUser,
+  syncMockUserProfile,
+  finishDemoPasswordChange,
+} from '../identity/handlers';
 import { readMockSettings } from '../identity/settings';
-import { recordDemoPasswordAttempt } from '../identity/login-security';
+import { isDemoLoginLocked, recordDemoPasswordAttempt } from '../identity/login-security';
 import { http, HttpResponse } from 'msw/http';
 import { delay } from 'msw';
 import { z } from 'zod';
 import { pickMockCopy, resolveRequestLocale } from '../locale';
-import { checkDemoPassword, createDemoPassword } from './demo-password';
+import { prepareDemoPasswordCheck, createDemoPassword } from './demo-password';
 import { accessSessionServer } from './mock-store';
 
 const credentialsSchema = z.object({
   username: z.string(),
   password: z.string(),
   remember: z.boolean(),
+  otpCode: z.string().optional(),
 });
 const scenarioSchema = z.enum([
   'normal',
@@ -25,13 +31,15 @@ const fail = (status: number, code: string, message: string) =>
   HttpResponse.json({ code, message }, { status });
 
 export const authHandlers = [
+  ...accountSecurityHandlers,
   http.get('/_mock/auth/session', async ({ request }) => {
     const lang = resolveRequestLocale(request);
     const snapshot = await accessSessionServer((state) => {
       if (state.session && state.session.expiresAt <= Date.now()) state.session = null;
-      if (state.session?.user.username === 'lin.wei') {
-        const directory = demoDirectoryUser('lin.wei');
-        if (!directory?.enabled) state.session = null;
+      // AI modified: seed sessions keep their snapshot until a directory update has been persisted.
+      if (state.session && state.directory && state.session.user.id !== 'other-user') {
+        const directory = demoDirectoryUser(state.session.user.username, state.directory);
+        if (!directory?.enabled || directory.id !== state.session.user.id) state.session = null;
         else Object.assign(state.session.user, directory);
       }
       return state;
@@ -67,53 +75,73 @@ export const authHandlers = [
         ),
       );
     // AI modified: use the requested simple preview login while retaining the identity-switch test account.
-    const requested = credentials.success ? credentials.data.username : '';
-    const directory = demoDirectoryUser(requested);
-    const accountId = directory?.id ?? (requested === 'other-user' ? 'other-user' : null);
-    const matches =
-      credentials.success &&
-      (requested !== 'lin.wei' || !!directory?.enabled) &&
-      (await checkDemoPassword(requested, credentials.data.password));
-    const username = requested;
+    const username = credentials.success ? credentials.data.username : '';
+    const passwordMatches = credentials.success
+      ? await prepareDemoPasswordCheck(username, credentials.data.password)
+      : () => false;
     const remember = credentials.success && credentials.data.remember;
-    const isSuperAdmin = username === 'admin';
+    const otpCode = credentials.success ? credentials.data.otpCode : undefined;
+    const secret = await accessSessionServer((state) => {
+      const account = demoDirectoryUser(username, state.directory);
+      return state.factors?.[account?.id ?? username]?.secret;
+    });
+    const step = await demoAuthenticatorStep(secret, otpCode);
     const { security } = readMockSettings();
     const session = await accessSessionServer((state) => {
+      const directory = demoDirectoryUser(username, state.directory);
+      const accountId = directory?.id ?? (username === 'other-user' ? 'other-user' : null);
+      const matches = (directory?.enabled ?? username === 'other-user') && passwordMatches(state);
+      const factor = accountId ? state.factors?.[accountId] : undefined;
+      if (matches && accountId && factor?.secret && !otpCode)
+        return isDemoLoginLocked(state, accountId, security.maxLoginFailures)
+          ? 'locked'
+          : 'otp-required';
+      const otpMatches = !factor?.secret || (factor.secret === secret && step > factor.lastStep);
       const decision = recordDemoPasswordAttempt(
         state,
         accountId,
-        requested,
+        username,
         'auth.login',
-        matches,
+        matches && otpMatches,
         security.maxLoginFailures,
       );
+      if (decision === 'invalid' && matches && !otpMatches) return 'otp-invalid';
       if (decision !== 'accepted') return decision;
+      if (factor?.secret) factor.lastStep = step;
       const now = Date.now();
       const idleMs = remember ? 7 * 86_400_000 : security.sessionIdleTimeoutMinutes * 60_000;
       const absoluteExpiresAt = now + (remember ? security.rememberMeDays : 1) * 86_400_000;
-      state.sessionPolicy = { idleMs, absoluteExpiresAt };
+      state.sessionPolicy = {
+        idleMs,
+        absoluteExpiresAt,
+        id: crypto.randomUUID(),
+        startedAt: now,
+        remember,
+      };
       state.session = {
         authContext: crypto.randomUUID(),
         expiresAt: Math.min(now + idleMs, absoluteExpiresAt),
-        mustChangePassword: false,
-        user: {
+        // AI modified: issued credentials enter the same first-login flow as the real API.
+        mustChangePassword: !!state.passwords?.[username]?.expiresAt,
+        user: directory ?? {
           id: username,
           username,
-          displayName: isSuperAdmin ? '示例用户' : '另一位用户',
-          email: isSuperAdmin ? 'admin@example.com' : 'other@example.com',
+          displayName: '另一位用户',
+          email: 'other@example.com',
           avatarUrl: null,
-          departmentId: isSuperAdmin ? 'dept-hq' : 'dept-product',
-          departmentName: isSuperAdmin ? '总部' : '产品设计部',
-          roleId: isSuperAdmin ? 'role-super-admin' : 'role-member',
-          roleCode: isSuperAdmin ? 'super_admin' : 'member',
-          roleName: isSuperAdmin ? '预览账号' : '普通成员',
-          isSuperAdmin,
-          permissions: isSuperAdmin ? [] : [{ action: 'read', subject: 'Components' }],
-          ...(requested === 'lin.wei' ? directory : {}),
+          departmentId: 'dept-product',
+          departmentName: '产品设计部',
+          roleId: 'role-member',
+          roleCode: 'member',
+          roleName: '普通成员',
+          isSuperAdmin: false,
+          permissions: [{ action: 'read', subject: 'Components' }],
         },
       };
       return state.session;
     });
+    if (session === 'otp-required') return fail(401, 'TOTP_REQUIRED', '请输入认证器验证码');
+    if (session === 'otp-invalid') return fail(400, 'INVALID_TOTP', '请输入新的验证码');
     if (session === 'locked') return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
     if (session === 'invalid')
       return fail(
@@ -144,15 +172,18 @@ export const authHandlers = [
         'AUTH_CONTEXT_MISMATCH',
         pickMockCopy(lang, '登录状态已变化。', 'Sign-in state has changed.'),
       );
-    if (
-      !body.currentPassword ||
-      !(await checkDemoPassword(current.user.username, body.currentPassword))
-    )
-      return fail(
+    const invalidPassword = () =>
+      fail(
         401,
         'INVALID_CREDENTIALS',
         pickMockCopy(lang, '密码不正确。', 'Current password is incorrect.'),
       );
+    if (!body.currentPassword) return invalidPassword();
+    const passwordMatches = await prepareDemoPasswordCheck(
+      current.user.username,
+      body.currentPassword,
+    );
+    if (!(await accessSessionServer(passwordMatches))) return invalidPassword();
     const minLength = readMockSettings().security.passwordMinLength;
     if (!body.newPassword || body.newPassword.length < minLength || body.newPassword.length > 64)
       return fail(
@@ -171,10 +202,13 @@ export const authHandlers = [
         return 'unauthorized' as const;
       }
       if (state.session.authContext !== context) return 'mismatch' as const;
-      (state.passwords ??= {})[state.session.user.username] = replacement;
+      if (!passwordMatches(state)) return 'invalid' as const;
+      state.passwords = { ...state.passwords, [state.session.user.username]: replacement };
+      finishDemoPasswordChange(state, state.session.user.username);
       state.session = { ...state.session, mustChangePassword: false };
       return state.session;
     });
+    if (updated === 'invalid') return invalidPassword();
     if (updated === 'unauthorized')
       return fail(401, 'UNAUTHORIZED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
     if (updated === 'mismatch')

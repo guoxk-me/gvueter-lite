@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PageContainer } from '@/components/layout';
 import { importDictItems, dictColumns, dictImportSchema } from '@/api/imports';
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { BookOpenText, Plus } from '@lucide/vue';
@@ -27,6 +27,7 @@ import {
   type DictColor,
   type DictItem,
 } from '@/api/dicts';
+import DictSortEditor from './DictSortEditor.vue';
 import DictTypeSidebar from './DictTypeSidebar.vue';
 import DictEditDrawers from './DictEditDrawers.vue';
 interface DictItemSearch {
@@ -189,6 +190,14 @@ async function invalidateDicts() {
   ]);
 }
 
+async function selectCreatedType(id: string) {
+  // AI modified: refresh the unfiltered directory before selecting the newly created type.
+  typeKeyword.value = '';
+  await nextTick();
+  await invalidateDicts();
+  selectedTypeId.value = id;
+}
+
 function itemRowActions(row: DictItem): readonly TableRowAction[] {
   return [
     {
@@ -284,9 +293,7 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
         </template>
 
         <template #cell-sortOrder="{ row }">
-          <span class="font-mono text-xs tabular-nums text-muted-foreground">{{
-            row.sortOrder
-          }}</span>
+          <DictSortEditor :key="row.id" :entry="row" @saved="invalidateDicts" />
         </template>
 
         <template #cell-status="{ row }">
@@ -330,7 +337,7 @@ function itemRowActions(row: DictItem): readonly TableRowAction[] {
       :dict-types="dictTypes"
       :selected-type="selectedType"
       :invalidate-dicts="invalidateDicts"
-      @select="selectedTypeId = $event"
+      :select-created-type="selectCreatedType"
     />
   </PageContainer>
 </template>

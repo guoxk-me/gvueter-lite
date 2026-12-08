@@ -7,7 +7,7 @@ import {
   nowIso,
   departmentsStore,
   filesStore,
-  sessionsStore,
+  listDemoSessions,
   rolesStore,
   usersStore,
   fail,
@@ -52,7 +52,7 @@ export const auditMonitorHandlers = [
           tables: {
             users: usersStore.length,
             roles: rolesStore.length,
-            activeSessions: sessionsStore.length,
+            activeSessions: (await accessSessionServer(listDemoSessions)).length,
             auditLogs: auditLogsStore.length,
             storedFiles: filesStore.length,
             departments: departmentsStore.length,

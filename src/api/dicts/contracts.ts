@@ -100,11 +100,4 @@ export interface CreateDictItemInput {
   description: string;
 }
 
-export interface UpdateDictItemInput {
-  label: string;
-  value: string;
-  sortOrder: number;
-  color: DictColor;
-  enabled: boolean;
-  description: string;
-}
+export type UpdateDictItemInput = CreateDictItemInput | Pick<CreateDictItemInput, 'sortOrder'>;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDict } from '@/features/dicts/use-dict';
 import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { z } from 'zod';
@@ -41,7 +42,6 @@ interface AnnouncementFormValues {
 }
 
 const props = defineProps<{
-  categoryOptions: { label: string; value: string }[];
   onPublished: () => Promise<void>;
 }>();
 const drawerOpen = defineModel<boolean>('open', { required: true });
@@ -49,6 +49,7 @@ const drawerContext: EditorContext = { mode: 'create' };
 const { t } = useAppI18n();
 const runtime = useQueryRuntime();
 const authContextKey = computed(() => runtime.identity.value?.context ?? '');
+const { optionsSource } = useDict('notice_type');
 const departmentsQuery = useQuery({
   queryKey: computed(() => [...departmentsQueryKeys.tree(authContextKey.value), 'enabled']),
   queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: false }, signal),
@@ -114,7 +115,7 @@ const formFields = computed(
         control: 'select',
         rule: z.string().trim().min(1, t('pages.system.announcements.validation.categoryRequired')),
         props: {
-          options: props.categoryOptions,
+          optionsSource,
           placeholder: t('pages.system.announcements.form.categoryPlaceholder'),
         },
       },

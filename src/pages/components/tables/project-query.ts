@@ -31,7 +31,13 @@ export function importProjects(
   rows: (Omit<ProjectRecord, 'updatedAt'> & { rowNumber: number })[],
 ) {
   const imported = importedProjects(accountId);
-  const ids = new Set([...projects, ...imported].map((p) => p.id));
+  // AI modified: a newly imported project can reuse the identifier of a deleted demo record.
+  const removed = new Set(removedProjectIds(accountId));
+  const ids = new Set(
+    [...projects.filter((project) => !removed.has(project.id)), ...imported].map(
+      (project) => project.id,
+    ),
+  );
   const errors: { rowNumber: number; field: string; message: string }[] = [];
   for (const { rowNumber, ...project } of rows) {
     if (ids.has(project.id)) {
@@ -81,6 +87,26 @@ export function setProjectActivity(
   }
 }
 
+// AI modified: demo deletions belong to the signed-in account just like imports and status edits.
+function removedProjectIds(accountId: string): string[] {
+  const saved: unknown = JSON.parse(
+    sessionStorage.getItem('gvueter-lite:removed-projects:' + accountId) ?? '[]',
+  );
+  return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+}
+export function removeProject(accountId: string, id: string) {
+  const removed = new Set(removedProjectIds(accountId));
+  const imported = importedProjects(accountId).filter((project) => project.id !== id);
+  const statuses = projectStatuses(accountId);
+  delete statuses[id];
+  sessionStorage.setItem('gvueter-lite:project-imports:' + accountId, JSON.stringify(imported));
+  sessionStorage.setItem('gvueter-lite:project-statuses:' + accountId, JSON.stringify(statuses));
+  removed.add(id);
+  sessionStorage.setItem(
+    'gvueter-lite:removed-projects:' + accountId,
+    JSON.stringify([...removed]),
+  );
+}
 export function projectQuery(
   identity: string,
   request: TableRequest<ProjectSearch, undefined>,
@@ -92,7 +118,11 @@ export function projectQuery(
       signal.throwIfAborted();
       const keyword = request.search.keyword.trim().toLocaleLowerCase();
       const statuses = projectStatuses(accountId);
-      const matches = [...importedProjects(accountId), ...projects]
+      const removed = new Set(removedProjectIds(accountId));
+      const matches = [
+        ...importedProjects(accountId),
+        ...projects.filter((project) => !removed.has(project.id)),
+      ]
         .map((project) => ({ ...project, isActive: statuses[project.id] ?? project.isActive }))
         .filter(
           (project) =>

@@ -694,6 +694,7 @@ defineExpose({
           :current-row-id="activeCurrentRowId"
           :headings="displayedColumns.levels"
           :rows="visibleRows"
+          :virtual-scroll="virtualScroll"
           :selected-ids="selectedIds"
           :expanded-ids="expandedIds"
           :selected-descendants="selectedDescendants"

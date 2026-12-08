@@ -66,7 +66,11 @@ export default {
     time: {
       clear: '清空时间',
     },
+    cascader: { level: '选择第 {level} 级', incomplete: '请逐级选择至末级选项。' },
     datetime: {
+      start: '开始日期与时间',
+      end: '结束日期与时间',
+      invalidOrder: '结束时间不能早于开始时间。',
       placeholder: '选择日期与时间',
       now: '此刻',
       clear: '清空',
@@ -277,9 +281,10 @@ export default {
       unavailable: '该操作当前不可用，请关闭后重试',
     },
     export: {
-      buttonLabel: '导出 CSV',
+      fileType: '文件格式',
+      buttonLabel: '导出 CSV / Excel',
       buttonText: '导出',
-      title: '导出 CSV',
+      title: '导出 CSV / Excel',
       currentPage: '当前页',
       selectedRows: '已选记录',
       allResults: '全部筛选结果',

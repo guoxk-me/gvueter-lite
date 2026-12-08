@@ -17,6 +17,14 @@ test('scheduled jobs support UTC editing, manual execution and filtered history'
   await signIn(page, 'admin', '123456');
   await page.goto('/system/jobs');
   await expect(page.locator('tbody tr')).toHaveCount(4);
+  await page.getByRole('button', { name: '导出 CSV' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^当前页/ }).click();
+  const csv = await readFile((await (await download).path())!, 'utf8');
+  expect(csv.split(/\r?\n/)[0]).toMatch(/任务.*UTC Cron.*启用/);
+  expect(csv.split(/\r?\n/).find((line) => line.includes('cleanup_expired_sessions'))).toContain(
+    '启用',
+  );
   const row = page.getByRole('row').filter({ hasText: 'cleanup_expired_sessions' });
   await row.getByRole('button', { name: /编辑配置/ }).click();
   const editor = page.getByRole('dialog');
@@ -245,6 +253,7 @@ test('super admin can create a user, inspect temporary password, and delete the 
   const tempDialog = page.getByRole('dialog', { name: /临时密码/ });
   await expect(tempDialog).toBeVisible();
   await expect(tempDialog.locator('code')).toHaveText(/^Tmp/);
+  const temporaryPassword = await tempDialog.locator('code').innerText();
   await tempDialog.getByRole('button', { name: '完成' }).click();
   await expect(tempDialog).toBeHidden();
 
@@ -252,11 +261,51 @@ test('super admin can create a user, inspect temporary password, and delete the 
   await expect(createdRow).toBeVisible();
   await expect(createdRow).toContainText('待改密');
 
+  async function signOut() {
+    await page.getByRole('button', { name: /^个人信息：/ }).click();
+    await page.getByRole('button', { name: '退出登录', exact: true }).click();
+    await expect(page).toHaveURL(/\/login/);
+  }
+  await signOut();
+  await page.getByLabel('用户名').fill('zhao.yun');
+  await page.getByLabel('密码', { exact: true }).fill(temporaryPassword);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.getByLabel('当前密码', { exact: true }).fill(temporaryPassword);
+  const newPassword = 'Updated-Password37';
+  await page.getByLabel('新密码', { exact: true }).fill(newPassword);
+  await page.getByLabel('确认新密码', { exact: true }).fill(newPassword);
+  await page.getByRole('button', { name: '确认修改' }).click();
+  await expect(page.locator('header h1')).toHaveText('首页');
+  await signOut();
+  await signIn(page, 'zhao.yun', newPassword);
+  await signOut();
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  await expect(createdRow).not.toContainText('待改密');
   await createdRow.getByRole('button', { name: /删除/ }).click();
   const confirmDialog = page.getByRole('alertdialog');
   await expect(confirmDialog).toBeVisible();
   await confirmDialog.getByRole('button', { name: '删除' }).click();
   await expect(page.locator('tbody tr', { hasText: 'zhao.yun' })).toHaveCount(0);
+});
+
+test('renaming a role refreshes its name in the cached user list', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  const user = page.locator('tbody tr', { hasText: 'lin.wei' });
+  await expect(user).toContainText('业务专员');
+  const sidebar = page.locator('#app-sidebar');
+  await sidebar.getByRole('link', { name: '角色管理' }).click();
+  await page
+    .locator('tbody tr', { hasText: 'operator' })
+    .getByRole('button', { name: /编辑/ })
+    .click();
+  const drawer = page.getByRole('dialog');
+  await drawer.getByLabel('角色名称').fill('运营协调员');
+  await drawer.getByRole('button', { name: '保存' }).click();
+  await expect(drawer).toBeHidden();
+  await sidebar.getByRole('link', { name: '用户管理' }).click();
+  await expect(user).toContainText('运营协调员');
 });
 
 test('settings explains temporary passwords for both account creation and reset', async ({
@@ -350,6 +399,29 @@ test('super admin can inspect and revoke global online sessions and open persona
   await expect(devicesDialog).toBeHidden();
 });
 
+// AI modified: factor changes revoke only this account's other devices, even after a reload.
+test('issuing a recovery code revokes other demo devices across reloads', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/profile?tab=devices');
+  await expect(page.getByRole('tabpanel')).toContainText('192.168.1.24');
+  await page.goto('/profile?tab=security');
+  const factors = page.getByRole('region', { name: '账号安全' });
+  await factors.getByRole('button', { name: '生成恢复码' }).click();
+  await factors.getByLabel('当前密码').fill('123456');
+  await factors.getByRole('button', { name: '确认', exact: true }).click();
+  await factors.getByRole('button', { name: '我已保存恢复码' }).click();
+  await page.goto('/profile?tab=devices');
+  const devices = page.getByRole('tabpanel');
+  await expect(devices).toContainText('当前设备');
+  await expect(devices).not.toContainText('192.168.1.24');
+  await page.reload();
+  await expect(devices).toContainText('当前设备');
+  await expect(devices).not.toContainText('192.168.1.24');
+  await page.goto('/system/sessions');
+  await expect(page.locator('tbody')).toContainText('10.12.8.42');
+  await expect(page.locator('tbody')).not.toContainText('192.168.1.24');
+});
+
 // AI modified: the operator's profile must use the signed-in directory identity for both tabs.
 test('personal devices and activity follow the operator account', async ({ page }) => {
   await signIn(page, 'lin.wei', 'demo-only');
@@ -413,12 +485,16 @@ test('super admin can manage dictionary types and items in master-detail layout'
   await expect(page.getByText('priority_level').first()).toBeVisible();
   await expect(page.locator('tbody tr', { hasText: 'high' })).toBeVisible();
 
+  const search = page.getByPlaceholder('搜索字典名称或编码');
+  await search.fill('notice_type');
+  await expect(page.getByText('priority_level')).toHaveCount(0);
   await page.getByRole('button', { name: '新增类型' }).click();
   const typeDrawer = page.getByRole('dialog');
   await typeDrawer.getByLabel('字典编码').fill('ticket_source');
   await typeDrawer.getByLabel('字典名称').fill('工单来源');
   await typeDrawer.getByRole('button', { name: '保存' }).click();
   await expect(typeDrawer).toBeHidden();
+  await expect(search).toHaveValue('');
   await expect(page.getByText('ticket_source').first()).toBeVisible();
 
   await page.getByRole('button', { name: '新增字典项' }).click();
@@ -430,6 +506,18 @@ test('super admin can manage dictionary types and items in master-detail layout'
 
   const createdItemRow = page.locator('tbody tr', { hasText: 'web_portal' });
   await expect(createdItemRow).toBeVisible();
+  const sort = createdItemRow.getByRole('button', { name: /编辑.*排序/ });
+  const originalOrder = await sort.innerText();
+  await sort.click();
+  await createdItemRow.getByRole('spinbutton').fill('15');
+  await createdItemRow.getByRole('button', { name: '取消' }).click();
+  await expect(sort).toHaveText(originalOrder);
+  await sort.click();
+  await createdItemRow.getByRole('spinbutton').fill('17');
+  await createdItemRow.getByRole('button', { name: '保存' }).click();
+  await expect(sort).toHaveText('17');
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expect(sort).toHaveText('17');
 
   await createdItemRow.getByRole('button', { name: /删除/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
@@ -449,15 +537,19 @@ test('header notification bell, personal inbox, and admin announcements work end
   const bellTrigger = page.locator('[data-shell-trigger="notifications"]');
   await expect(bellTrigger).toBeVisible();
   await expect(page.getByTestId('notifications-badge')).toHaveText('1');
+  const menuNotifications = page.locator('#app-sidebar').getByRole('link', { name: '站内通知' });
+  await expect(menuNotifications).toHaveAttribute('aria-description', '1');
 
   await bellTrigger.click();
-  await expect(page.getByText('欢迎使用站内通知中心')).toBeVisible();
-  await page.getByRole('button', { name: /欢迎使用站内通知中心/ }).click();
+  const welcomeNotice = page.getByRole('button', { name: /欢迎使用站内通知中心/ });
+  await expect(welcomeNotice).toBeVisible();
+  await welcomeNotice.click();
 
   const detailDialog = page.getByRole('dialog');
   await expect(detailDialog).toBeVisible();
   await detailDialog.getByRole('button', { name: '关闭' }).click();
   await expect(page.getByTestId('notifications-badge')).toHaveCount(0);
+  await expect(menuNotifications).not.toHaveAttribute('aria-description', /.+/);
 
   // 2. Super admin publishes a new announcement consuming notice_type dictionary
   await page.locator('#app-sidebar').getByRole('link', { name: '公告管理' }).click();
@@ -672,6 +764,21 @@ test('super admin can upload, inspect, and delete files in file storage page', a
   await page.getByRole('button', { name: '重置', exact: true }).click();
   await expect(completed).toBeVisible();
   await expect(uploadedRow).toHaveCount(0);
+});
+
+test('file image preview zooms, rotates and restores the original view', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/files');
+  await page.getByRole('button', { name: '预览 brand-banner.png' }).click();
+  const preview = page.getByRole('dialog');
+  await expect(preview.getByRole('img', { name: 'brand-banner.png' })).toBeVisible();
+  await preview.getByRole('button', { name: '放大', exact: true }).click();
+  await expect(preview.getByText('200%', { exact: true })).toBeVisible();
+  await preview.getByRole('button', { name: '旋转 90°' }).click();
+  await expect(preview.getByRole('img')).toHaveAttribute('style', /rotate\(90deg\)/);
+  await preview.getByRole('button', { name: '缩小' }).click();
+  await preview.getByRole('button', { name: '还原视图' }).click();
+  await expect(preview.getByRole('img')).toHaveAttribute('style', /rotate\(0deg\)/);
 });
 
 test('file uploads follow the saved size and MIME policy', async ({ page }) => {
@@ -928,16 +1035,43 @@ test('user can open profile center, upload avatar, update display name, and view
   await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'PNG' })).toBeVisible();
   await expect(page.getByTestId('profile-avatar-image')).toHaveCount(0);
 
-  // Upload a 1x1 PNG avatar via FileUploadTrigger -> /api/files/upload
-  const pngBytes = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-    'base64',
-  );
-  await page.locator('aside input[type="file"]').setInputFiles({
+  // AI modified: the selected right half of a two-color rectangle becomes a square avatar.
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 80;
+    canvas.height = 40;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'red';
+    context.fillRect(0, 0, 40, 40);
+    context.fillStyle = 'blue';
+    context.fillRect(40, 0, 40, 40);
+    return canvas.toDataURL().split(',')[1]!;
+  });
+  const avatar = {
     name: 'avatar.png',
     mimeType: 'image/png',
-    buffer: pngBytes,
-  });
+    buffer: Buffer.from(image, 'base64'),
+  };
+  const upload = page.locator('aside input[type="file"]');
+  await upload.setInputFiles(avatar);
+  const crop = page.getByRole('dialog', { name: '裁剪头像' });
+  await crop.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByTestId('profile-avatar-image')).toHaveCount(0);
+  await upload.setInputFiles(avatar);
+  await crop.getByRole('slider', { name: '水平位置' }).press('End');
+  await expect
+    .poll(() =>
+      crop.locator('canvas').evaluate((canvas) => {
+        if (!(canvas instanceof HTMLCanvasElement)) return [];
+        return [
+          canvas.width,
+          canvas.height,
+          ...canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data,
+        ];
+      }),
+    )
+    .toEqual([40, 40, 0, 0, 255, 255]);
+  await crop.getByRole('button', { name: '上传裁剪后的头像' }).click();
   await expect(page.getByTestId('profile-avatar-image')).toBeVisible();
 
   // Update display name in Basic Info tab

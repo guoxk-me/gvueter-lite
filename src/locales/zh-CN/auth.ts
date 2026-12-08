@@ -1,5 +1,38 @@
 export default {
   auth: {
+    factors: {
+      title: '账号安全',
+      enabled: '已绑定认证器',
+      disabled: '尚未绑定认证器',
+      enable: '绑定认证器',
+      disable: '解除认证器',
+      replace: '生成新恢复码后，旧恢复码立即失效。',
+      issue: '生成恢复码',
+      issued: '已生成恢复码。',
+      unissued: '尚未生成恢复码。',
+      unavailable: '认证器绑定服务尚未配置。',
+      setup: '在认证器中添加基于时间的账号，手动输入此密钥。',
+      otp: '认证器验证码',
+      enterOtp: '请输入认证器中的六位验证码。',
+      invalidOtp: '验证码错误或已使用，请输入新的验证码。',
+      password: '当前密码',
+      save: '请妥善保存此一次性恢复码，仅展示本次。',
+      saved: '我已保存恢复码',
+      wait: '账号安全设置正在保存，请稍候。',
+      unlockToFinish: '请先解锁并完成账号安全设置，再退出登录。',
+      acknowledge: '请先保存恢复码，再点击「我已保存恢复码」。',
+      recoveryUncertain:
+        '暂时无法确认密码是否已重置。恢复码可能已使用，请先尝试用刚设置的新密码登录。',
+      recoveryAgain: '新密码登录失败，重新找回',
+      useRecovery: '使用一次性恢复码',
+      recover: '找回密码',
+      description: '输入已保存的恢复码设置新密码，同时解绑认证器并退出所有设备。',
+      code: '一次性恢复码',
+      recovered: '密码已重置，请用新密码登录。',
+      confirm: '确认',
+      cancel: '取消',
+      updated: '认证器设置已更新。',
+    },
     login: {
       demoAccounts: {
         label: '演示账号快捷填充',

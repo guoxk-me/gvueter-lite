@@ -16,7 +16,11 @@ import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
 import { ApiError } from '@/http';
 
-const props = defineProps<{ context: string; unlock: (context: string) => void }>();
+const props = defineProps<{
+  context: string;
+  exitBlocked?: boolean;
+  unlock: (context: string) => void;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const session = useSession();
 const { t } = useAppI18n();
@@ -149,12 +153,16 @@ async function submitPassword() {
         >
       </form>
       <div v-else class="space-y-3">
-        <p class="text-sm text-muted-foreground">{{ t('shell.screenLock.exitWarning') }}</p>
+        <p class="text-sm text-muted-foreground">
+          {{ t(exitBlocked ? 'auth.factors.unlockToFinish' : 'shell.screenLock.exitWarning') }}
+        </p>
         <div class="flex justify-end gap-2">
           <Button variant="outline" @click="isConfirmingExit = false">{{
             t('common.cancel')
           }}</Button>
-          <Button variant="destructive" @click="session.logout()">{{ t('nav.logout') }}</Button>
+          <Button variant="destructive" :disabled="exitBlocked" @click="session.logout()">{{
+            t('nav.logout')
+          }}</Button>
         </div>
       </div>
     </DialogContent>

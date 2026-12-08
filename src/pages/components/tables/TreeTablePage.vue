@@ -88,6 +88,7 @@ const query = (request: TableRequest<BusinessSearch, undefined>) =>
 <template>
   <PageContainer layout="table" class="structure-example">
     <DataTable
+      virtual-scroll
       fill-height
       table-id="tree-table"
       :legacy-table-ids="['部门树形表格', 'Departments tree']"

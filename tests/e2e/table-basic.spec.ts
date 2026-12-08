@@ -715,3 +715,37 @@ test('column tooltips, inline TableRowActions and explicit-width text expansion 
   await page.getByRole('button', { name: '复制编号 ORD-001', exact: true }).click();
   await expect(page.getByText('已复制订单编号 ORD-001')).toBeVisible();
 });
+
+test('Excel export preserves visible columns and long text cells across pages', async ({
+  page,
+}) => {
+  const longId = '000123456789012345678';
+  await page.evaluate((id) => {
+    sessionStorage.setItem(
+      'gvueter-lite:project-imports:admin',
+      JSON.stringify([
+        {
+          id: 'XLSX-TEST',
+          name: 'Export fixture',
+          owner: id,
+          department: 'QA',
+          isActive: true,
+          updatedAt: '2026-11-17',
+        },
+      ]),
+    );
+  }, longId);
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expectPage(page, 37, 1, 10);
+  await page.getByRole('button', { name: /导出 CSV/ }).click();
+  await page.getByRole('button', { name: 'Excel (.xlsx)' }).click();
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^全部筛选结果/ }).click();
+  const file = await event;
+  expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
+  const { readSheet } = await import('read-excel-file/node');
+  const rows = await readSheet((await file.path())!);
+  expect(rows).toHaveLength(38);
+  expect(rows[0]).toEqual(['项目名称', '负责人', '所属团队', '状态', '最近更新']);
+  expect(rows[1]?.[1]).toBe(longId);
+});

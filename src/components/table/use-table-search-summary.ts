@@ -1,5 +1,7 @@
 import { computed, nextTick, type Ref } from 'vue';
 import type { FormField, FormHandle, NumberRangeValue, SubmitValues } from '@/components/form';
+import { isDateTimeRange } from '@/components/form/schema-field-values';
+import { cascaderLevels } from '@/components/form/cascader';
 import { readField, writeField } from '@/components/form/field-path';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
@@ -46,12 +48,24 @@ export function useTableSearchSummary<S extends object>(source: SearchSummarySou
         : isMultiple && typeof current === 'string'
           ? current.split(separator).filter(Boolean)
           : [String(current)];
-      return items.map((item) => labelMap.get(item) ?? item).join(t('common.separator'));
+      const selectedLabels =
+        'optionsSource' in field.props ? field.props.optionsSource?.selectedLabels : undefined;
+      return items
+        .map((item) => selectedLabels?.[item] ?? labelMap.get(item) ?? item)
+        .join(t('common.separator'));
     }
     if (field.control === 'date-range' && typeof current === 'string') {
       const [start, end] = current.split(' 至 ');
       if (start && end) return `${start}${t('form.date.rangeSeparator')}${end}`;
       return current;
+    }
+    if (field.control === 'datetime-range' && isDateTimeRange(current)) {
+      return [current.start ?? '…', current.end ?? '…'].join(t('form.date.rangeSeparator'));
+    }
+    if (field.control === 'cascader' && Array.isArray(current)) {
+      return cascaderLevels(field.props.nodes, current)
+        .flatMap((level) => (level.selected ? [level.selected.label] : []))
+        .join(' / ');
     }
     if (field.control === 'number-range' && isNumberRangeValue(current)) {
       const formatter = new Intl.NumberFormat(locale.value);

@@ -6,7 +6,7 @@ import type { Session } from '../auth/session';
 import { pageRoutes } from './page-meta';
 
 // AI modified: return destinations are known local pages, never arbitrary URLs or auth loops.
-export function safeReturnPath(candidate: unknown): string {
+export function safeReturnPath(candidate: unknown, router: Pick<Router, 'resolve'>): string {
   if (
     typeof candidate !== 'string' ||
     !candidate.startsWith('/') ||
@@ -17,11 +17,9 @@ export function safeReturnPath(candidate: unknown): string {
     return '/';
   try {
     const target = new URL(candidate, 'https://app.invalid');
-    if (
-      target.origin !== 'https://app.invalid' ||
-      !pageRoutes.some((page) => page.path === target.pathname)
-    )
-      return '/';
+    if (target.origin !== 'https://app.invalid') return '/';
+    const { name } = router.resolve(target.pathname);
+    if (!pageRoutes.some((page) => page.name === name)) return '/';
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return '/';
@@ -58,13 +56,14 @@ export function installSessionNavigation(
       // AI modified: ordinary navigation and background checks still verify with the server.
       const isEntryRedirect =
         (from.name === 'login' || from.name === 'change-password') &&
-        (to.fullPath === safeReturnPath(from.query.redirect) ||
+        (to.fullPath === safeReturnPath(from.query.redirect, router) ||
           (to.name === 'change-password' && session.account.value?.mustChangePassword));
       if (!(isEntryRedirect && session.consumeEntrySession()))
         await session.restore(session.status.value === 'authenticated');
       if (to.name === 'session-status') return true;
       const target = safeReturnPath(
         to.name === 'login' || to.name === 'change-password' ? to.query.redirect : to.fullPath,
+        router,
       );
       if (
         ['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(
@@ -110,6 +109,7 @@ export function installSessionNavigation(
               route.name === 'login' || route.name === 'change-password'
                 ? route.query.redirect
                 : route.fullPath,
+              router,
             );
       if (['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(status))
         void router.replace({ name: 'session-status', query: { redirect: target } });

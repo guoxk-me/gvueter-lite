@@ -5,6 +5,7 @@ import { createAppRouter } from './index';
 import { installSessionNavigation, safeReturnPath } from './session-navigation';
 import { createSession, type Session } from '../auth/session';
 
+const resolver = createAppRouter(createMemoryHistory());
 const sessions: Session[] = [];
 afterEach(() => sessions.splice(0).forEach((session) => session.dispose()));
 
@@ -19,10 +20,10 @@ test.each([
   ['/', '/contacts'],
   null,
 ])('rejects unsafe or unusable return target %s', (target) => {
-  expect(safeReturnPath(target)).toBe('/');
+  expect(safeReturnPath(target, resolver)).toBe('/');
 });
 test('safe return targets keep query and fragment', () => {
-  expect(safeReturnPath('/system/departments?mode=first#details')).toBe(
+  expect(safeReturnPath('/system/departments?mode=first#details', resolver)).toBe(
     '/system/departments?mode=first#details',
   );
 });

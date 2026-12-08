@@ -1529,3 +1529,35 @@ test('fixed-table syncs filters to URL across reload, validates number ranges, c
   await expect(enSummary).toHaveCount(0);
   await expect(page).toHaveURL(/\/components\/fixed-table$/);
 });
+
+test('a thousand departments scroll through a bounded number of measured rows', async ({
+  page,
+}) => {
+  await page.evaluate(async () => {
+    const source = '/src/pages/components/tables/structure-query.ts';
+    const { departments } = await import(source);
+    for (let i = 0; i < 1000; i++)
+      departments.push({
+        id: 'scale-' + i,
+        name: 'Scale ' + i,
+        isActive: true,
+        manager: 'QA',
+        members: 1,
+      });
+  });
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  const viewport = page.locator('[data-slot="table-container"]');
+  await expect(viewport.locator('[data-row-id="scale-0"]')).toBeVisible();
+  expect(await viewport.locator('tr[data-row-id]').count()).toBeLessThan(100);
+  await expect
+    .poll(async () => {
+      await viewport.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
+      return viewport.locator('[data-row-id="scale-999"]').isVisible();
+    })
+    .toBe(true);
+  const check = viewport.locator('[data-row-id="scale-999"]').getByRole('checkbox');
+  await check.check();
+  await expect(check).toBeChecked();
+});

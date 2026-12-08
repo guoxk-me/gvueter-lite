@@ -95,6 +95,15 @@ export interface TreeOptionNode<V extends SelectOptionValue = string> {
   readonly children?: readonly TreeOptionNode<V>[];
 }
 
+export interface DateTimeRangeValue {
+  readonly start: string | null;
+  readonly end: string | null;
+}
+
+export interface CascaderFieldProps<V extends SelectOptionValue = string> {
+  nodes: readonly TreeOptionNode<V>[];
+}
+
 export interface TreeSelectFieldProps<V extends SelectOptionValue = string> {
   nodes: readonly TreeOptionNode<V>[];
   multiple?: boolean;
@@ -330,6 +339,7 @@ export interface FormGroup {
   readonly columns?: FormColumns;
 }
 
+// AI modified: a date-time range also retains its existing nested endpoint paths.
 export type FieldPath<T> = T extends object
   ? {
       [K in keyof T & string]: [T[K]] extends [string | boolean | number | null]
@@ -343,7 +353,7 @@ export type FieldPath<T> = T extends object
               : [T[K]] extends [NumberRangeValue]
                 ? K
                 : T[K] extends object
-                  ? `${K}.${FieldPath<T[K]>}`
+                  ? ([T[K]] extends [DateTimeRangeValue] ? K : never) | `${K}.${FieldPath<T[K]>}`
                   : never;
     }[keyof T & string]
   : never;
@@ -477,6 +487,7 @@ type NullableNumberFieldControl<T> =
     };
 
 type StringArrayFieldControl<T> =
+  | { control: 'cascader'; props: CascaderFieldProps<string> }
   | {
       control: 'multi-select';
       props: MultiSelectFieldProps<string, T>;
@@ -499,6 +510,7 @@ type StringArrayFieldControl<T> =
     };
 
 type NumberArrayFieldControl<T> =
+  | { control: 'cascader'; props: CascaderFieldProps<number> }
   | {
       control: 'multi-select';
       props: MultiSelectFieldProps<number, T>;
@@ -563,7 +575,12 @@ type ControlForValue<V, T> = [V] extends [boolean]
                   ? ArrayFieldControl<TItem>
                   : [V] extends [NumberRangeValue]
                     ? NumberRangeFieldControl
-                    : never;
+                    : [V] extends [DateTimeRangeValue]
+                      ? {
+                          control: 'datetime-range';
+                          props?: Omit<DateTimeFieldProps, 'nullable' | 'placeholder'>;
+                        }
+                      : never;
 
 export type FormField<T> = {
   [P in FieldPath<T>]: {

@@ -47,7 +47,7 @@ async function continueToPage() {
     return;
   navigationError.value = '';
   isNavigating.value = true;
-  const target = safeReturnPath(route.query.redirect);
+  const target = safeReturnPath(route.query.redirect, router);
   try {
     const failure = await router.replace(
       session.status.value === 'authenticated'

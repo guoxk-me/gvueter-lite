@@ -40,7 +40,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'GVUETER_E2E=1 vp run dev --host 127.0.0.1 --port 4173 --strictPort',
+      command:
+        'GVUETER_E2E=1 VITE_CHECK_UPDATES=true vp run dev --host 127.0.0.1 --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',
       reuseExistingServer: false,
     },

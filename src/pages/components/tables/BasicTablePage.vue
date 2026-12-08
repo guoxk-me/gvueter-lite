@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { projectColumns, projectImportSchema } from './project-import';
-import { importProjects } from './project-query';
+import Can from '@/features/auth/Can.vue';
+import { useSession } from '@/auth/session';
 import { computed } from 'vue';
 import { PageContainer } from '@/components/layout';
 import {
   TableImportDialog,
+  TableRowActions,
   DataTable,
   type DataTableColumn,
   type TableBatchAction,
@@ -14,6 +16,8 @@ import type { FormField } from '@/components/form';
 import { useQueryRuntime } from '@/query/runtime';
 import { useAppI18n } from '@/locales';
 import {
+  removeProject,
+  importProjects,
   projectQuery,
   setProjectActivity,
   type ProjectRecord,
@@ -21,6 +25,7 @@ import {
 } from './project-query';
 
 const { t } = useAppI18n();
+const session = useSession();
 const runtime = useQueryRuntime();
 const fields = computed(
   () =>
@@ -67,6 +72,12 @@ const columns = computed<readonly DataTableColumn<ProjectRecord>[]>(() => [
     width: 150,
   },
 ]);
+async function deleteProject(id: string) {
+  const identity = runtime.identity.value;
+  if (!identity || !session.can({ action: 'delete', subject: 'Components' })) return;
+  removeProject(identity.accountId, id);
+  await runtime.client.invalidateQueries({ queryKey: [identity.context, 'project-table'] });
+}
 const query = (request: TableRequest<ProjectSearch, undefined>) =>
   projectQuery(runtime.identity.value?.context ?? '', request, runtime.identity.value?.accountId);
 const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
@@ -97,7 +108,7 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
       :search-fields="fields"
       search-summary
       :search-defaults="defaults"
-      :batch-actions="batchActions"
+      :batch-actions="session.can({ action: 'update', subject: 'Components' }) ? batchActions : []"
       selectable
       row-draggable
       show-index
@@ -107,33 +118,56 @@ const batchActions = computed<readonly TableBatchAction<ProjectRecord>[]>(() =>
       <template #toolbar>
         <div class="min-w-0 flex-1 max-md:basis-full">
           <div class="flex min-h-11 items-center gap-2 md:min-h-8 md:gap-3">
-            <TableImportDialog
-              :columns="projectColumns"
-              :schema="projectImportSchema"
-              unique-key="id"
-              :on-import="
-                async (rows) => {
-                  const identity = runtime.identity.value;
-                  if (!identity) throw new Error(t('pages.tables.basic.accountUnavailable'));
-                  return importProjects(identity.accountId, rows);
-                }
-              "
-              @imported="
-                runtime.client.invalidateQueries({
-                  queryKey: [runtime.identity.value?.context ?? '', 'project-table'],
-                })
-              "
-            />
+            <Can :permission="{ action: 'create', subject: 'Components' }"
+              ><TableImportDialog
+                :columns="projectColumns"
+                :schema="projectImportSchema"
+                unique-key="id"
+                :on-import="
+                  async (rows) => {
+                    const identity = runtime.identity.value;
+                    if (!identity) throw new Error(t('pages.tables.basic.accountUnavailable'));
+                    return importProjects(identity.accountId, rows);
+                  }
+                "
+                @imported="
+                  runtime.client.invalidateQueries({
+                    queryKey: [runtime.identity.value?.context ?? '', 'project-table'],
+                  })
+                "
+            /></Can>
             <h2 class="shrink-0 text-sm font-semibold">{{ t('pages.tables.basic.heading') }}</h2>
           </div>
         </div>
       </template>
       <template #cell-name="{ row }">
-        <div class="min-w-0 break-words">
-          <p class="font-medium text-foreground">{{ row.name }}</p>
-          <p class="mt-0.5 font-mono text-xs text-muted-foreground">{{ row.id }}</p>
+        <div class="flex items-center justify-between gap-1">
+          <div class="min-w-0 break-words">
+            <p class="font-medium text-foreground">{{ row.name }}</p>
+            <p class="mt-0.5 font-mono text-xs text-muted-foreground">{{ row.id }}</p>
+          </div>
+          <Can
+            :permission="{ action: 'delete', subject: 'Components' }"
+            mode="disable"
+            v-slot="{ disabled }"
+          >
+            <TableRowActions
+              :row-label="row.name"
+              :actions="[
+                {
+                  id: 'delete',
+                  label: t('common.delete'),
+                  disabled,
+                  variant: 'destructive',
+                  confirm: { title: t('common.moduleActions.confirm') },
+                  onClick: () => deleteProject(row.id),
+                },
+              ]"
+            />
+          </Can>
         </div>
       </template>
+
       <template #cell-status="{ row }">
         <span
           class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium"

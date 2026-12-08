@@ -150,6 +150,7 @@ export interface DataTableProps<T extends object, S extends object, C> {
   getChildren?: (row: T) => readonly T[] | undefined;
   getRowLabel?: (row: T) => string;
   paginated?: boolean;
+  virtualScroll?: boolean;
   fillHeight?: boolean;
   scrollHeight?: number;
   stickyHeader?: boolean;

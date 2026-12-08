@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BookingWizard from './BookingWizard.vue';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { toast } from 'vue-sonner';
 import { z } from 'zod';
@@ -223,5 +224,6 @@ async function handleSubmit(values: unknown) {
         >{{ lastPayload }}</pre>
       <p v-else class="mt-2 text-xs text-muted-foreground">{{ t('pages.forms.resultEmpty') }}</p>
     </section>
+    <BookingWizard />
   </PageContainer>
 </template>

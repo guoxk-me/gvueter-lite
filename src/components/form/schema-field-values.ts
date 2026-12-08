@@ -1,5 +1,11 @@
 import { readField, omitField } from './field-path';
-import type { FormField, NumberRangeValue, UploadedFileItem, FieldPath } from './types';
+import type {
+  DateTimeRangeValue,
+  FormField,
+  NumberRangeValue,
+  UploadedFileItem,
+  FieldPath,
+} from './types';
 import type { RuntimeFormField } from './SchemaFieldControl.vue';
 // AI modified: evaluate submission rules against the intact row before omitting fields from its copy.
 export function omitInactiveFields(
@@ -37,7 +43,8 @@ export type RuntimeFieldValue =
   | readonly number[]
   | readonly UploadedFileItem[]
   | readonly Record<string, unknown>[]
-  | NumberRangeValue;
+  | NumberRangeValue
+  | DateTimeRangeValue;
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -51,6 +58,16 @@ export function isObjectArray(value: unknown): value is readonly Record<string, 
   return (
     Array.isArray(value) &&
     value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
+  );
+}
+export function isDateTimeRange(value: unknown): value is DateTimeRangeValue {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'start' in value &&
+    'end' in value &&
+    (value.start === null || typeof value.start === 'string') &&
+    (value.end === null || typeof value.end === 'string')
   );
 }
 export function isNumberRange(value: unknown): value is NumberRangeValue {
@@ -87,6 +104,8 @@ export function isValidValueForControl(
   if (control === 'date' || control === 'time' || control === 'datetime') {
     return value === null || typeof value === 'string';
   }
+  if (control === 'datetime-range') return isDateTimeRange(value);
+  if (control === 'cascader') return isStringArray(value) || isNumberArray(value);
   if (control === 'number-range') return isNumberRange(value);
   return typeof value === 'string';
 }
@@ -101,6 +120,14 @@ export function isCompatibleFieldValue<T extends object>(
     return isObjectArray(next);
   }
   if (field.control === 'tags-input') return isStringArray(next);
+  if (field.control === 'cascader') {
+    const key = field.props.nodes[0]?.value ?? (Array.isArray(expected) ? expected[0] : undefined);
+    return typeof key === 'number'
+      ? isNumberArray(next)
+      : typeof key === 'string'
+        ? isStringArray(next)
+        : isStringArray(next) || isNumberArray(next);
+  }
   if (Array.isArray(expected)) {
     if (!Array.isArray(next)) return false;
     if (
@@ -116,6 +143,7 @@ export function isCompatibleFieldValue<T extends object>(
     }
     return isStringArray(next) || isNumberArray(next);
   }
+  if (field.control === 'datetime-range') return isDateTimeRange(next);
   if (isNumberRange(expected)) return isNumberRange(next);
   if (field.control === 'number' || field.control === 'slider') {
     return next === null || isFiniteNumber(next);
@@ -159,6 +187,8 @@ export function emptyValueForField<T extends object>(
   if (field.control === 'switch' || field.control === 'checkbox') return false;
   if (field.control === 'number') return null;
   if (field.control === 'slider') return initialVal === null ? null : (field.props?.min ?? 0);
+  if (field.control === 'datetime-range') return { start: null, end: null };
+  if (field.control === 'cascader') return [];
   if (field.control === 'number-range') return { min: null, max: null };
   if (
     field.control === 'multi-select' ||

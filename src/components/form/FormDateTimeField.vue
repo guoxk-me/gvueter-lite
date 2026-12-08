@@ -32,8 +32,11 @@ const props = withDefaults(
     showNow?: boolean;
     placeholder?: string;
     clearLabel?: string;
+    triggerLabel?: string;
   }>(),
   {
+    // AI modified: distinguish omitted nullable from an explicit false when clearing.
+    nullable: undefined,
     granularity: 'minute',
     hourCycle: 24,
     showNow: true,
@@ -164,6 +167,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           class="w-full min-w-0 justify-between gap-1.5"
           :disabled="isDisabled"
           :title="stringValue || undefined"
+          :aria-label="triggerLabel"
           :aria-invalid="Boolean(context.errors.length)"
           :aria-describedby="describedBy"
         >

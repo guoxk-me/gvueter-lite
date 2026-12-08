@@ -211,6 +211,8 @@ export default {
         'When an administrator creates an account or resets its password, the system issues a temporary password valid for 24 hours by default. After signing in with it, the user must set their own password to access the workspace.',
     },
     users: {
+      missingRecord: 'This user does not exist or has been deleted.',
+      returnToList: 'Back to user list',
       title: 'Users',
       statusEnabled: 'Enabled',
       statusDisabled: 'Disabled',
@@ -403,6 +405,9 @@ export default {
         auth: {
           login: 'Sign in',
           logout: 'Sign out',
+          security_verification: 'Verify account security',
+          password_recovered: 'Account recovery',
+          factors_updated: 'Update account security',
           unlock_screen: 'Unlock screen',
           password_changed: 'Change password',
           profile_updated: 'Update profile',
@@ -600,6 +605,10 @@ export default {
       policyFailed: 'Could not load upload settings.',
       typeNotAllowed: 'The file type of “{name}” is not allowed.',
       noPreview: 'Download this file to view it.',
+      zoomOut: 'Zoom out',
+      zoomIn: 'Zoom in',
+      rotate: 'Rotate 90°',
+      resetImage: 'Reset view',
       previewFailed: 'Could not load the file preview.',
       openPdf: 'Open PDF in a new window',
       copyContent: 'Copy content',
@@ -775,6 +784,15 @@ export default {
     deleteConfirmDescription: 'Remove "{title}" from your inbox? This cannot be undone.',
   },
   profile: {
+    cropAvatar: 'Crop avatar',
+    cropHint:
+      'Choose your crop and upload a square avatar up to 512 pixels wide. GIFs are saved as still images.',
+    cropFailed: 'This image could not be read. Select another image.',
+    uploadCrop: 'Upload cropped avatar',
+    zoom: 'Zoom',
+    horizontal: 'Horizontal position',
+    vertical: 'Vertical position',
+
     uploadAvatar: 'Change avatar',
     uploadingAvatar: 'Uploading avatar…',
     avatarHint: 'Supports PNG / JPG / WebP / GIF',

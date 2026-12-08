@@ -669,13 +669,18 @@ test('menu search selects with arrows and stays anchored across result counts', 
   await query.press('ArrowUp');
   const selected = dialog.getByRole('option').last();
   await expect(selected).toHaveAttribute('aria-selected', 'true');
-  const destination = await selected.locator('span').innerText();
+  await expect(selected).toContainText('项目仓库');
   await expect(selected).toBeInViewport();
   await expect(page.getByText('↑ ↓ 选择 · Enter 打开 · Esc 关闭')).toBeInViewport();
+  // AI modified: the last entry opens a separate tab without navigating away from the current page.
+  const repositoryUrl = 'https://github.com/guoxk-me/gvueter-lite';
+  await page.context().route(repositoryUrl, (route) => route.fulfill({ body: 'Repository' }));
+  const opened = page.context().waitForEvent('page');
   await selected.click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: destination, exact: true }),
-  ).toBeVisible();
+  const repository = await opened;
+  await expect(repository).toHaveURL(repositoryUrl);
+  await repository.close();
+  await expect(page).toHaveURL(/\/system\/roles$/);
   await search.click();
   await query.press('Escape');
   await expect(dialog).toBeHidden();
@@ -1071,7 +1076,7 @@ test('menu search finds pages by their displayed group', async ({ page }) => {
   await query.fill('工作空间');
   await expect(page.getByRole('option')).toHaveText([
     '首页工作空间',
-    '站内通知工作空间',
+    '站内通知1工作空间',
     '个人中心工作空间',
   ]);
 });
@@ -1266,4 +1271,62 @@ test('a slow route keeps the current page visible and finishes its progress indi
   }
   await expect(page.getByRole('heading', { name: '基础表格', level: 1 })).toBeVisible();
   await expect(progress).toBeHidden();
+});
+
+// AI modified: all three menu surfaces use the same source tree and trusted destinations.
+test('nested menu resources work in the sidebar, flyout, search and mobile drawer', async ({
+  page,
+}) => {
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑', exact: true });
+  await expect(breadcrumb.getByRole('link', { name: '工作空间' })).toHaveAttribute('href', '/');
+  const sidebar = page.locator('#app-sidebar');
+  const resources = sidebar.getByRole('button', { name: '项目资料', exact: true });
+  await resources.focus();
+  await resources.press('ArrowRight');
+  const license = sidebar.getByRole('link', { name: '开源许可证', exact: true });
+  await expect(license).toBeFocused();
+  await license.press('ArrowLeft');
+  await expect(resources).toBeFocused();
+  await expect(resources).toHaveAttribute('aria-expanded', 'false');
+  await resources.press('ArrowRight');
+  const repository = sidebar.getByRole('link', { name: '项目仓库', exact: true });
+  await expect(repository).toHaveAttribute('href', 'https://github.com/guoxk-me/gvueter-lite');
+  await expect(repository).toHaveAttribute('rel', /noopener/);
+  await license.press('Enter');
+  await expect(page).toHaveURL(/\/resources\/license$/);
+  const frame = page.frameLocator('iframe[title="开源许可证"]');
+  await expect(frame.locator('body')).toContainText('MIT License');
+  await expect(breadcrumb).toContainText('组件中心');
+  const groupCrumb = breadcrumb.getByRole('button', { name: '浏览项目资料菜单' });
+  await groupCrumb.press('Enter');
+  const groupMenu = page.getByRole('dialog', { name: '项目资料', exact: true });
+  await expect(groupMenu.getByRole('option')).toHaveCount(2);
+  await groupMenu.getByRole('combobox').fill('项目仓库');
+  await expect(groupMenu.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(groupCrumb).toBeFocused();
+
+  await page.getByRole('button', { name: '折叠侧栏', exact: true }).click();
+  const root = sidebar.getByRole('button', { name: '组件中心', exact: true });
+  await expect(sidebar).toHaveCSS('width', '72px');
+  await root.press('ArrowRight');
+  await expect(sidebar.getByRole('link', { name: '基础表单', exact: true })).toBeFocused();
+  await resources.focus();
+  await resources.press('ArrowRight');
+  await expect(license).toBeFocused();
+  await license.press('Escape');
+  await expect(root).toBeFocused();
+
+  await page.getByRole('button', { name: '搜索菜单', exact: true }).click();
+  await page.getByRole('combobox', { name: '菜单名称' }).fill('项目资料');
+  const results = page.getByRole('dialog');
+  await expect(results.getByRole('option')).toHaveCount(2);
+  await expect(results.getByRole('option', { name: /开源许可证/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '打开导航菜单', exact: true }).click();
+  await expect(license).toBeVisible();
+  await license.click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });

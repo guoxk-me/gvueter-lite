@@ -7,6 +7,7 @@ catalog:
   '@tanstack/vue-form': '1.33.5'
   '@tanstack/vue-query': '5.104.3'
   '@tanstack/vue-table': '9.3.1'
+  '@tanstack/vue-virtual': '3.13.45'
   '@tiptap/extension-placeholder': '3.35.1'
   '@tiptap/pm': '3.35.1'
   '@tiptap/starter-kit': '3.35.1'

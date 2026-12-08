@@ -18,6 +18,8 @@ export type {
   PinInputFieldProps,
   TimeFieldProps,
   DateTimeFieldProps,
+  DateTimeRangeValue,
+  CascaderFieldProps,
   TreeOptionNode,
   TreeSelectFieldProps,
   UploadedFileItem,

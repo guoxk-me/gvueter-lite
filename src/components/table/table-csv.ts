@@ -32,12 +32,40 @@ export function downloadTableCsv<T>(
   columns: readonly DataTableColumn<T>[],
   records: readonly T[],
 ) {
-  const url = URL.createObjectURL(
+  downloadBlob(
+    filename + '.csv',
     new Blob([tableCsv(columns, records)], { type: 'text/csv;charset=utf-8' }),
   );
+}
+function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename + '.csv';
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// AI modified: preserve text identifiers and check cancellation before presenting the workbook.
+export async function downloadTableWorkbook<T>(
+  filename: string,
+  columns: readonly DataTableColumn<T>[],
+  records: readonly T[],
+  signal: AbortSignal,
+) {
+  const { default: write } = await import('write-excel-file/browser');
+  signal.throwIfAborted();
+  const fields = columns.filter((column) => column.field || column.read || column.exportValue);
+  const sheet = [
+    fields.map((column) => column.title),
+    ...records.map((row) =>
+      fields.map((column) => {
+        const cell = column.exportValue ? column.exportValue(row) : readCellValue(column, row);
+        return typeof cell === 'number' || typeof cell === 'boolean' ? cell : String(cell ?? '');
+      }),
+    ),
+  ];
+  const blob = await write(sheet).toBlob();
+  signal.throwIfAborted();
+  downloadBlob(filename + '.xlsx', blob);
 }

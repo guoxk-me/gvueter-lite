@@ -1,5 +1,9 @@
 import { http, HttpResponse } from 'msw/http';
-import { settingsSchema, type SystemSettings } from '@/api/settings/contracts';
+import {
+  settingsChangesSchema,
+  settingsSchema,
+  type SystemSettings,
+} from '@/api/settings/contracts';
 import { accessSessionServer } from '../auth/mock-store';
 import brandDefaults from '@/config/brand-defaults.json';
 const defaults: SystemSettings = {
@@ -98,10 +102,35 @@ export const settingsHandlers = [
     async ({ request }) =>
       (await mockAccess(request, 'Setting')) ?? settingsResponse(request, readMockSettings()),
   ),
-  http.put('/api/settings', async ({ request }) => {
-    const denied = await mockAccess(request, 'Setting');
-    if (denied) return denied;
-    const input = settingsSchema.safeParse(await request.json());
+  http.put('/api/settings', ({ request }) => saveSettings(request, false)),
+  http.patch('/api/settings', ({ request }) => saveSettings(request, true)),
+];
+
+async function saveSettings(request: Request, partial: boolean) {
+  const denied = await mockAccess(request, 'Setting');
+  if (denied) return denied;
+  const body: unknown = await request.json();
+  const invalid = () =>
+    HttpResponse.json({ code: 'VALIDATION_FAILED', message: '参数无效' }, { status: 400 });
+  // AI modified: serialize the read and write across demo tabs, just like the database transaction.
+  const settings = await accessSessionServer(() => {
+    const current = readMockSettings();
+    let candidate = body;
+    if (partial) {
+      const changes = settingsChangesSchema.safeParse(body);
+      if (
+        !changes.success ||
+        !Object.keys(changes.data).length ||
+        Object.values(changes.data).some((fields) => !Object.keys(fields).length)
+      )
+        return null;
+      candidate = {
+        site: { ...current.site, ...changes.data.site },
+        security: { ...current.security, ...changes.data.security },
+        upload: { ...current.upload, ...changes.data.upload },
+      };
+    }
+    const input = settingsSchema.safeParse(candidate);
     if (
       !input.success ||
       input.data.upload.maxFileSizeMb > defaults.upload.maxFileSizeMb ||
@@ -109,9 +138,10 @@ export const settingsHandlers = [
         (mime) => !defaults.upload.allowedMimeTypes.includes(mime),
       )
     )
-      return HttpResponse.json({ code: 'VALIDATION_FAILED', message: '参数无效' }, { status: 400 });
-    const settings = { ...input.data, site: { ...readMockSettings().site, ...input.data.site } };
-    localStorage.setItem(storageKey, JSON.stringify(settings));
-    return settingsResponse(request, settings);
-  }),
-];
+      return null;
+    const saved = { ...input.data, site: { ...current.site, ...input.data.site } };
+    localStorage.setItem(storageKey, JSON.stringify(saved));
+    return saved;
+  });
+  return settings ? settingsResponse(request, settings) : invalid();
+}

@@ -23,7 +23,7 @@ const mockApiFallback: Plugin = {
   },
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
-      if (!request.url?.startsWith('/_mock/')) return next();
+      if (!request.url?.startsWith('/_mock/') && !request.url?.startsWith('/api/')) return next();
       response.writeHead(503, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -37,6 +37,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
   // Use the same mode-specific .env files and shell overrides as the client.
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   // AI modified: the standalone demo always uses its bundled worker, including when built on a real-API host.
+  const buildId = crypto.randomUUID();
   const isMockDemo = mode === 'mock-demo';
   const useRealApi = !isMockDemo && env.VITE_API_MODE === 'real';
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
@@ -59,6 +60,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
         },
       },
     },
+    define: { __APP_BUILD_ID__: JSON.stringify(buildId) },
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,
     server: useRealApi
       ? {
@@ -92,21 +94,19 @@ export default defineConfig(({ mode, command, isPreview }) => {
       ],
     },
     plugins: [
+      {
+        name: 'release-version',
+        apply: 'build',
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'version.json',
+            source: JSON.stringify({ version: buildId }),
+          });
+        },
+      },
       ...(isMockDemo || (command === 'serve' && !isPreview && !useRealApi)
-        ? [msw(), mockApiFallback]
-        : []),
-      ...(command === 'serve' && !isPreview && useRealApi
-        ? [
-            {
-              name: 'stub-virtual-msw',
-              resolveId(id: string) {
-                if (id === 'virtual:msw') return '\0virtual:msw';
-              },
-              load(id: string) {
-                if (id === '\0virtual:msw') return 'export const network = {};';
-              },
-            } satisfies Plugin,
-          ]
+        ? [msw({ mode: 'worker-only' }), mockApiFallback]
         : []),
       {
         name: 'production-mock-isolation',

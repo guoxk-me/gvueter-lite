@@ -7,39 +7,30 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 // AI modified: keep the brand aligned with the header while leaving the logo and menu area visually continuous.
 import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
-import { menuGroups, pageRoutes, type MenuGroup } from '../router/page-meta';
+import {
+  visibleMenu,
+  type MenuGroup,
+  type ExpandedMenuGroups,
+  type MenuBadge,
+} from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import SidebarLink from './SidebarLink.vue';
 import SidebarGroup from './SidebarGroup.vue';
 import HeaderAccount from './HeaderAccount.vue';
-defineProps<{ collapsed: boolean; isModalOpen?: boolean }>();
+defineProps<{
+  collapsed: boolean;
+  isModalOpen?: boolean;
+  badges: Readonly<Record<MenuBadge, number>>;
+}>();
 // AI modified: emit group changes to the persistent shell instead of resetting on each mount.
-const expandedGroups = defineModel<Record<MenuGroup, boolean>>('expandedGroups', {
+const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', {
   required: true,
 });
 const { t } = useAppI18n();
 const session = useSession();
 const flyout = shallowRef<MenuGroup | null>(null);
-const rootPages = computed(() =>
-  pageRoutes.filter(
-    (page) => !page.meta.group && !page.meta.hiddenInSidebar && session.can(page.meta.permission),
-  ),
-);
-const groups = computed(() =>
-  menuGroups
-    .map((group) => ({
-      ...group,
-      title: t(group.titleKey),
-      pages: pageRoutes.filter(
-        (page) =>
-          page.meta.group === group.id &&
-          !page.meta.hiddenInSidebar &&
-          session.can(page.meta.permission),
-      ),
-    }))
-    .filter((group) => group.pages.length > 0),
-);
+const menu = computed(() => visibleMenu(session.can));
 </script>
 <template>
   <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
@@ -70,7 +61,6 @@ const groups = computed(() =>
       <nav
         :aria-label="t('nav.mainNavLabel')"
         class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-4 [scrollbar-width:thin]"
-        @scroll="flyout = null"
       >
         <!-- AI modified: keep section labels mounted so their space can collapse continuously. -->
         <div class="shell-section" :aria-hidden="collapsed">
@@ -81,12 +71,17 @@ const groups = computed(() =>
           </div>
         </div>
         <SidebarLink
-          v-for="page in rootPages"
+          v-for="page in menu.roots"
           :key="page.name"
           :page="page"
+          :badges="badges"
           :collapsed="collapsed"
         />
-        <div class="shell-section shell-section--group" :aria-hidden="collapsed">
+        <div
+          v-if="menu.groups.length"
+          class="shell-section shell-section--group"
+          :aria-hidden="collapsed"
+        >
           <div class="min-h-0 overflow-hidden">
             <p class="shell-menu-label px-3 text-xs tracking-wide text-muted-foreground">
               {{ t('nav.examplesAndAdmin') }}
@@ -95,13 +90,12 @@ const groups = computed(() =>
         </div>
         <div>
           <SidebarGroup
-            v-for="group in groups"
+            v-for="group in menu.groups"
             :key="group.id"
-            :expanded="expandedGroups[group.id]"
-            @update:expanded="expandedGroups = { ...expandedGroups, [group.id]: $event }"
+            v-model:expanded-groups="expandedGroups"
             v-model:flyout="flyout"
             :group="group"
-            :pages="group.pages"
+            :badges="badges"
             :collapsed="collapsed"
           />
         </div>

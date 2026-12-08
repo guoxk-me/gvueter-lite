@@ -1,4 +1,3 @@
-/// <reference types="msw/vite/client" />
 declare module '*.vue' {
   import type { DefineComponent } from 'vue';
   const component: DefineComponent<{}, {}, unknown>;
@@ -8,3 +7,5 @@ declare module '*.vue' {
 interface ImportMetaEnv {
   readonly VITE_WEBMCP_ENABLED?: string;
 }
+
+declare const __APP_BUILD_ID__: string;

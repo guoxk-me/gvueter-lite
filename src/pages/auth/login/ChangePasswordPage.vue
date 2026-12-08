@@ -32,7 +32,7 @@ const initialValues = loadPassword();
 
 async function handleSubmit(values: PasswordFormValues) {
   await submitPassword(values);
-  await router.replace(safeReturnPath(route.query.redirect));
+  await router.replace(safeReturnPath(route.query.redirect, router));
 }
 </script>
 

@@ -4,20 +4,33 @@ import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch 
 
 import { Button } from '@/components/ui/button';
 
-import { Check, ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@lucide/vue';
 import { useEventListener, useResizeObserver } from '@vueuse/core';
-import { RouterLink, useRoute } from 'vue-router';
-import type { MenuGroup, ShellIcon as IconName, ShellPage } from '../router/page-meta';
+import { useRoute } from 'vue-router';
+import {
+  menuAncestors,
+  type ExpandedMenuGroups,
+  type MenuGroup,
+  type MenuBranch,
+  type MenuBadge,
+} from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
-import SidebarLink from './SidebarLink.vue';
+import SidebarMenuList from './SidebarMenuList.vue';
 const props = defineProps<{
-  group: { id: MenuGroup; title: string; icon: IconName };
-  pages: ShellPage[];
+  group: MenuBranch;
+  badges: Readonly<Record<MenuBadge, number>>;
   collapsed: boolean;
 }>();
 const { t } = useAppI18n();
-const expanded = defineModel<boolean>('expanded', { required: true });
+const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', { required: true });
+const expanded = computed({
+  get: () => !!expandedGroups.value[props.group.id],
+  set: (open: boolean) => {
+    expandedGroups.value = { ...expandedGroups.value, [props.group.id]: open };
+  },
+});
+const title = computed(() => t('nav.groups.' + props.group.id));
 const flyout = defineModel<MenuGroup | null>('flyout', { required: true });
 const branch = useTemplateRef<HTMLElement>('branch');
 // AI modified: resolve the rendered control so component migration preserves flyout anchoring and focus.
@@ -32,7 +45,9 @@ const route = useRoute();
 const top = shallowRef(0);
 const left = shallowRef(80);
 const isOpen = computed(() => (props.collapsed ? flyout.value === props.group.id : expanded.value));
-const hasCurrent = computed(() => props.pages.some((page) => page.name === route.name));
+const hasCurrent = computed(() =>
+  menuAncestors(route.meta.group as MenuGroup | undefined).includes(props.group.id),
+);
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 function close() {
   if (flyout.value === props.group.id) flyout.value = null;
@@ -69,7 +84,13 @@ async function enterSubmenu() {
   if (!props.collapsed) expanded.value = true;
   await open();
   await nextTick();
-  panel.value?.querySelector<HTMLAnchorElement>('a')?.focus();
+  panel.value?.querySelector<HTMLElement>('a, button')?.focus();
+}
+// AI modified: Left returns one level, including from an inline group or the top flyout.
+function leaveSubmenu() {
+  trigger.value?.focus();
+  if (props.collapsed) close();
+  else expanded.value = false;
 }
 function escape(event: KeyboardEvent) {
   if (props.collapsed && isOpen.value) {
@@ -89,9 +110,25 @@ watch(
   { immediate: true },
 );
 watch(() => props.collapsed, close);
+const navigation = computed(() => branch.value?.closest('nav'));
+// AI modified: focus can scroll the rail during collapse. Keep its visible keyboard destination reachable.
+useEventListener(navigation, 'scroll', () => {
+  if (!props.collapsed || !isOpen.value) return;
+  const bounds = trigger.value?.getBoundingClientRect();
+  const viewport = navigation.value?.getBoundingClientRect();
+  if (
+    branch.value?.contains(document.activeElement) &&
+    bounds &&
+    viewport &&
+    bounds.bottom > viewport.top &&
+    bounds.top < viewport.bottom
+  )
+    void open();
+  else close();
+});
 useEventListener(window, 'resize', close);
 // AI modified: keep an open flyout anchored while the sidebar column is animating.
-useResizeObserver(branch, () => {
+useResizeObserver([branch, flyoutPanel], () => {
   if (props.collapsed && isOpen.value) void open();
 });
 onBeforeUnmount(() => clearTimeout(leaveTimer));
@@ -109,7 +146,7 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
       variant="ghost"
       data-sidebar-trigger
       type="button"
-      :aria-label="group.title"
+      :aria-label="title"
       :aria-expanded="isOpen"
       :aria-controls="collapsed ? `menu-${group.id}` : `inline-menu-${group.id}`"
       class="shell-menu-row h-auto justify-start border-0 relative overflow-hidden whitespace-nowrap flex items-center gap-3 rounded-lg text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -132,7 +169,7 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
         :class="hasCurrent ? 'text-accent-foreground' : 'text-muted-foreground'"
       />
       <span :aria-hidden="collapsed" class="shell-menu-label flex min-w-0 flex-1 items-center"
-        ><span>{{ group.title }}</span
+        ><span>{{ title }}</span
         ><ChevronDown
           :size="13"
           aria-hidden="true"
@@ -145,39 +182,27 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
         v-if="collapsed && isOpen"
         :id="`menu-${group.id}`"
         ref="flyoutPanel"
-        :aria-label="group.title"
+        @keydown.left.stop.prevent="leaveSubmenu"
+        :aria-label="title"
         :inert="!isOpen"
         :aria-hidden="!isOpen || undefined"
-        class="fixed z-40 w-52 rounded-xl border border-border/60 bg-popover p-1.5 shadow-[var(--shell-shadow-popover)] before:absolute before:inset-y-0 before:-left-3 before:w-3"
+        class="fixed z-40 w-56 rounded-xl border border-border/60 bg-popover p-1.5 shadow-[var(--shell-shadow-popover)] before:absolute before:inset-y-0 before:-left-3 before:w-3"
         :style="{ top: `${top}px`, left: `${left}px` }"
       >
         <!-- AI modified: the transparent bridge covers the gap so pointer travel does not dismiss the flyout. -->
         <p
           class="mx-1.5 mb-1 flex h-8 items-center px-1.5 text-xs font-medium text-muted-foreground"
         >
-          {{ group.title }}
+          {{ title }}
         </p>
-        <RouterLink
-          v-for="page in pages"
-          :key="page.name"
-          :to="{ name: page.name }"
-          :aria-current="route.name === page.name ? 'page' : undefined"
-          class="my-0.5 flex h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-          :class="
-            route.name === page.name
-              ? 'bg-accent text-accent-foreground hover:bg-accent'
-              : 'text-muted-foreground hover:bg-foreground/[0.04]'
-          "
-          ><ShellIcon :name="page.meta.icon" class="size-4" /><span>{{
-            t(page.meta.titleKey)
-          }}</span>
-          <Check
-            v-if="route.name === page.name"
-            :size="14"
-            class="ml-auto text-primary"
-            aria-hidden="true"
+        <div class="max-h-[calc(100dvh-5rem)] overflow-y-auto">
+          <SidebarMenuList
+            :group="group"
+            v-model:expanded-groups="expandedGroups"
+            :badges="badges"
+            flyout
           />
-        </RouterLink>
+        </div>
       </div>
     </Transition>
     <!-- AI modified: grid rows animate the inline submenu without timers or measuring content height. -->
@@ -187,10 +212,19 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
       :inert="collapsed || !expanded"
       :aria-hidden="collapsed || !expanded || undefined"
     >
-      <div :id="`inline-menu-${group.id}`" ref="inlinePanel" class="min-h-0 overflow-hidden">
+      <div
+        :id="`inline-menu-${group.id}`"
+        ref="inlinePanel"
+        class="min-h-0 overflow-hidden"
+        @keydown.left.stop.prevent="leaveSubmenu"
+      >
         <!-- AI modified: align child labels with the parent label using clean indentation without a hard vertical line. -->
         <div class="shell-submenu-content relative my-0.5 pl-[30px]">
-          <SidebarLink v-for="page in pages" :key="page.name" :page="page" nested />
+          <SidebarMenuList
+            :group="group"
+            v-model:expanded-groups="expandedGroups"
+            :badges="badges"
+          />
         </div>
       </div>
     </div>

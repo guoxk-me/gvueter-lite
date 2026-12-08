@@ -20,7 +20,7 @@ import {
 import { type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
-import { useNoticeCategories } from '@/features/notifications/use-notice-categories';
+import { useDict } from '@/features/dicts/use-dict';
 import {
   notificationQueryKeys,
   deleteAnnouncement,
@@ -49,8 +49,12 @@ function showDetail(announcement: AnnouncementItem) {
 }
 const activeDetail = shallowRef<AnnouncementItem | null>(null);
 
-const { categoryOptions, getCategoryLabel, getCategoryBadgeVariant, getCategoryBadgeClass } =
-  useNoticeCategories(authContextKey);
+const {
+  optionsSource,
+  label: getCategoryLabel,
+  variant: getCategoryBadgeVariant,
+  badgeClass: getCategoryBadgeClass,
+} = useDict('notice_type');
 
 function getScopeLabel(scope: AnnouncementTargetScope): string {
   return t(`pages.system.announcements.scopes.${scope}`);
@@ -70,7 +74,7 @@ const searchFields = computed(
         label: t('pages.system.announcements.search.category'),
         control: 'select',
         props: {
-          options: categoryOptions.value,
+          optionsSource,
           placeholder: t('pages.system.announcements.search.categoryPlaceholder'),
           nullable: true,
         },
@@ -263,11 +267,7 @@ function getRowActions(row: AnnouncementItem): readonly TableRowAction[] {
       </template>
     </DataTable>
 
-    <AnnouncementPublishDrawer
-      v-model:open="drawerOpen"
-      :category-options="categoryOptions"
-      :on-published="refreshAnnouncements"
-    />
+    <AnnouncementPublishDrawer v-model:open="drawerOpen" :on-published="refreshAnnouncements" />
     <AnnouncementDetailDialog
       v-if="activeDetail"
       v-model:open="detailOpen"

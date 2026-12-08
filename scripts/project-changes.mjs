@@ -49,9 +49,14 @@ export class ProjectChanges {
   }
   insert(name, anchor, addition) {
     this.change(name, (source) => {
-      if (source.includes(anchor + addition)) return source;
       if (source.split(anchor).length !== 2)
         throw Error('Registration point missing or ambiguous in ' + name + ': ' + anchor);
+      // AI modified: a later module can insert another entry between this anchor and our line.
+      const afterAnchor = source.slice(source.indexOf(anchor) + anchor.length);
+      const indent = addition.match(/^\n( +)/)?.[1] ?? '';
+      const lines = afterAnchor.split('\n').slice(1);
+      const end = lines.findIndex((line) => line.trim() && !line.startsWith(indent));
+      if ((end < 0 ? lines : lines.slice(0, end)).includes(addition.slice(1))) return source;
       return source.replace(anchor, anchor + addition);
     });
   }
@@ -59,11 +64,10 @@ export class ProjectChanges {
     const file = this.path(name);
     if (!existsSync(file)) return;
     const stat = lstatSync(file);
-    if (stat.isDirectory()) {
-      for (const child of readdirSync(file)) this.remove(join(name, child));
-      this.directories.add(name);
-    } else if (stat.isFile()) this.files.set(name, { before: readFileSync(file), after: null });
-    else throw Error('Unsupported file: ' + name);
+    // AI modified: cleanup may prune empty parents but must never recursively delete user files.
+    if (!stat.isFile()) throw Error('Expected a file: ' + name);
+    this.files.set(name, { before: readFileSync(file), after: null });
+    this.directories.add(dirname(name));
   }
 }
 export function applyChanges(projects, apply) {

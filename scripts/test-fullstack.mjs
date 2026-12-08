@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { cp, mkdtemp, rm, symlink } from 'node:fs/promises';
@@ -48,6 +48,7 @@ try {
   const env = {
     ...process.env,
     NODE_ENV: 'production',
+    AUTHENTICATOR_KEY: randomBytes(32).toString('hex'),
     DATABASE_HOST: database.host,
     DATABASE_PORT: String(database.port),
     DATABASE_USERNAME: database.user,

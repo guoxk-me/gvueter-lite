@@ -10,6 +10,7 @@ import {
   DialogClose,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -24,11 +25,24 @@ import { requestWorkspaceLogoutKey } from './use-shell-navigation';
 import { useOverlayFocus } from './use-overlay-focus';
 import { Command, X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
-import { menuGroups, pageRoutes } from '../router/page-meta';
+import {
+  menuAncestors,
+  menuDestinations,
+  pageRoutes,
+  trustedMenuUrl,
+  type MenuBadge,
+  type MenuGroup,
+} from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import ShellIcon from './ShellIcon.vue';
-const props = defineProps<{ owner: string; fullscreen: boolean; canFullscreen: boolean }>();
+const props = defineProps<{
+  owner: string;
+  group?: MenuGroup;
+  badges: Readonly<Record<MenuBadge, number>>;
+  fullscreen: boolean;
+  canFullscreen: boolean;
+}>();
 const emit = defineEmits<{ lock: []; settings: []; fullscreen: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="menu-search"]');
@@ -79,7 +93,9 @@ watch(
   ([name]) => {
     if (!session.account.value) return;
     // AI modified: remember only permitted page names, never record parameters or search strings.
-    const pages = pageRoutes.filter((page) => session.can(page.meta.permission));
+    const pages = pageRoutes.filter(
+      (page) => !page.path.includes(':') && session.can(page.meta.permission),
+    );
     const names = recent.value.filter(
       (recentName) => recentName !== name && pages.some((page) => page.name === recentName),
     );
@@ -124,26 +140,49 @@ type MenuEntry = {
   name: string;
   title: string;
   groupTitle: string;
+  badge?: MenuBadge;
   section: string;
   icon?: (typeof pageRoutes)[number]['meta']['icon'];
   perform?: () => void;
 };
 const matches = computed<MenuEntry[]>(() => {
   const keyword = query.value.trim().toLowerCase();
-  const pages = pageRoutes
-    .filter((page) => session.can(page.meta.permission))
+  const pages = menuDestinations
+    .filter(
+      (page) => (page.external || !page.path.includes(':')) && session.can(page.meta.permission),
+    )
     .flatMap((page) => {
       const title = t(page.meta.titleKey);
-      const group = menuGroups.find((item) => item.id === page.meta.group);
-      const groupTitle = group ? t(group.titleKey) : t('nav.workspace');
+      const parents = menuAncestors(page.meta.group);
+      if (props.group && (page.meta.hiddenInSidebar || !parents.includes(props.group))) return [];
+      const groupTitle = parents.length
+        ? parents.map((id) => t('nav.groups.' + id)).join(' / ')
+        : t('nav.workspace');
       if (
         ![title, groupTitle, page.path, page.name].some((term) =>
           term.toLowerCase().includes(keyword),
         )
       )
         return [];
-      return [{ name: page.name, title, groupTitle, icon: page.meta.icon, section: 'pages' }];
+      return [
+        {
+          name: page.name,
+          title,
+          groupTitle,
+          badge: page.meta.badge,
+          icon: page.meta.icon,
+          section: 'pages',
+          ...(page.external
+            ? {
+                perform: () =>
+                  window.open(trustedMenuUrl(page.path), '_blank', 'noopener,noreferrer'),
+              }
+            : {}),
+        },
+      ];
     });
+  // AI modified: a breadcrumb scopes both keyboard search and click results to this branch.
+  if (props.group) return pages;
   const commands = actions.value
     .filter((action) =>
       [action.name, action.title].some((term) => term.toLowerCase().includes(keyword)),
@@ -234,7 +273,9 @@ function choose(entry: MenuEntry) {
     >
       <DialogHeader
         class="shell-search-header shrink-0 flex-row items-center justify-between px-5 py-3"
-        ><DialogTitle class="text-base font-semibold">{{ t('nav.search.title') }}</DialogTitle
+        ><DialogTitle class="text-base font-semibold">{{
+          props.group ? t('nav.groups.' + props.group) : t('nav.search.title')
+        }}</DialogTitle
         ><DialogClose as-child
           ><Button
             variant="ghost"
@@ -317,8 +358,11 @@ function choose(entry: MenuEntry) {
                   v-else
                   aria-hidden="true"
                   class="size-4"
-                /><span>{{ item.title }}</span
-                ><small class="ml-auto text-xs text-muted-foreground">{{ item.groupTitle }}</small>
+                /><span>{{ item.title }}</span>
+                <Badge v-if="item.badge && badges[item.badge] > 0" variant="secondary">{{
+                  badges[item.badge] > 99 ? '99+' : badges[item.badge]
+                }}</Badge>
+                <small class="ml-auto text-xs text-muted-foreground">{{ item.groupTitle }}</small>
               </Button></template
             >
           </div>

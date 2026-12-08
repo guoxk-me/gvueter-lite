@@ -12,10 +12,10 @@ import {
 import { sha256 } from 'js-sha256';
 import { z } from 'zod';
 import { toast } from 'vue-sonner';
-import { useRoute, useRouter, isNavigationFailure } from 'vue-router';
+import { useRoute, useRouter, isNavigationFailure, type RouteLocationResolved } from 'vue-router';
 import { useSession } from '../auth/session';
 import { appBrand } from '../config/brand';
-import { menuGroups, pageRoutes, type PageTitleKey, type ShellPage } from '../router/page-meta';
+import { menuAncestors, pageRoutes, type PageTitleKey, type ShellPage } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 
 export interface PageTab {
@@ -23,6 +23,8 @@ export interface PageTab {
   titleKey: PageTitleKey;
   title: string;
   fullPath: string;
+  routeName?: string;
+  record?: string;
   pinned?: boolean;
 }
 
@@ -30,6 +32,8 @@ interface TabEntry {
   name: string;
   titleKey: PageTitleKey;
   fullPath: string;
+  routeName?: string;
+  record?: string;
   pinned?: boolean;
 }
 
@@ -46,6 +50,7 @@ export function useShellNavigation(
   dirtyTabs: Readonly<Ref<ReadonlySet<string>>>,
   modalTabs: Readonly<Ref<ReadonlySet<string>>>,
   confirmDiscard: (names: string[]) => Promise<boolean>,
+  recordTitles: ReadonlyMap<string, string>,
 ) {
   const { t, locale } = useAppI18n();
   const session = useSession();
@@ -54,19 +59,29 @@ export function useShellNavigation(
   const currentPage = computed<ShellPage | undefined>(() =>
     pageRoutes.find((page) => page.name === route.name),
   );
+  // AI modified: query changes reuse a tab while concrete record paths own separate lifecycle registrations.
+  function tabId(location: Pick<RouteLocationResolved, 'name' | 'params'>) {
+    return location.name && Object.keys(location.params).length
+      ? String(location.name) +
+          ':' +
+          router.resolve({ name: location.name, params: location.params }).path
+      : String(location.name);
+  }
+  const activeTabId = computed(() => tabId(route));
   const pageTitle = computed(() =>
     currentPage.value
-      ? t(currentPage.value.meta.titleKey)
-      : route.name === 'forbidden'
-        ? t('nav.forbiddenRegion')
-        : route.matched.length
-          ? t('nav.notFound')
-          : t('shell.tools.loading'),
+      ? [t(currentPage.value.meta.titleKey), recordTitles.get(activeTabId.value) ?? route.params.id]
+          .filter(Boolean)
+          .join(' · ')
+      : route.name === 'server-error'
+        ? t('nav.serverError')
+        : route.name === 'forbidden'
+          ? t('nav.forbiddenRegion')
+          : route.matched.length
+            ? t('nav.notFound')
+            : t('shell.tools.loading'),
   );
-  const parentTitle = computed(() => {
-    const group = menuGroups.find((item) => item.id === currentPage.value?.meta.group);
-    return group ? t(group.titleKey) : t('nav.workspace');
-  });
+  const parentGroups = computed(() => menuAncestors(currentPage.value?.meta.group));
   // AI modified: restore only account-owned addresses that still resolve to an authorized page.
   const accountId = session.account.value?.user.id;
   // AI modified: Mock account IDs can equal login names, so store only an opaque owner key.
@@ -89,13 +104,16 @@ export function useShellNavigation(
         const page = pageRoutes.find((entry) => entry.name === resolved.name);
         if (!page || !session.can(page.meta.permission)) continue;
         if (page.name === 'home') entries[0]!.fullPath = resolved.fullPath;
-        if (names.has(page.name)) continue;
-        names.add(page.name);
+        const id = tabId(resolved);
+        if (names.has(id)) continue;
+        names.add(id);
         entries.push({
-          name: page.name,
+          name: id,
+          routeName: page.name,
+          record: resolved.params.id?.toString(),
           titleKey: page.meta.titleKey,
           fullPath: resolved.fullPath,
-          pinned: saved.data.pinned?.includes(page.name),
+          pinned: saved.data.pinned?.includes(id),
         });
       }
     } catch {
@@ -146,9 +164,10 @@ export function useShellNavigation(
   watch(
     session.account,
     () => {
-      const allowed = tabEntries.value.filter((tab) =>
-        session.can(pageRoutes.find((page) => page.name === tab.name)?.meta.permission),
-      );
+      const allowed = tabEntries.value.filter((tab) => {
+        const page = pageRoutes.find((entry) => entry.name === (tab.routeName ?? tab.name));
+        return page && session.can(page.meta.permission);
+      });
       if (allowed.length !== tabEntries.value.length) tabEntries.value = allowed;
     },
     { flush: 'sync' },
@@ -156,7 +175,9 @@ export function useShellNavigation(
   const tabs = computed<PageTab[]>(() =>
     tabEntries.value.map((entry) => ({
       ...entry,
-      title: t(entry.titleKey),
+      title: [t(entry.titleKey), recordTitles.get(entry.name) ?? entry.record]
+        .filter(Boolean)
+        .join(' · '),
     })),
   );
   const isClosing = shallowRef(false);
@@ -176,7 +197,7 @@ export function useShellNavigation(
         !session.can(currentPage.value?.meta.permission)
       )
         return true;
-      if (pageRoutes.some((page) => page.name === to.name) && atCapacity(to.name)) {
+      if (pageRoutes.some((page) => page.name === to.name) && atCapacity(tabId(to))) {
         toast.warning(t('nav.tabs.limit'));
         return false;
       }
@@ -185,20 +206,20 @@ export function useShellNavigation(
       const page = currentPage.value;
       if (
         !page ||
-        from.name === to.name ||
-        (page.meta.keepAlive && !modalTabs.value.has(page.name)) ||
-        !dirtyTabs.value.has(page.name)
+        tabId(from) === tabId(to) ||
+        (page.meta.keepAlive && !modalTabs.value.has(activeTabId.value)) ||
+        !dirtyTabs.value.has(activeTabId.value)
       )
         return true;
       if (closingNavigation?.from === from.fullPath && closingNavigation.to === to.fullPath)
         return true;
-      return confirmDiscard([page.name]);
+      return confirmDiscard([activeTabId.value]);
     }),
   );
 
   // AI modified: keep document.title synchronized with both route changes and runtime locale switches.
   watch(
-    [() => route.fullPath, locale, () => appBrand.name, () => appBrand.edition],
+    [pageTitle, locale, () => appBrand.name, () => appBrand.edition],
     () => {
       document.title = `${pageTitle.value} · ${appBrand.name} ${appBrand.edition}`;
     },
@@ -211,16 +232,18 @@ export function useShellNavigation(
     () => {
       const page = currentPage.value;
       if (!page || !session.can(page.meta.permission)) return;
-      if (atCapacity(page.name)) {
+      if (atCapacity(activeTabId.value)) {
         toast.warning(t('nav.tabs.limit'));
         void router.replace('/');
         return;
       }
-      const existing = tabEntries.value.find((tab) => tab.name === page.name);
+      const existing = tabEntries.value.find((tab) => tab.name === activeTabId.value);
       if (existing) existing.fullPath = route.fullPath;
       else
         tabEntries.value.push({
-          name: page.name,
+          name: activeTabId.value,
+          routeName: page.name,
+          record: route.params.id?.toString(),
           titleKey: page.meta.titleKey,
           fullPath: route.fullPath,
         });
@@ -253,8 +276,8 @@ export function useShellNavigation(
         [...targets].some((name) => dirtyTabs.value.has(name) && !dirty.includes(name))
       )
         return;
-      if (currentPage.value && targets.has(currentPage.value.name)) {
-        const index = tabEntries.value.findIndex((tab) => tab.name === route.name);
+      if (currentPage.value && targets.has(activeTabId.value)) {
+        const index = tabEntries.value.findIndex((tab) => tab.name === activeTabId.value);
         const neighbor =
           tabEntries.value
             .slice(0, index)
@@ -272,5 +295,24 @@ export function useShellNavigation(
       isClosing.value = false;
     }
   }
-  return { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs, togglePinTab, owner };
+  function moveTab(source: string, target: string) {
+    const ordered = [...tabEntries.value];
+    const from = ordered.findIndex((tab) => !tab.pinned && tab.name === source);
+    const to = ordered.findIndex((tab) => !tab.pinned && tab.name === target);
+    if (from < 0 || to < 0 || from === to || isClosing.value) return;
+    ordered.splice(to, 0, ordered.splice(from, 1)[0]!);
+    tabEntries.value = ordered;
+  }
+  return {
+    moveTab,
+    activeTabId,
+    currentPage,
+    pageTitle,
+    parentGroups,
+    tabs,
+    isClosing,
+    closeTabs,
+    togglePinTab,
+    owner,
+  };
 }

@@ -39,14 +39,14 @@ function failedPasswordAttempts(events: AuditLogRecord[], userId: string) {
   for (const entry of events) {
     if (Date.parse(entry.createdAt) <= windowStart) break;
     if (
-      entry.action === 'admin.login_unlocked' &&
+      (entry.action === 'admin.login_unlocked' || entry.action === 'auth.password_recovered') &&
       entry.status === 'success' &&
       entry.targetId === userId
     )
       break;
     if (
       entry.actorUserId !== userId ||
-      !['auth.login', 'auth.unlock_screen'].includes(entry.action)
+      !['auth.login', 'auth.unlock_screen', 'auth.security_verification'].includes(entry.action)
     )
       continue;
     if (entry.status === 'success') break;
@@ -55,11 +55,14 @@ function failedPasswordAttempts(events: AuditLogRecord[], userId: string) {
   return attempts;
 }
 
+export function isDemoLoginLocked(state: MockSessionState, id: string, threshold: number) {
+  return failedPasswordAttempts(history(state), id).length >= threshold;
+}
 export function recordDemoPasswordAttempt(
   state: MockSessionState,
   id: string | null,
   username: string,
-  action: 'auth.login' | 'auth.unlock_screen',
+  action: 'auth.login' | 'auth.unlock_screen' | 'auth.security_verification',
   matches: boolean,
   threshold: number,
 ) {
@@ -82,6 +85,12 @@ export function recordDemoPasswordAttempt(
   }
   return 'invalid';
 }
+export function recordDemoRecovery(state: MockSessionState, userId: string, username: string) {
+  history(state).unshift({
+    ...event(userId, username, 'success'),
+    action: 'auth.password_recovered',
+  });
+}
 export function unlockDemoLogin(id: string, actor: string) {
   return accessSessionServer((state) => {
     history(state).unshift({
@@ -96,7 +105,7 @@ export async function demoSecurityOverview(ids?: Set<string>) {
     threshold = readMockSettings().security.maxLoginFailures;
   const recent = events.filter(
     (e) =>
-      ['auth.login', 'auth.unlock_screen'].includes(e.action) &&
+      ['auth.login', 'auth.unlock_screen', 'auth.security_verification'].includes(e.action) &&
       e.status === 'failure' &&
       Date.parse(e.createdAt) > Date.now() - 86400000 &&
       (!ids || ids.has(e.actorUserId ?? '')),

@@ -1,5 +1,10 @@
 export default {
   shell: {
+    noUnread: 'You have read all your notifications.',
+    unreadWork: 'Notifications to read',
+    later: 'Later',
+    updateReady: 'A new version is available.',
+    offline: 'You are offline. Sync will resume when you reconnect.',
     tools: {
       accent: 'Accent color',
       neutral: 'Default',
@@ -41,6 +46,8 @@ export default {
     },
   },
   common: {
+    sortRange: 'Enter an integer from -9999 to 9999.',
+    permissionDenied: 'Your account does not have permission for this action.',
     managementFeedback: {
       exporting: 'Exporting…',
       numberBounds: 'Enter a number between {min} and {max}.',
@@ -111,6 +118,7 @@ export default {
     resetDefaults: 'Reset defaults',
   },
   nav: {
+    serverError: 'Service temporarily unavailable',
     workspace: 'Workspace',
     examplesAndAdmin: 'Components & Admin',
     skipToMain: 'Skip to main content',
@@ -145,10 +153,14 @@ export default {
     backHome: 'Back to home',
 
     groups: {
+      resources: 'Project resources',
       components: 'Components',
       system: 'System',
     },
     pages: {
+      license: 'Open-source license',
+      repository: 'Project repository',
+      'user-detail': 'User details',
       detail: 'Detail example',
       jobs: 'Scheduled jobs',
       monitor: 'System monitor',
@@ -195,6 +207,7 @@ export default {
       closeLabel: 'Close search',
       description:
         'Search by page name, path or action. Press Enter to open the page or run the action.',
+      groupAction: 'Browse {group} menu',
       inputLabel: 'Menu name',
       inputPlaceholder: 'Search pages, paths or actions',
       clearKeywordLabel: 'Clear search keyword',

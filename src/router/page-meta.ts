@@ -1,3 +1,4 @@
+import groupParents from './menu-groups.json';
 import type { RoutePermission } from '../auth/permissions';
 
 export type ShellIcon =
@@ -17,8 +18,12 @@ export type ShellIcon =
   | 'files'
   | 'departments'
   | 'profile';
-export type MenuGroup = 'components' | 'system';
+export type MenuGroup = keyof typeof groupParents;
+export type ExpandedMenuGroups = Partial<Record<MenuGroup, boolean>>;
 export type PageTitleKey =
+  | 'nav.pages.user-detail'
+  | 'nav.pages.license'
+  | 'nav.pages.repository'
   | 'nav.pages.jobs'
   | 'nav.pages.detail'
   | 'nav.pages.monitor'
@@ -44,7 +49,7 @@ export type PageTitleKey =
   | 'nav.pages.announcements'
   | 'nav.pages.files'
   | 'nav.pages.settings';
-type GroupTitleKey = 'nav.groups.components' | 'nav.groups.system';
+export type MenuBadge = 'unreadNotifications';
 
 export interface ShellPage {
   name: string;
@@ -53,22 +58,62 @@ export interface ShellPage {
     titleKey: PageTitleKey;
     icon: ShellIcon;
     group?: MenuGroup;
+    badge?: MenuBadge;
+    frame?: { document: 'license' } | { url: string };
     hiddenInSidebar?: boolean;
     keepAlive?: boolean;
+    parentPage?: string;
     permission?: RoutePermission;
   };
 }
-export const menuGroups = [
-  { id: 'components', titleKey: 'nav.groups.components' as GroupTitleKey, icon: 'components' },
-  { id: 'system', titleKey: 'nav.groups.system' as GroupTitleKey, icon: 'settings' },
-] as const;
+// AI modified: group identifiers and parent relationships share one source with the module generator.
+export const menuGroups = Object.keys(groupParents) as MenuGroup[];
+
+export function menuAncestors(group?: MenuGroup): MenuGroup[] {
+  const ancestors: MenuGroup[] = [];
+  while (group) {
+    if (ancestors.includes(group) || !Object.hasOwn(groupParents, group))
+      throw new Error('Invalid menu ancestry: ' + [...ancestors, group].join(' → '));
+    ancestors.unshift(group);
+    group = groupParents[group] as MenuGroup | undefined;
+  }
+  return ancestors;
+}
 
 export const shellPages = [
+  {
+    path: '/resources/license',
+    name: 'license',
+    meta: {
+      titleKey: 'nav.pages.license',
+      icon: 'components',
+      group: 'resources',
+      frame: { document: 'license' },
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+  {
+    path: '/system/users/:id',
+    name: 'user-detail',
+    meta: {
+      titleKey: 'nav.pages.user-detail',
+      icon: 'users',
+      group: 'system',
+      parentPage: 'users',
+      hiddenInSidebar: true,
+      keepAlive: true,
+      permission: { superAdminOnly: true },
+    },
+  },
   { path: '/', name: 'home', meta: { titleKey: 'nav.pages.home', icon: 'home' } },
   {
     path: '/notifications',
     name: 'notifications',
-    meta: { titleKey: 'nav.pages.notifications', icon: 'notifications', hiddenInSidebar: true },
+    meta: {
+      titleKey: 'nav.pages.notifications',
+      icon: 'notifications',
+      badge: 'unreadNotifications',
+    },
   },
   {
     path: '/profile',
@@ -308,3 +353,72 @@ export const shellPages = [
 // AI modified: keep navigation metadata flexible for consumers and require a loader for each page.
 export const pageRoutes: ShellPage[] = [...shellPages];
 export type ShellPageName = (typeof shellPages)[number]['name'];
+
+// AI modified: off-site destinations belong to the menu and never become local routes or tabs.
+export interface MenuDestination extends ShellPage {
+  external?: true;
+}
+export const menuDestinations: MenuDestination[] = [
+  ...pageRoutes,
+  {
+    name: 'repository',
+    path: 'https://github.com/guoxk-me/gvueter-lite',
+    external: true,
+    meta: {
+      titleKey: 'nav.pages.repository',
+      icon: 'components',
+      group: 'resources',
+      permission: { action: 'read', subject: 'Components' },
+    },
+  },
+];
+
+export function trustedMenuUrl(address: string): string {
+  const url = new URL(address);
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Error('Menu destinations require an HTTPS address without credentials');
+  return url.href;
+}
+
+export interface MenuBranch {
+  id: MenuGroup;
+  icon: ShellIcon;
+  pages: MenuDestination[];
+  children: MenuBranch[];
+}
+
+// AI modified: only visible descendants create branches, so empty ancestors disappear at every depth.
+export function visibleMenu(
+  canVisit: (permission?: RoutePermission) => boolean,
+  destinations = menuDestinations,
+) {
+  const roots: MenuDestination[] = [];
+  const groups: MenuBranch[] = [];
+  const branches = new Map<MenuGroup, MenuBranch>();
+  for (const page of destinations) {
+    if (page.meta.hiddenInSidebar || !canVisit(page.meta.permission)) continue;
+    if (!page.meta.group) {
+      roots.push(page);
+      continue;
+    }
+    let siblings = groups;
+    let group: MenuBranch | undefined;
+    for (const id of menuAncestors(page.meta.group)) {
+      group = branches.get(id);
+      if (!group) {
+        group = { id, icon: id === 'system' ? 'settings' : 'components', pages: [], children: [] };
+        branches.set(id, group);
+        siblings.push(group);
+      }
+      siblings = group.children;
+    }
+    group?.pages.push(page);
+  }
+  // The source order of groups stays stable when permissions remove their first pages.
+  const sortByRegistry = (siblings: MenuBranch[]) => {
+    siblings.sort((a, b) => menuGroups.indexOf(a.id) - menuGroups.indexOf(b.id));
+    for (const group of siblings) sortByRegistry(group.children);
+  };
+  sortByRegistry(groups);
+  return { roots, groups };
+}

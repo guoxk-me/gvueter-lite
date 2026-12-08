@@ -59,6 +59,8 @@ const props = withDefaults(
     separator?: string;
   }>(),
   {
+    // AI modified: distinguish omitted nullable from an explicit false when clearing.
+    nullable: undefined,
     multiple: false,
     clearable: true,
     searchable: false,

@@ -3,6 +3,8 @@ import { shellPages, type ShellPageName } from './page-meta';
 
 // AI modified: only route registration depends on lazy page components.
 const componentPages = {
+  license: () => import('../layouts/EmbeddedPage.vue'),
+  'user-detail': () => import('../pages/system/users/UserDetailPage.vue'),
   detail: () => import('../pages/components/detail/DetailExamplePage.vue'),
   jobs: () => import('../pages/system/jobs/JobsPage.vue'),
   monitor: () => import('../pages/system/monitor/SystemMonitorPage.vue'),
@@ -52,9 +54,11 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../pages/auth/login/ChangePasswordPage.vue'),
   },
   ...shellPages.map((page) => ({
+    props: true,
     ...page,
     component: componentPages[page.name],
   })),
+  { path: '/500', name: 'server-error', component: () => import('../layouts/ServerErrorPage.vue') },
   {
     path: '/forbidden',
     name: 'forbidden',

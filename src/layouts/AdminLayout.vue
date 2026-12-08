@@ -12,6 +12,7 @@ import {
 } from 'vue';
 
 import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
+import { toast } from 'vue-sonner';
 import ErrorBoundary from '@/components/error/ErrorBoundary.vue';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import { pageRoutes } from '../router/page-meta';
@@ -23,6 +24,7 @@ import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { useSession } from '../auth/session';
 import { requestScreenLockKey, useShellNavigation } from './use-shell-navigation';
 import { useAppI18n } from '../locales';
+import WorkspaceStatus from './WorkspaceStatus.vue';
 import RouteProgressBar from './RouteProgressBar.vue';
 import AppSidebar from './AppSidebar.vue';
 import AppHeader from './AppHeader.vue';
@@ -30,26 +32,62 @@ import AppTabs from './AppTabs.vue';
 import MenuSearch from './MenuSearch.vue';
 import DisplayPreferences from './DisplayPreferences.vue';
 import MobileNavigation from './MobileNavigation.vue';
-import type { MenuGroup } from '../router/page-meta';
+import { useQuery } from '@tanstack/vue-query';
+import { getUnreadNotificationCount, notificationQueryKeys } from '@/api/notifications';
+import { menuAncestors, type ExpandedMenuGroups, type MenuGroup } from '../router/page-meta';
 const props = defineProps<{ canRememberPreferences: boolean; locked?: boolean }>();
 const emit = defineEmits<{ resetPreferences: []; lock: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
+// AI modified: sidebar and command-palette badges share the bell's account-scoped count.
+const unread = useQuery({
+  queryKey: computed(() => notificationQueryKeys.unreadCount(session.identity.value?.context)),
+  queryFn: ({ signal }) => getUnreadNotificationCount(signal),
+  enabled: computed(() => !props.locked && !!session.identity.value?.context),
+  staleTime: 15_000,
+});
+const menuBadges = computed(() => ({ unreadNotifications: unread.data.value ?? 0 }));
 const confirmation = useTemplateRef('discardConfirmation');
-const { dirtyTabs, modalTabs, refreshableTabs, refreshPage } = provideTabLifecycle(
-  computed(() => !props.locked),
-);
+const {
+  titles: recordTitles,
+  dirtyTabs,
+  discardBlockReason,
+  modalTabs,
+  refreshableTabs,
+  reloadWorkspace,
+  refreshPage,
+} = provideTabLifecycle(computed(() => !props.locked));
+const isExitBlocked = computed(() => !!discardBlockReason([...dirtyTabs.value]));
+defineExpose({ isExitBlocked });
 async function confirmDiscard(names: string[]) {
+  const blocked = discardBlockReason(names);
+  if (blocked) {
+    toast.info(blocked);
+    return false;
+  }
   const titles = names
     .flatMap((name) => {
-      const page = pageRoutes.find((entry) => entry.name === name);
-      return page ? [t(page.meta.titleKey)] : [];
+      const tab = tabs.value.find((entry) => entry.name === name);
+      return tab ? [tab.title] : [];
     })
     .join(t('nav.tabs.separator'));
-  return (await confirmation.value?.ask(t('nav.tabs.discard', { titles }))) ?? false;
+  return (
+    !!(await confirmation.value?.ask(t('nav.tabs.discard', { titles }))) &&
+    !discardBlockReason(names)
+  );
 }
-const { currentPage, pageTitle, parentTitle, tabs, isClosing, closeTabs, togglePinTab, owner } =
-  useShellNavigation(dirtyTabs, modalTabs, confirmDiscard);
+const {
+  moveTab,
+  activeTabId,
+  currentPage,
+  pageTitle,
+  parentGroups,
+  tabs,
+  isClosing,
+  closeTabs,
+  togglePinTab,
+  owner,
+} = useShellNavigation(dirtyTabs, modalTabs, confirmDiscard, recordTitles);
 // AI modified: stable component names let KeepAlive evict exactly the closed or revoked page.
 function pageWrapper(name: string) {
   return defineComponent({
@@ -63,18 +101,25 @@ function pageWrapper(name: string) {
     },
   });
 }
-const pages = new Map(pageRoutes.map((page) => [page.name, pageWrapper(page.name)]));
+const pages = new Map<string, ReturnType<typeof pageWrapper>>();
+function wrapper(name: string) {
+  let component = pages.get(name);
+  if (!component) pages.set(name, (component = pageWrapper(name)));
+  return component;
+}
 const exceptionPage = pageWrapper('exception');
 const cachedNames = computed(() =>
-  pageRoutes
+  tabs.value
     .filter(
-      (page) =>
-        page.meta.keepAlive &&
-        !modalTabs.value.has(page.name) &&
-        tabs.value.some((tab) => tab.name === page.name),
+      (tab) =>
+        !modalTabs.value.has(tab.name) &&
+        pageRoutes.some((page) => page.name === (tab.routeName ?? tab.name) && page.meta.keepAlive),
     )
-    .map((page) => 'PageTab-' + page.name),
+    .map((tab) => 'PageTab-' + tab.name),
 );
+watch(tabs, (opened) => {
+  for (const key of pages.keys()) if (!opened.some((tab) => tab.name === key)) pages.delete(key);
+});
 // AI modified: display preferences survive account cleanup while account-owned tabs unmount.
 const collapsed = defineModel<boolean>('collapsed', { default: false });
 // AI modified: narrow screens use an overlay so navigation does not force the page beyond the viewport.
@@ -90,9 +135,22 @@ watch(isMobile, () => {
 });
 const showTabs = defineModel<boolean>('showTabs', { default: true });
 const isSearchOpen = shallowRef(false);
+const searchGroup = shallowRef<MenuGroup>();
+function openSearch(group?: MenuGroup) {
+  searchGroup.value = group;
+  isSearchOpen.value = true;
+}
 const isPreferencesOpen = shallowRef(false);
 const content = useTemplateRef<HTMLElement>('content');
 const route = useRoute();
+async function confirmRefresh(isCurrentRelease: () => boolean) {
+  if (
+    (!dirtyTabs.value.size || (await confirmDiscard([...dirtyTabs.value]))) &&
+    !props.locked &&
+    isCurrentRelease()
+  )
+    reloadWorkspace();
+}
 function lockScreen() {
   isNavigationOpen.value = false;
   emit('lock');
@@ -106,12 +164,14 @@ async function setContentFullscreen(enabled: boolean) {
     ?.focus();
 }
 // AI modified: shell-owned groups survive drawer remounts and viewport changes within this session.
-const expandedGroups = shallowRef<Record<MenuGroup, boolean>>({ components: true, system: true });
+const expandedGroups = shallowRef<ExpandedMenuGroups>({ components: true, system: true });
 watch(
   () => route.fullPath,
   () => {
     const group = currentPage.value?.meta.group;
-    if (group) expandedGroups.value = { ...expandedGroups.value, [group]: true };
+    const open = { ...expandedGroups.value };
+    for (const ancestor of menuAncestors(group)) open[ancestor] = true;
+    expandedGroups.value = open;
   },
   { immediate: true },
 );
@@ -151,7 +211,7 @@ useEventListener(document, 'keydown', (event) => {
     )
   ) {
     event.preventDefault();
-    isSearchOpen.value = true;
+    openSearch();
   }
 });
 </script>
@@ -170,6 +230,7 @@ useEventListener(document, 'keydown', (event) => {
     <!-- AI modified: the seam control shares the animated grid column instead of running a separate position transition. -->
     <div v-if="!isMobile" v-show="!isContentFullscreen" class="relative min-h-0 min-w-0">
       <AppSidebar
+        :badges="menuBadges"
         v-model:expanded-groups="expandedGroups"
         :collapsed="collapsed"
         :is-modal-open="isSearchOpen || isPreferencesOpen || isNavigationOpen"
@@ -192,24 +253,27 @@ useEventListener(document, 'keydown', (event) => {
         class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:rounded-2xl md:shadow-[var(--shell-shadow-card)] md:dark:border md:dark:border-border/70"
       >
         <!-- AI modified: keep the content boundary when the tab strip is hidden. -->
+        <WorkspaceStatus :active="!locked" :confirm-refresh="confirmRefresh" />
         <AppHeader
           ref="header"
           v-show="!isContentFullscreen"
           :class="!showTabs && 'border-b border-border/60'"
           :title="pageTitle"
-          :parent="parentTitle"
+          :parents="parentGroups"
+          :parent-page="pageRoutes.find((page) => page.name === currentPage?.meta.parentPage)"
           :show-maximize="!showTabs"
           @maximize="setContentFullscreen(true)"
           :is-navigation-open="isNavigationOpen"
           @menu="isNavigationOpen = true"
-          @search="isSearchOpen = true"
+          @search="openSearch"
           @settings="isPreferencesOpen = true"
         />
         <AppTabs
           v-if="showTabs"
           v-show="!isContentFullscreen"
           :tabs="tabs"
-          :active-name="currentPage?.name"
+          :active-name="activeTabId"
+          @move="moveTab"
           :busy="isClosing"
           :dirty-tabs="dirtyTabs"
           :refreshable-tabs="refreshableTabs"
@@ -241,8 +305,8 @@ useEventListener(document, 'keydown', (event) => {
           <RouterView v-slot="{ Component, route: pageRoute }">
             <KeepAlive :include="cachedNames">
               <component
-                :is="pages.get(currentPage?.name ?? '') ?? exceptionPage"
-                :key="currentPage?.name ?? pageRoute.path"
+                :is="currentPage ? wrapper(activeTabId) : exceptionPage"
+                :key="currentPage ? activeTabId : pageRoute.path"
                 v-if="session.can(currentPage?.meta.permission)"
               >
                 <component :is="Component" />
@@ -253,6 +317,7 @@ useEventListener(document, 'keydown', (event) => {
       </div>
     </div>
     <MobileNavigation
+      :badges="menuBadges"
       v-model:open="isNavigationOpen"
       v-model:expanded-groups="expandedGroups"
       :is-mobile="isMobile"
@@ -260,6 +325,8 @@ useEventListener(document, 'keydown', (event) => {
     />
     <DiscardDialog ref="discardConfirmation" />
     <MenuSearch
+      :group="searchGroup"
+      :badges="menuBadges"
       v-model:open="isSearchOpen"
       :owner="owner"
       :fullscreen="header?.isFullscreen ?? false"

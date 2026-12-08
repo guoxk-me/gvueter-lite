@@ -21,6 +21,8 @@ const props = withDefaults(
     clearLabel?: string;
   }>(),
   {
+    // AI modified: distinguish omitted nullable from an explicit false when clearing.
+    nullable: undefined,
     granularity: 'minute',
     hourCycle: 24,
   },

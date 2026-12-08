@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useChangePasswordForm } from '@/features/auth/use-change-password-form';
+import AvatarCropDialog from './AvatarCropDialog.vue';
+import { useTabModal } from '@/composables/use-tab-lifecycle';
 import ProfileActivityTab from './ProfileActivityTab.vue';
+import AccountFactorsPanel from './AccountFactorsPanel.vue';
 import ProfileDevicesTab from './ProfileDevicesTab.vue';
 import { PageContainer } from '@/components/layout';
 import { computed, shallowRef, useTemplateRef } from 'vue';
@@ -54,11 +57,16 @@ const activeTab = computed(
 );
 const passwordFormKey = shallowRef(0);
 const editor = useTemplateRef<FormHandle>('editor');
+const factorPanel = useTemplateRef('factorPanel');
 const discardSection = useTemplateRef('discardSection');
 // AI modified: route shortcuts and keyboard tabs share the same protection for in-flight and unsaved edits.
 onBeforeRouteUpdate(async (to) => {
   const next = sections.find((section) => section.tab === to.query.tab)?.tab ?? 'basic';
   if (next === activeTab.value) return true;
+  if (factorPanel.value?.leaveBlockReason) {
+    toast.info(factorPanel.value.leaveBlockReason);
+    return false;
+  }
   if (editor.value?.isSubmitting) return false;
   return !editor.value?.isDirty || (await discardSection.value?.ask()) === true;
 });
@@ -71,6 +79,10 @@ function selectSection(requested: unknown) {
   });
 }
 const isUploadingAvatar = shallowRef(false);
+const isCroppingAvatar = shallowRef(false);
+const avatarOwner = shallowRef('');
+const chosenAvatar = shallowRef<File>();
+useTabModal(isCroppingAvatar);
 
 const profileInitialValues = computed<ProfileFormValues>(() => ({
   displayName: user.value?.displayName ?? '',
@@ -125,7 +137,7 @@ const effectivePermissionLabels = computed(() => {
 
 const avatarMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-async function handleAvatarSelected(files: File[]) {
+function handleAvatarSelected(files: File[]) {
   const file = files[0];
   if (!file || !user.value || isUploadingAvatar.value) return;
   // Drag-and-drop bypasses the file input's accept filter.
@@ -133,10 +145,20 @@ async function handleAvatarSelected(files: File[]) {
     toast.error(t('pages.profile.avatarHint'));
     return;
   }
-  const uploadContext = authContextKey.value;
+  avatarOwner.value = authContextKey.value;
+  chosenAvatar.value = file;
+  isCroppingAvatar.value = true;
+}
+async function uploadCroppedAvatar(file: File) {
+  const uploadContext = avatarOwner.value;
+  if (!uploadContext || uploadContext !== authContextKey.value || !user.value)
+    throw Error(t('pages.profile.avatarUploadFailed'));
   isUploadingAvatar.value = true;
   try {
-    const uploaded = await uploadStoredFile(file, { category: 'avatar' });
+    const uploaded = await uploadStoredFile(file, {
+      category: 'avatar',
+      authContext: uploadContext,
+    });
     if (!uploadContext || authContextKey.value !== uploadContext || !user.value) return;
     await session.updateProfile({
       displayName: user.value.displayName,
@@ -144,9 +166,6 @@ async function handleAvatarSelected(files: File[]) {
       avatarUrl: uploaded.url,
     });
     toast.success(t('pages.profile.avatarUploadSuccess'));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : t('pages.profile.avatarUploadFailed');
-    toast.error(message);
   } finally {
     isUploadingAvatar.value = false;
   }
@@ -181,6 +200,13 @@ async function handleSubmitProfile(values: ProfileFormValues) {
 <template>
   <PageContainer layout="content" as="div" class="min-h-0 max-w-[1280px] flex-1 gap-6 lg:flex-row">
     <DiscardDialog ref="discardSection" />
+    <AvatarCropDialog
+      :open="isCroppingAvatar"
+      :file="chosenAvatar"
+      :upload="uploadCroppedAvatar"
+      @close="isCroppingAvatar = false"
+      @closed="!isCroppingAvatar && (chosenAvatar = undefined)"
+    />
     <!-- Left Identity & Permissions Card -->
     <aside class="flex w-full shrink-0 flex-col gap-4 lg:w-80">
       <div class="rounded-xl border border-border/60 bg-card p-5">
@@ -295,7 +321,7 @@ async function handleSubmitProfile(values: ProfileFormValues) {
             v-for="section in sections"
             :key="section.tab"
             :value="section.tab"
-            :disabled="editor?.isSubmitting"
+            :disabled="editor?.isSubmitting || !!factorPanel?.leaveBlockReason"
             class="h-8 gap-1.5 font-medium hover:bg-accent"
           >
             <component :is="section.icon" class="size-4" aria-hidden="true" />
@@ -339,6 +365,8 @@ async function handleSubmitProfile(values: ProfileFormValues) {
             :initial-values="passwordInitialValues"
             :submit="submitPassword"
           />
+          <Separator />
+          <AccountFactorsPanel ref="factorPanel" :key="authContextKey" />
         </TabsContent>
 
         <!-- Tab 3: Online Devices -->

@@ -24,22 +24,50 @@ const pages = [
 ];
 const names = new Set(pages);
 const dropContacts = !values['keep-contacts'];
-// AI modified: enumerate the shipped examples so user-generated modules in the same group survive.
-for (const dir of ['forms', 'tables', 'charts', 'detail'])
-  project.remove('src/pages/components/' + dir);
+// AI modified: only remove shipped files so downstream pages in these directories survive.
+const exampleFiles = [
+  'src/pages/components/forms/ComplexFormsPage.vue',
+  'src/pages/components/forms/BookingWizard.vue',
+  'src/pages/components/forms/ExtendedFormsPage.vue',
+  'src/pages/components/forms/FormsPage.vue',
+  'src/pages/components/tables/BasicTablePage.vue',
+  'src/pages/components/tables/ExpandableTablePage.vue',
+  'src/pages/components/tables/FixedTablePage.vue',
+  'src/pages/components/tables/GroupedHeadersPage.vue',
+  'src/pages/components/tables/OrderDetails.vue',
+  'src/pages/components/tables/TreeTablePage.vue',
+  'src/pages/components/tables/project-import.ts',
+  'src/pages/components/tables/project-query.ts',
+  'src/pages/components/tables/structure-example.css',
+  'src/pages/components/tables/structure-query.test.ts',
+  'src/pages/components/tables/structure-query.ts',
+  'src/pages/components/tables/use-order-labels.ts',
+  'src/pages/components/charts/ChartsPage.vue',
+  'src/pages/components/detail/DetailExamplePage.vue',
+];
+for (const file of exampleFiles) project.remove(file);
 const demoSpecs = ['forms', 'table-basic', 'table-structures', 'detail'];
 if (dropContacts) {
-  for (const dir of [
-    'src/pages/system/contacts',
-    'src/api/contacts',
-    'src/mocks/contacts',
+  for (const file of [
+    'src/pages/system/contacts/ContactsPage.vue',
+    'src/pages/system/contacts/contacts-page.test.ts',
+    'src/pages/system/contacts/queries.ts',
+    'src/api/contacts/contracts.ts',
+    'src/api/contacts/index.ts',
+    'src/mocks/contacts/ContactMockControls.vue',
+    'src/mocks/contacts/contracts.ts',
+    'src/mocks/contacts/controls.ts',
+    'src/mocks/contacts/handlers.ts',
+    'src/mocks/contacts/mock-store.ts',
     'tests/fixtures/contacts.html',
     'tests/fixtures/contacts.ts',
   ])
-    project.remove(dir);
+    project.remove(file);
   demoSpecs.push('contacts');
   project.change('src/mocks/browser.ts', (s) =>
-    s.replace(/^.*await import\('\.\/contacts\/handlers'\);\n/m, '').replace(', ...handlers]', ']'),
+    s
+      .replace("import { handlers } from './contacts/handlers';\n", '')
+      .replace(', ...handlers)', ')'),
   );
   project.change('dependency-cruiser.config.mjs', (s) =>
     s.replace('|pages/system/contacts/ContactsPage\\\\.vue$', ''),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
 import { PageContainer } from '@/components/layout';
 import { formatDateTime } from '@/utils';
 import { importUsers, userColumns, userImportSchema } from '@/api/imports';
@@ -428,7 +429,11 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
 
       <template #cell-user="{ row }">
         <div class="min-w-0">
-          <p class="truncate font-medium text-foreground">{{ row.displayName }}</p>
+          <RouterLink
+            :to="{ name: 'user-detail', params: { id: row.id } }"
+            class="block truncate font-medium hover:underline"
+            >{{ row.displayName }}</RouterLink
+          >
           <p class="mt-0.5 truncate font-mono text-xs text-muted-foreground">{{ row.username }}</p>
         </div>
       </template>

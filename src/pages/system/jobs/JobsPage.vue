@@ -26,9 +26,19 @@ const editOpen = shallowRef(false),
   historyOpen = shallowRef(false);
 const label = (key: string) => t('pages.system.jobs.' + key);
 const columns = computed<readonly DataTableColumn<ScheduledJob>[]>(() => [
-  { id: 'job', title: label('job'), minWidth: 220 },
+  // AI modified: CSV readers need the task identifier and its enabled state alongside its schedule.
+  {
+    id: 'job',
+    title: label('job'),
+    minWidth: 220,
+    exportValue: (job) => label(job.code) + ' (' + job.code + ')',
+  },
   { id: 'cronExpression', field: 'cronExpression', title: label('cron'), minWidth: 130 },
-  { id: 'enabled', title: label('enabled') },
+  {
+    id: 'enabled',
+    title: label('enabled'),
+    exportValue: (job) => label(job.enabled ? 'enabled' : 'paused'),
+  },
   { id: 'retention', title: label('retention'), read: (j) => j.payload.retentionDays },
   {
     id: 'next',

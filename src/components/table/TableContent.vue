@@ -19,6 +19,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/component
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, GripVertical } from '@lucide/vue';
+import { useVirtualizer } from '@tanstack/vue-virtual';
+import type { ComponentPublicInstance } from 'vue';
 import { useResizeObserver } from '@vueuse/core';
 import { copyText } from '@/composables/clipboard';
 import { useAppI18n } from '@/locales';
@@ -70,6 +72,7 @@ const props = defineProps<{
   bordered?: boolean;
   highlightCurrentRow?: boolean;
   currentRowId?: string | number | null;
+  virtualScroll?: boolean;
   scrollHeight?: number;
   stickyHeader?: boolean;
 }>();
@@ -119,6 +122,45 @@ const isScrolledLeft = shallowRef(false);
 const isScrolledRight = shallowRef(false);
 const viewportWidth = shallowRef(0);
 const stickyHeaderHeight = shallowRef(0);
+// AI modified: virtualize large lists after tree expansion, preserving original row indices and variable heights.
+const virtualEnabled = computed(
+  () => !!props.virtualScroll && props.rows.length >= 100 && !props.hasDetails,
+);
+const virtualizer = useVirtualizer(
+  computed(() => ({
+    enabled: virtualEnabled.value,
+    count: virtualEnabled.value ? props.rows.length : 0,
+    getScrollElement: () => scrollViewport.value,
+    getItemKey: (index: number) => props.rows[index]!.id,
+    estimateSize: () => (props.density === 'compact' ? 36 : 48),
+    overscan: 8,
+    scrollMargin: stickyHeaderHeight.value,
+  })),
+);
+const virtualItems = computed(() => virtualizer.value.getVirtualItems());
+const visibleEntries = computed(() =>
+  virtualEnabled.value
+    ? virtualItems.value.map((item) => ({ row: props.rows[item.index]!, index: item.index }))
+    : props.rows.map((row, index) => ({ row, index })),
+);
+const beforeRows = computed(() =>
+  Math.max(0, (virtualItems.value[0]?.start ?? 0) - stickyHeaderHeight.value),
+);
+const afterRows = computed(() => {
+  const last = virtualItems.value.at(-1);
+  return last
+    ? Math.max(0, virtualizer.value.getTotalSize() - last.end + stickyHeaderHeight.value)
+    : 0;
+});
+function measureRow(component: Element | ComponentPublicInstance | null) {
+  if (
+    virtualEnabled.value &&
+    component &&
+    '$el' in component &&
+    component.$el instanceof HTMLElement
+  )
+    virtualizer.value.measureElement(component.$el);
+}
 const canScroll = computed(
   () => Boolean(props.scrollHeight) || hasHorizontalOverflow.value || hasVerticalOverflow.value,
 );
@@ -326,7 +368,7 @@ function label(row: TableDisplayRow<T>) {
     class="table-scroll relative w-full overflow-auto"
     :class="[isTree && 'tree-table', headings.length > 1 && 'grouped-table']"
     :style="{
-      maxHeight: scrollHeight ? `${scrollHeight}px` : undefined,
+      maxHeight: scrollHeight ? `${scrollHeight}px` : virtualEnabled ? '80vh' : undefined,
       scrollPaddingTop: stickyHeaderHeight ? `${stickyHeaderHeight}px` : undefined,
       '--table-fixed-start': `${pinnedWidths.left}px`,
       '--table-mobile-fixed-start': `${pinnedWidths.mobileLeft}px`,
@@ -411,8 +453,16 @@ function label(row: TableDisplayRow<T>) {
         >
           <ContextMenuTrigger as-child :disabled="!slots['row-context-menu']" class="select-text">
             <TableBody @contextmenu="onBodyContextMenu">
-              <template v-for="(row, rowIdx) in rows" :key="row.id">
+              <TableRow v-if="virtualEnabled && beforeRows" aria-hidden="true"
+                ><TableCell
+                  class="p-0! border-0!"
+                  :colspan="leaves.length + Number(selectable) + Number(!!showIndex)"
+                  :style="{ height: beforeRows + 'px' }"
+              /></TableRow>
+              <template v-for="{ row, index: rowIdx } in visibleEntries" :key="row.id">
                 <TableRow
+                  :ref="measureRow"
+                  :data-index="rowIdx"
                   :data-row-id="row.id"
                   :data-depth="row.depth"
                   :data-even="rowIdx % 2 === 1 ? 'true' : undefined"
@@ -693,6 +743,12 @@ function label(row: TableDisplayRow<T>) {
                   </TableCell>
                 </TableRow>
               </template>
+              <TableRow v-if="virtualEnabled && afterRows" aria-hidden="true"
+                ><TableCell
+                  class="p-0! border-0!"
+                  :colspan="leaves.length + Number(selectable) + Number(!!showIndex)"
+                  :style="{ height: afterRows + 'px' }"
+              /></TableRow>
             </TableBody>
           </ContextMenuTrigger>
           <ContextMenuContent

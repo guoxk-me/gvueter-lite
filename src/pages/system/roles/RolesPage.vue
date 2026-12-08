@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usersQueryKeys } from '@/api/users';
 import { PageContainer } from '@/components/layout';
 
 import { formatDateTime } from '@/utils';
@@ -304,8 +305,15 @@ async function submitRoleForm(
 
 async function invalidateRoles() {
   const ctx = runtime.identity.value?.context ?? '';
-  await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.list(ctx) });
-  await runtime.client.invalidateQueries({ queryKey: rolesQueryKeys.options(ctx) });
+  // AI modified: role names are also displayed on cached user and department member rows.
+  await Promise.all(
+    [
+      rolesQueryKeys.list(ctx),
+      rolesQueryKeys.options(ctx),
+      usersQueryKeys.list(ctx),
+      departmentsQueryKeys.members(ctx),
+    ].map((queryKey) => runtime.client.invalidateQueries({ queryKey })),
+  );
 }
 
 function rowActions(role: RoleRecord): readonly TableRowAction[] {

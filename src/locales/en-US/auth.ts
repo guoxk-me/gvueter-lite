@@ -1,5 +1,39 @@
 export default {
   auth: {
+    factors: {
+      title: 'Account security',
+      enabled: 'Authenticator enabled',
+      disabled: 'Authenticator disabled',
+      enable: 'Set up authenticator',
+      disable: 'Remove authenticator',
+      replace: 'Generating a new recovery code replaces the previous one.',
+      issue: 'Generate recovery code',
+      issued: 'A recovery code is available.',
+      unissued: 'No recovery code has been generated.',
+      unavailable: 'Authenticator enrollment is unavailable.',
+      setup: 'In your authenticator, add a time-based account with this setup key.',
+      otp: 'Authenticator code',
+      enterOtp: 'Enter the six-digit code from your authenticator.',
+      invalidOtp: 'The code is invalid or already used. Enter a new code.',
+      password: 'Current password',
+      save: 'Save this one-time recovery code privately. It is only displayed once.',
+      saved: 'I have saved the code',
+      wait: 'Wait for your security settings to finish saving.',
+      unlockToFinish: 'Unlock the workspace and finish your security settings before signing out.',
+      acknowledge: 'Save the recovery code, then select “I have saved the code”.',
+      recoveryUncertain:
+        'The password reset could not be confirmed. Your recovery code may have been used. Try signing in with the new password first.',
+      recoveryAgain: 'Sign-in failed. Start recovery again',
+      useRecovery: 'Use a recovery code',
+      recover: 'Recover account',
+      description:
+        'Enter your saved code to set a new password, remove the authenticator and sign out all devices.',
+      code: 'Recovery code',
+      recovered: 'Password reset. Sign in with your new password.',
+      confirm: 'Confirm',
+      cancel: 'Cancel',
+      updated: 'Authenticator settings updated.',
+    },
     login: {
       demoAccounts: {
         label: 'Demo quick fill',

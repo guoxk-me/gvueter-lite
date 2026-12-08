@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, defineAsyncComponent, inject, provide } from 'vue';
+import { computed, defineAsyncComponent, inject, provide, useTemplateRef } from 'vue';
 
 import { Toaster, toast } from 'vue-sonner';
 import { useIntervalFn, useNow } from '@vueuse/core';
@@ -21,6 +21,7 @@ import {
 // AI modified: standalone entry pages share notifications and preferences without mounting admin navigation.
 const AdminLayout = defineAsyncComponent(() => import('./layouts/AdminLayout.vue'));
 const ScreenLockOverlay = defineAsyncComponent(() => import('./layouts/ScreenLockOverlay.vue'));
+const workspace = useTemplateRef('workspace');
 const route = useRoute();
 const session = useSession();
 const props = defineProps<{ hasPublicSettings?: boolean }>();
@@ -61,6 +62,7 @@ const isGated = computed(() => !['authenticated', 'anonymous'].includes(session.
         :aria-hidden="locked || undefined"
       >
         <AdminLayout
+          ref="workspace"
           :locked="locked"
           @lock="lockScreen"
           :key="session.account.value?.authContext"
@@ -76,6 +78,7 @@ const isGated = computed(() => !['authenticated', 'anonymous'].includes(session.
         :key="context"
         :context="context"
         :unlock="unlock"
+        :exit-blocked="workspace?.isExitBlocked"
         @close="restoreWorkspaceFocus"
       />
     </template>

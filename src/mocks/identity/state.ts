@@ -1,6 +1,7 @@
 import { dataScopeSchema, type DataScope } from '@/api/shared/data-scope';
 import { userImportSchema, dictImportSchema, type BatchReport } from '@/api/imports/contracts';
-import { accessSessionServer } from '../auth/mock-store';
+import { accessSessionServer, type DemoPassword, type MockSessionState } from '../auth/mock-store';
+import { issueDemoPassword } from '../auth/demo-password';
 import { mockAccess } from './settings';
 import { HttpResponse } from 'msw/http';
 import type { AuditLogRecord } from '@/api/audit-logs/contracts';
@@ -288,23 +289,7 @@ export async function currentMailbox() {
   const userId = await accessSessionServer((state) => state.session?.user.id);
   return userId ? mailbox(userId) : [];
 }
-export const sessionsStore: AdminSession[] = [
-  {
-    id: 'session-current',
-    userId: 'admin',
-    username: 'admin',
-    displayName: '系统管理员',
-    roleName: '超级管理员',
-    isSuperAdmin: true,
-    remember: false,
-    current: true,
-    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0',
-    ipAddress: '127.0.0.1',
-    lastActiveAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
-    idleExpiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
-    absoluteExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-  },
+const otherDeviceFixtures: AdminSession[] = [
   {
     id: 'session-mobile',
     userId: 'admin',
@@ -338,6 +323,52 @@ export const sessionsStore: AdminSession[] = [
     createdAt: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
   },
 ];
+
+// AI modified: every tab sees the same revoked devices, while the current row follows the active login.
+export function listDemoSessions(state: MockSessionState): AdminSession[] {
+  const now = Date.now();
+  state.otherDevices = (state.otherDevices ?? otherDeviceFixtures).filter(
+    (device) =>
+      Date.parse(device.idleExpiresAt) > now && Date.parse(device.absoluteExpiresAt) > now,
+  );
+  const session = state.session;
+  if (!session || session.expiresAt <= now) return state.otherDevices;
+  const policy = state.sessionPolicy;
+  const startedAt = new Date(policy?.startedAt ?? now).toISOString();
+  return [
+    {
+      id: policy?.id ?? 'session-current',
+      userId: session.user.id,
+      username: session.user.username,
+      displayName: session.user.displayName,
+      roleName: session.user.roleName,
+      isSuperAdmin: session.user.isSuperAdmin,
+      remember: policy?.remember ?? false,
+      current: true,
+      userAgent: navigator.userAgent,
+      ipAddress: '127.0.0.1',
+      lastActiveAt: policy
+        ? new Date(Math.max(policy.startedAt ?? 0, session.expiresAt - policy.idleMs)).toISOString()
+        : startedAt,
+      idleExpiresAt: new Date(session.expiresAt).toISOString(),
+      absoluteExpiresAt: new Date(policy?.absoluteExpiresAt ?? session.expiresAt).toISOString(),
+      createdAt: startedAt,
+    },
+    ...state.otherDevices,
+  ];
+}
+
+export function revokeDemoSessions(
+  state: MockSessionState,
+  shouldRevoke: (device: AdminSession) => boolean,
+) {
+  const devices = listDemoSessions(state);
+  const kept = devices.filter((device) => !shouldRevoke(device));
+  if (devices.some((device) => device.current) && !kept.some((device) => device.current))
+    state.session = null;
+  state.otherDevices = kept.filter((device) => !device.current);
+  return devices.length - kept.length;
+}
 
 export const rolesStore: RoleRecord[] = [
   {
@@ -458,10 +489,6 @@ export function parsePermissionList(raw: unknown): Array<{ action: string; subje
     }
   }
   return list;
-}
-
-export function generateTempPassword(): string {
-  return `Tmp${Math.random().toString(36).slice(2, 8)}9A`;
 }
 
 export const auditLogsStore: AuditLogRecord[] = [
@@ -617,6 +644,11 @@ export function hydrateDictType(raw: Omit<DictType, 'itemCount'>): DictType {
   };
 }
 
+// AI modified: the account-switching demo has a login even without a directory row.
+export function hasDemoUsername(username: string) {
+  const name = username.toLowerCase();
+  return name === 'other-user' || usersStore.some((user) => user.username.toLowerCase() === name);
+}
 export async function mockBatch(request: Request, typeId?: string) {
   const denied = await mockAccess(request, typeId ? 'Dict' : 'User');
   if (denied) return denied;
@@ -630,6 +662,7 @@ export async function mockBatch(request: Request, typeId?: string) {
     errors: [],
     credentials: [],
   };
+  const issuedPasswords = new Map<string, DemoPassword>();
   for (const [i, entry] of input.rows.entries()) {
     const rowNumber =
       typeof entry === 'object' &&
@@ -657,15 +690,12 @@ export async function mockBatch(request: Request, typeId?: string) {
         });
       } else {
         const row = userImportSchema.parse(entry);
+        const { temporaryPassword, tempPasswordExpiresAt, verifier } = await issueDemoPassword();
         const role = rolesStore.find((r) => r.code === row.roleCode);
         const dept = departmentsStore.find((d) => d.code === row.departmentCode);
-        if (
-          !role ||
-          (row.departmentCode && !dept) ||
-          usersStore.some((u) => u.username.toLowerCase() === row.username.toLowerCase())
-        )
+        if (!role || (row.departmentCode && !dept) || hasDemoUsername(row.username))
           throw new Error('角色或部门无效，或用户名已存在');
-        const tempPasswordExpiresAt = new Date(Date.now() + 86400000).toISOString();
+        issuedPasswords.set(row.username, verifier);
         usersStore.unshift({
           id: crypto.randomUUID(),
           username: row.username,
@@ -685,7 +715,7 @@ export async function mockBatch(request: Request, typeId?: string) {
         });
         report.credentials!.push({
           username: row.username,
-          temporaryPassword: generateTempPassword(),
+          temporaryPassword,
           tempPasswordExpiresAt,
         });
       }
@@ -698,7 +728,7 @@ export async function mockBatch(request: Request, typeId?: string) {
       });
     }
   }
-  if (!typeId && report.created > 0) await saveDirectory();
+  if (!typeId && report.created > 0) await saveDirectory(issuedPasswords);
   return HttpResponse.json({ data: report }, { status: 201 });
 }
 // AI modified: preserve role assignments and scopes in the isolated demo browser.
@@ -734,8 +764,35 @@ export function syncMockUserProfile(
   };
   state.directory = { roles: rolesStore, users: usersStore, departments: departmentsStore };
 }
-export function saveDirectory() {
+export function finishDemoPasswordChange(state: MockSessionState, username: string) {
+  // AI modified: clear the issued-password flags in both the current tab and persisted directory.
+  for (const directory of [usersStore, state.directory?.users]) {
+    const user = directory?.find((account) => account.username === username);
+    if (user) {
+      user.mustChangePassword = false;
+      user.tempPasswordExpiresAt = null;
+    }
+  }
+}
+export function saveDirectory(passwordChanges?: ReadonlyMap<string, DemoPassword | null>) {
   return accessSessionServer((state) => {
+    // AI modified: commit the directory and its issued credentials in one IndexedDB transaction.
+    if (passwordChanges) {
+      const passwords = new Map(Object.entries(state.passwords ?? {}));
+      for (const [username, verifier] of passwordChanges) {
+        const userId = (state.directory?.users ?? usersStore).find(
+          (user) => user.username === username,
+        )?.id;
+        const factor = userId ? state.factors?.[userId] : undefined;
+        // AI modified: a member who lost the bound device still needs their saved recovery code.
+        if (factor && userId && !verifier) delete state.factors![userId];
+        else if (factor && !factor.secret) delete factor.recoveryHash;
+        if (userId) revokeDemoSessions(state, (device) => device.userId === userId);
+        if (verifier) passwords.set(username, verifier);
+        else passwords.delete(username);
+      }
+      state.passwords = Object.fromEntries(passwords);
+    }
     state.directory = { roles: rolesStore, users: usersStore, departments: departmentsStore };
   });
 }
@@ -756,11 +813,11 @@ export function roleScopeEdit(body: Record<string, unknown>) {
     return null;
   return { dataScope: parsed.data, customDeptIds: [...new Set<string>(ids)] };
 }
-export function demoDirectoryUser(name: string) {
-  const user = usersStore.find((u) => u.username === name),
-    role = rolesStore.find((r) => r.id === user?.roleId);
+export function demoDirectoryUser(name: string, directory?: MockSessionState['directory']) {
+  const user = (directory?.users ?? usersStore).find((u) => u.username === name),
+    role = (directory?.roles ?? rolesStore).find((r) => r.id === user?.roleId);
   if (!user || !role) return undefined;
-  const selected = departmentsStore
+  const selected = (directory?.departments ?? departmentsStore)
     .filter((d) => role.customDeptIds?.includes(d.id))
     .map((d) => d.id);
   const mode = role.dataScope ?? 'all';
@@ -770,16 +827,18 @@ export function demoDirectoryUser(name: string) {
   return {
     id: user.id,
     username: user.username,
-    displayName: user.displayName,
+    // AI modified: retain the preview labels while using the current directory grants.
+    displayName:
+      user.id === 'admin' && user.displayName === '系统管理员' ? '示例用户' : user.displayName,
     email: user.email,
     enabled: user.enabled,
     departmentId: user.departmentId,
     departmentName: user.departmentName,
     roleId: role.id,
-    roleName: role.name,
+    roleName: user.id === 'admin' && role.code === 'super_admin' ? '预览账号' : role.name,
     roleCode: role.code,
     permissions: role.permissions,
-    isSuperAdmin: role.isSystem,
+    isSuperAdmin: role.code === 'super_admin',
     dataScope: hasNoDepartments ? ('self' as const) : mode,
     customDeptIds: mode === 'custom' ? selected : [],
   };

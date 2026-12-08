@@ -8,7 +8,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  symlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
@@ -44,7 +44,13 @@ function copyProject(source, destination) {
     mkdirSync(dirname(join(destination, name)), { recursive: true });
     cpSync(join(source, name), join(destination, name));
   }
-  symlinkSync(resolve(source, 'node_modules'), join(destination, 'node_modules'), 'dir');
+  // AI modified: pnpm may relink packages while running scripts, so each fixture owns its install.
+  command(destination, 'pnpm', [
+    'install',
+    '--frozen-lockfile',
+    '--prefer-offline',
+    '--ignore-scripts',
+  ]);
 }
 test('previews, generates and compiles the paired module, and cleans only a temporary copy', async () => {
   const fixture = mkdtempSync(join(tmpdir(), 'gvueter-scaffold-'));
@@ -84,6 +90,8 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     const scoped = [
       '--name',
       'contracts-demo',
+      '--group',
+      'operations',
       '--label',
       'Contracts',
       '--subject',
@@ -109,10 +117,34 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     assert.equal(routes(), afterProjects);
     assert.ok(!existsSync(join(back, 'src/modules/contracts-demo')));
     run('gen-module', scopedFlags);
+    assert.ok(existsSync(join(front, 'src/pages/operations/contracts-demo/ContractsDemoPage.vue')));
+    assert.ok(
+      Object.hasOwn(
+        JSON.parse(readFileSync(join(front, 'src/router/menu-groups.json'), 'utf8')),
+        'operations',
+      ),
+    );
     assert.throws(
       () => run('gen-module', [...flags, '--force', '--with-data-scope']),
       /requires a new migration/,
     );
+    const projectsMigration = readdirSync(join(back, 'src/database/migrations')).find((file) =>
+      file.endsWith('-CreateProjectsTable.ts'),
+    );
+    const projectsMigrationPath = join(back, 'src/database/migrations', projectsMigration);
+    command(back, 'pnpm', ['exec', 'prettier', '--write', projectsMigrationPath]);
+    const originalMigration = readFileSync(projectsMigrationPath, 'utf8');
+    run('gen-module', [...flags, '--force']);
+    assert.equal(readFileSync(projectsMigrationPath, 'utf8'), originalMigration);
+    assert.throws(
+      () =>
+        run('gen-module', [
+          ...flags.map((arg) => (arg === feature.at(-1) ? arg + ',quantity:number' : arg)),
+          '--force',
+        ]),
+      /requires a new migration/,
+    );
+    assert.equal(readFileSync(projectsMigrationPath, 'utf8'), originalMigration);
     const schema = readFileSync(join(front, 'src/api/contracts-demo/contracts.ts'), 'utf8');
     assert.match(
       schema,
@@ -137,10 +169,13 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     command(back, 'pnpm', ['check:boundaries']);
     assert.match(run('clean-demo', []), /delete/);
     assert.ok(existsSync(join(front, 'src/pages/components/forms')));
+    const businessPage = join(front, 'src/pages/components/forms/BusinessApproval.vue');
+    writeFileSync(businessPage, '<template><div>Approval</div></template>');
     run('clean-demo', ['--keep-contacts', '--apply']);
     assert.ok(existsSync(join(front, 'src/pages/system/contacts')));
     run('clean-demo', ['--apply']);
     assert.ok(!existsSync(join(front, 'src/pages/system/contacts')));
+    assert.ok(existsSync(businessPage));
     assert.doesNotMatch(routes(), /import\('\.\.\/pages\/components\//);
     assert.match(routes(), /ProjectsPage/);
     // AI modified: a generated module must keep its navigation label after both cleanup modes.

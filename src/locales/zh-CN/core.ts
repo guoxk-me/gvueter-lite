@@ -1,5 +1,10 @@
 export default {
   shell: {
+    noUnread: '所有通知均已读。',
+    unreadWork: '待阅读通知',
+    later: '稍后',
+    updateReady: '新版本已发布。',
+    offline: '网络已断开，恢复连接后可继续同步。',
     tools: {
       accent: '主题色',
       neutral: '默认',
@@ -41,6 +46,8 @@ export default {
     },
   },
   common: {
+    sortRange: '请输入 -9999 至 9999 的整数。',
+    permissionDenied: '当前账号没有此操作权限',
     managementFeedback: {
       exporting: '导出中…',
       numberBounds: '请输入 {min} 至 {max} 范围内的数值。',
@@ -105,6 +112,7 @@ export default {
     resetDefaults: '恢复默认',
   },
   nav: {
+    serverError: '服务暂时不可用',
     workspace: '工作空间',
     examplesAndAdmin: '示例与管理',
     skipToMain: '跳到主内容',
@@ -138,10 +146,14 @@ export default {
     backHome: '返回首页',
 
     groups: {
+      resources: '项目资料',
       components: '组件中心',
       system: '系统管理',
     },
     pages: {
+      license: '开源许可证',
+      repository: '项目仓库',
+      'user-detail': '用户详情',
       detail: '详情页示例',
       jobs: '定时任务',
       monitor: '系统监控',
@@ -187,6 +199,7 @@ export default {
       title: '搜索菜单',
       closeLabel: '关闭搜索',
       description: '输入页面名称、路径或操作名称，按回车打开页面或执行操作。',
+      groupAction: '浏览{group}菜单',
       inputLabel: '菜单名称',
       inputPlaceholder: '搜索页面、路径或操作',
       clearKeywordLabel: '清空搜索关键词',

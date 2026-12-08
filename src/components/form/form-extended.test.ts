@@ -120,12 +120,12 @@ test('time, datetime, and tree-select preserve string/number types and support o
   ];
   const wrapper = form({
     initialValues: {
-      startTime: '09:15' as string | null,
+      startTime: null as string | null,
       publishAt: '2026-12-01 10:30' as string | null,
       deptId: 11 as number | null,
     },
     fields: [
-      { name: 'startTime', label: '开始时间', control: 'time', props: { nullable: true } },
+      { name: 'startTime', label: '开始时间', control: 'time' },
       { name: 'publishAt', label: '发布时间', control: 'datetime', props: { nullable: true } },
       {
         name: 'deptId',
@@ -143,7 +143,9 @@ test('time, datetime, and tree-select preserve string/number types and support o
   expect(wrapper.get('[data-datetime-trigger]').text()).toContain('2026-12-01 10:30');
   expect(wrapper.get('[data-tree-select-trigger]').text()).toContain('前端组');
 
-  // Clear time to null via clear button.
+  expect(handle.syncField('startTime', '09:15')).toBe(true);
+  await flushPromises();
+  // AI modified: clearing an initially null time preserves its type without a nullable prop.
   await wrapper.get('[data-slot="field-time-wrap"] [data-slot="field-clear"]').trigger('click');
   await flushPromises();
 
@@ -153,6 +155,32 @@ test('time, datetime, and tree-select preserve string/number types and support o
     publishAt: '2026-12-01 10:30',
     deptId: 11,
   });
+});
+
+test.each([
+  ['date', '2026-12-01'],
+  ['datetime', '2026-12-01 10:30'],
+] as const)('clearing an initially null %s restores null', async (control, selection) => {
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { when: null },
+    fields: [{ name: 'when', label: '日期', control, props: { clearLabel: '清除日期选择' } }],
+    submit: save,
+  });
+  await vi.dynamicImportSettled();
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect(handle.syncField('when', selection)).toBe(true);
+  await flushPromises();
+  await wrapper.get('[data-' + control + '-trigger]').trigger('click');
+  await flushPromises();
+  const clear = [
+    ...document.querySelectorAll<HTMLButtonElement>('[data-' + control + '-popup] button'),
+  ].find((button) => button.textContent?.trim() === '清除日期选择');
+  expect(clear).toBeDefined();
+  clear!.click();
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({ when: null });
 });
 
 test('upload blocks submission while uploading and appends uploaded files', async () => {
@@ -429,4 +457,51 @@ test('checkbox-group preserves pre-selected disabled options on selectAll and cl
     status: 'success',
     saved: { channels: ['sms'] },
   });
+});
+
+test('cascader rejects partial or foreign numeric paths and datetime ranges compare seconds', async () => {
+  const save = vi.fn(async (booking: unknown) => booking);
+  const wrapper = form({
+    initialValues: { room: [], period: { start: null, end: null } },
+    fields: [
+      {
+        name: 'room',
+        label: 'Room',
+        control: 'cascader',
+        props: {
+          nodes: [
+            { value: 1, label: 'East', children: [{ value: 10, label: 'Hall' }] },
+            {
+              value: 2,
+              label: 'West',
+              children: [
+                { value: 11, label: 'Office' },
+                { value: 12, label: 'Closed', disabled: true },
+              ],
+            },
+          ],
+        },
+      },
+      { name: 'period', label: 'Period', control: 'datetime-range' },
+    ],
+    submit: save,
+  });
+  await vi.dynamicImportSettled();
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect(handle.syncField('room', ['1', '10'])).toBe(false);
+  for (const path of [[1], [2, 10], [2, 12], [1, 10, 11]]) {
+    expect(handle.syncField('room', path)).toBe(true);
+    expect(await handle.validate()).toBe(false);
+  }
+  expect(handle.syncField('room', [1, 10])).toBe(true);
+  expect(
+    handle.syncField('period', { start: '2026-12-01T14:20:51', end: '2026-12-01 14:20:50' }),
+  ).toBe(true);
+  expect((await handle.submit()).status).toBe('validation-failed');
+  expect(save).not.toHaveBeenCalled();
+  const period = { start: '2026-12-01T14:20:00', end: '2026-12-01 14:20' };
+  expect(handle.syncField('period', period)).toBe(true);
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenCalledWith({ room: [1, 10], period });
+  expect(handle.syncField('period', { start: 10, end: 20 })).toBe(false);
 });

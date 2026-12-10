@@ -168,11 +168,14 @@ function updateLocale(value: unknown) {
             </div>
           </div>
           <div role="group" :aria-label="t('shell.tools.density')" class="flex items-center gap-2">
-            <span class="mr-auto text-[13px]">{{ t('shell.tools.density') }}</span>
+            <span class="mr-auto text-[13px] leading-5 font-normal text-foreground">{{
+              t('shell.tools.density')
+            }}</span>
             <Button
               v-for="choice in uiDensities"
               :key="choice"
               size="sm"
+              class="min-h-10 md:min-h-7"
               :variant="preferences.density.value === choice ? 'secondary' : 'ghost'"
               :aria-pressed="preferences.density.value === choice"
               @click="preferences.density.value = choice"
@@ -180,7 +183,9 @@ function updateLocale(value: unknown) {
             >
           </div>
           <div class="space-y-2">
-            <Label for="visual-assist">{{ t('shell.tools.visualAssist') }}</Label>
+            <Label for="visual-assist" class="text-[13px] leading-5 font-normal text-foreground">{{
+              t('shell.tools.visualAssist')
+            }}</Label>
             <Select
               :model-value="preferences.visualAssist.value"
               @update:model-value="updateVisualAssist"
@@ -237,7 +242,7 @@ function updateLocale(value: unknown) {
           <!-- AI modified: full-width labels make the preference rows tappable without duplicate toggle handlers. -->
           <Label
             for="sidebar-collapsed"
-            class="min-h-14 justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
+            class="min-h-14 justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-foreground"
             :class="isMobile ? 'cursor-default' : 'cursor-pointer'"
           >
             <span
@@ -255,7 +260,7 @@ function updateLocale(value: unknown) {
           </Label>
           <Label
             for="show-page-tabs"
-            class="min-h-14 cursor-pointer justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-muted-foreground"
+            class="min-h-14 cursor-pointer justify-between gap-4 py-4 text-[13px] leading-5 font-normal text-foreground"
           >
             <span>{{ t('preferences.showTabs') }}</span>
             <Switch id="show-page-tabs" class="shell-preference-switch" v-model="showTabs" />

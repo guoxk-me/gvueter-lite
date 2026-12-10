@@ -4,10 +4,14 @@ import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { cn } from 'cn';
 
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { useAppI18n } from '@/locales';
 import { encodeSelectKey } from './use-select-options';
 import type { ChoiceOption, FieldContext, SelectOptionValue } from './types';
+
+const { t } = useAppI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -90,6 +94,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :model-value="modelKey"
       :orientation="orientation"
       :disabled="isDisabled"
+      :aria-labelledby="`${context.inputId}-label`"
       :aria-invalid="Boolean(context.errors.length)"
       :aria-describedby="describedBy"
       :class="
@@ -105,13 +110,15 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       "
       @update:model-value="handleUpdate"
     >
-      <div
+      <Label
         v-for="option in normalizedOptions"
         :key="option.key"
+        :for="`${context.inputId}-${option.key}`"
         :data-checked="modelKey === option.key ? 'true' : undefined"
         :class="
           cn(
-            'flex items-start gap-2',
+            'flex items-start gap-2 font-normal',
+            isDisabled || option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
             variant === 'card' &&
               'rounded-lg border border-border/80 bg-card/60 p-3 transition-colors hover:bg-secondary/50 data-[checked=true]:border-primary data-[checked=true]:bg-primary/5',
           )
@@ -123,18 +130,23 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
           :disabled="isDisabled || option.disabled"
           class="mt-0.5"
         />
-        <div class="grid min-w-0 gap-0.5 leading-snug">
-          <Label
-            :for="`${context.inputId}-${option.key}`"
-            class="cursor-pointer text-sm font-normal text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-          >
-            {{ option.label }}
-          </Label>
-          <p v-if="option.description" class="text-xs text-muted-foreground">
+        <span class="grid min-w-0 gap-0.5 leading-snug">
+          <span class="text-sm font-normal text-foreground">{{ option.label }}</span>
+          <span v-if="option.description" class="text-xs text-muted-foreground">
             {{ option.description }}
-          </p>
-        </div>
-      </div>
+          </span>
+        </span>
+      </Label>
     </RadioGroup>
+    <Button
+      v-if="nullable && context.value != null && !isDisabled"
+      type="button"
+      variant="ghost"
+      size="sm"
+      class="mt-1 h-6 px-2 text-xs text-muted-foreground"
+      @click="context.update(null)"
+    >
+      {{ t('common.clear') }}
+    </Button>
   </div>
 </template>

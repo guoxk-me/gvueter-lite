@@ -3,7 +3,7 @@
 import { watch } from 'vue';
 
 import { useRouter, useRoute } from 'vue-router';
-import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
+import AuthPreferences from './AuthPreferences.vue';
 import { useSession } from '../../../auth/session';
 import { safeReturnPath } from '../../../router/session-navigation';
 import { appBrand } from '../../../config/brand';
@@ -36,12 +36,8 @@ watch(
 
 <template>
   <main
-    class="shell-theme relative flex min-h-dvh items-center justify-center bg-background px-5 py-14 text-foreground [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI','PingFang_SC','Microsoft_Yahei',sans-serif]"
+    class="shell-theme flex min-h-dvh items-center justify-center bg-background px-5 py-14 text-foreground"
   >
-    <div class="absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4">
-      <LocaleSwitcher />
-      <ColorModeSwitcher />
-    </div>
     <div class="flex w-full max-w-[424px] flex-col gap-6">
       <div
         class="flex h-8 items-center justify-center gap-2.5"
@@ -54,7 +50,11 @@ watch(
       <p v-if="appBrand.description" class="text-center text-sm text-muted-foreground">
         {{ appBrand.description }}
       </p>
-      <LoginForm :enter-account="enterAccount" />
+      <LoginForm :enter-account="enterAccount">
+        <template #header-actions>
+          <AuthPreferences />
+        </template>
+      </LoginForm>
       <p class="text-center text-xs leading-[18px] text-muted-foreground">
         {{ appBrand.footer || t('auth.login.adminNotice') }}
       </p>

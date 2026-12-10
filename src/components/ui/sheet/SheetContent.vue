@@ -7,6 +7,7 @@ import { reactiveOmit } from '@vueuse/core';
 import { cn } from 'cn';
 import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from 'reka-ui';
 import { Button } from '@/components/ui/button';
+import { useAppI18n } from '@/locales';
 import SheetOverlay from './SheetOverlay.vue';
 
 export type SheetSide = 'top' | 'right' | 'bottom' | 'left';
@@ -14,6 +15,8 @@ export type SheetSide = 'top' | 'right' | 'bottom' | 'left';
 defineOptions({
   inheritAttrs: false,
 });
+
+const { t } = useAppI18n();
 
 // AI modified: hidden cached pages must release portaled content and its focus trap.
 const isTabActive = useTabActive();
@@ -64,9 +67,9 @@ const sideClasses: Record<SheetSide, string> = {
       <slot />
 
       <DialogClose v-if="showCloseButton" data-slot="sheet-close" as-child>
-        <Button variant="ghost" class="absolute top-3 right-3" size="icon-sm">
-          <XIcon />
-          <span class="sr-only">Close</span>
+        <Button variant="ghost" class="absolute top-3 right-3 size-10 md:size-7" size="icon-sm">
+          <XIcon aria-hidden="true" />
+          <span class="sr-only">{{ t('common.close') }}</span>
         </Button>
       </DialogClose>
     </DialogContent>

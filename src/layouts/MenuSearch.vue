@@ -10,7 +10,6 @@ import {
   DialogClose,
   DialogDescription,
 } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
@@ -25,25 +24,17 @@ import { requestWorkspaceLogoutKey } from './use-shell-navigation';
 import { useOverlayFocus } from './use-overlay-focus';
 import { Command, X, Search } from '@lucide/vue';
 import { useRouter } from 'vue-router';
-import {
-  menuAncestors,
-  menuDestinations,
-  pageRoutes,
-  trustedMenuUrl,
-  type MenuBadge,
-  type MenuGroup,
-} from '../router/page-meta';
+import { menuAncestors, pageRoutes, type MenuGroup } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import ShellIcon from './ShellIcon.vue';
 const props = defineProps<{
   owner: string;
   group?: MenuGroup;
-  badges: Readonly<Record<MenuBadge, number>>;
   fullscreen: boolean;
   canFullscreen: boolean;
 }>();
-const emit = defineEmits<{ lock: []; settings: []; fullscreen: [] }>();
+const emit = defineEmits<{ settings: []; fullscreen: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="menu-search"]');
 const { t } = useAppI18n();
@@ -133,24 +124,20 @@ const actions = computed(() => [
       ]
     : []),
   { name: 'preferences', title: t('preferences.title'), perform: () => emit('settings') },
-  { name: 'lock', title: t('shell.tools.lock'), perform: () => emit('lock') },
   { name: 'logout', title: t('nav.logout'), perform: () => void requestLogout() },
 ]);
 type MenuEntry = {
   name: string;
   title: string;
   groupTitle: string;
-  badge?: MenuBadge;
   section: string;
   icon?: (typeof pageRoutes)[number]['meta']['icon'];
   perform?: () => void;
 };
 const matches = computed<MenuEntry[]>(() => {
   const keyword = query.value.trim().toLowerCase();
-  const pages = menuDestinations
-    .filter(
-      (page) => (page.external || !page.path.includes(':')) && session.can(page.meta.permission),
-    )
+  const pages = pageRoutes
+    .filter((page) => !page.path.includes(':') && session.can(page.meta.permission))
     .flatMap((page) => {
       const title = t(page.meta.titleKey);
       const parents = menuAncestors(page.meta.group);
@@ -169,15 +156,8 @@ const matches = computed<MenuEntry[]>(() => {
           name: page.name,
           title,
           groupTitle,
-          badge: page.meta.badge,
           icon: page.meta.icon,
           section: 'pages',
-          ...(page.external
-            ? {
-                perform: () =>
-                  window.open(trustedMenuUrl(page.path), '_blank', 'noopener,noreferrer'),
-              }
-            : {}),
         },
       ];
     });
@@ -254,7 +234,7 @@ function choose(entry: MenuEntry) {
         isChoosing = false;
       });
     };
-  } else if (['action-preferences', 'action-logout', 'action-lock'].includes(entry.name)) {
+  } else if (['action-preferences', 'action-logout'].includes(entry.name)) {
     // AI modified: hand focus to the next overlay only after the search dialog has released its trap.
     nextOverlay = entry.perform;
   } else entry.perform();
@@ -354,15 +334,14 @@ function choose(entry: MenuEntry) {
                 @mousedown.prevent
                 @click="choose(item)"
               >
-                <ShellIcon v-if="item.icon" :name="item.icon" class="size-4" /><Command
+                <ShellIcon v-if="item.icon" :name="item.icon" class="size-4 shrink-0" /><Command
                   v-else
                   aria-hidden="true"
-                  class="size-4"
-                /><span>{{ item.title }}</span>
-                <Badge v-if="item.badge && badges[item.badge] > 0" variant="secondary">{{
-                  badges[item.badge] > 99 ? '99+' : badges[item.badge]
-                }}</Badge>
-                <small class="ml-auto text-xs text-muted-foreground">{{ item.groupTitle }}</small>
+                  class="size-4 shrink-0"
+                /><span class="min-w-0 truncate">{{ item.title }}</span>
+                <small class="ml-auto shrink-0 text-xs text-muted-foreground">{{
+                  item.groupTitle
+                }}</small>
               </Button></template
             >
           </div>

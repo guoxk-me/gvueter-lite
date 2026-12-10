@@ -65,7 +65,7 @@ export function useSchemaFormSubmit<R>(isSubmitting: Ref<boolean>, actions: Form
       if (failure.kind === 'unknown' && failure.code !== 'WRITE_RECEIPT_PENDING')
         hasUnknownOutcome.value = true;
       message.value = unlocated.length
-        ? unlocated.join('；')
+        ? unlocated.join(t('form.errorSeparator'))
         : hasFieldErrors
           ? ''
           : failure.message;

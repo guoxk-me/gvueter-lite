@@ -68,9 +68,9 @@ test('Mock submission enters the shell while production remains unavailable', as
   await page.getByLabel('用户名', { exact: true }).fill('admin');
   await page.getByLabel('密码', { exact: true }).fill('123456');
   await page.getByRole('checkbox', { name: '记住我' }).check();
-  const unreadCount = isProduction
+  const rolesRequest = isProduction
     ? undefined
-    : page.waitForResponse('**/api/notifications/unread-count');
+    : page.waitForResponse((response) => new URL(response.url()).pathname === '/api/roles');
   await page.getByLabel('密码', { exact: true }).press('Enter');
   if (isProduction) {
     await expect(page.getByRole('status')).toHaveText('登录服务尚未接入，请稍后再试。');
@@ -94,9 +94,9 @@ test('Mock submission enters the shell while production remains unavailable', as
   );
   expect(stored).not.toContain('123456');
   expect(stored).not.toContain('admin');
-  const notificationResponse = await unreadCount;
-  expect(notificationResponse?.fromServiceWorker()).toBe(true);
-  expect(notificationResponse?.ok()).toBe(true);
+  const rolesResponse = await rolesRequest;
+  expect(rolesResponse?.fromServiceWorker()).toBe(true);
+  expect(rolesResponse?.ok()).toBe(true);
   expect(backendRequests).toEqual([]);
   expect(errors).toEqual([]);
 });

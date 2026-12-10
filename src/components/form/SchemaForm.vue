@@ -43,8 +43,6 @@ import {
   isValidValueForControl,
   omitInactiveFields,
   isCompatibleFieldValue,
-  isNumberRange,
-  isDateTimeRange,
   emptyValueForField,
   shouldClearOnDependency,
   type RuntimeFieldValue,
@@ -111,7 +109,6 @@ const values = computed(() => engineValues.value as T);
 const isSubmitting = shallowRef(false);
 const {
   errors,
-  arrayErrors,
   crossErrors,
   serverErrors,
   touched,
@@ -165,7 +162,6 @@ async function reset(): Promise<GuardOutcome> {
   fieldResetRevisions.value = {};
   baseline.value = copySnapshot(initial);
   errors.value = {};
-  arrayErrors.value = {};
   crossErrors.value = {};
   serverErrors.value = {};
   drafts.value = new Set();
@@ -194,13 +190,15 @@ function restoreField(name: string): boolean {
   revision++;
   form.setFieldValue(name, copySnapshot(original));
   fieldResetRevisions.value = { ...fieldResetRevisions.value, [name]: revision };
-  arrayErrors.value = { ...arrayErrors.value, [name]: {} };
   baseline.value = nextBaseline;
   errors.value = { ...errors.value, [name]: [] };
   crossErrors.value = { ...crossErrors.value, [name]: [] };
   serverErrors.value = { ...serverErrors.value, [name]: '' };
   drafts.value = new Set([...drafts.value].filter((path) => path !== name));
   touched.value = new Set([...touched.value].filter((path) => path !== name));
+  const affected = cascadeClearFrom(name);
+  affected.add(name);
+  void checkCrossRules(affected);
   return true;
 }
 // AI modified: external URL sync restores declared search fields while preserving undeclared drafts.
@@ -213,7 +211,6 @@ function syncField(name: string, value: unknown): boolean {
   revision++;
   form.setFieldValue(name, copySnapshot(nextValue));
   fieldResetRevisions.value = { ...fieldResetRevisions.value, [name]: revision };
-  arrayErrors.value = { ...arrayErrors.value, [name]: {} };
   baseline.value = nextBaseline;
   errors.value = { ...errors.value, [name]: [] };
   crossErrors.value = { ...crossErrors.value, [name]: [] };
@@ -242,7 +239,6 @@ function cascadeClearFrom(originPath: string): Set<string> {
       if (hasDraft) {
         drafts.value = new Set([...drafts.value].filter((path) => path !== candidate.name));
       }
-      arrayErrors.value = { ...arrayErrors.value, [candidate.name]: {} };
       errors.value = { ...errors.value, [candidate.name]: [] };
       const remainingServer = { ...serverErrors.value };
       delete remainingServer[candidate.name];
@@ -251,9 +247,7 @@ function cascadeClearFrom(originPath: string): Set<string> {
       if (didChange) {
         form.setFieldValue(
           String(candidate.name),
-          Array.isArray(emptyVal) || isNumberRange(emptyVal) || isDateTimeRange(emptyVal)
-            ? copySnapshot(emptyVal)
-            : emptyVal,
+          Array.isArray(emptyVal) ? copySnapshot(emptyVal) : emptyVal,
         );
         queue.push(candidate.name);
       }
@@ -275,12 +269,7 @@ function fieldContext(field: FormField<T>): FieldControlContext<RuntimeFieldValu
     if (!isCompatibleFieldValue(initial, field, next)) return false;
     const didChange = snapshotKey(next) !== snapshotKey(latest);
     revision++;
-    form.setFieldValue(
-      String(field.name),
-      Array.isArray(next) || isNumberRange(next) || isDateTimeRange(next)
-        ? copySnapshot(next)
-        : next,
-    );
+    form.setFieldValue(String(field.name), Array.isArray(next) ? copySnapshot(next) : next);
     const remaining = { ...serverErrors.value };
     delete remaining[field.name];
     serverErrors.value = remaining;
@@ -493,7 +482,9 @@ defineExpose({
             collapsedCount !== undefined && visibleIndex >= collapsedCount ? 'true' : undefined
           "
         >
-          <FieldLabel :for="context.inputId">{{ field.label }}</FieldLabel>
+          <FieldLabel :id="`${context.inputId}-label`" :for="context.inputId">{{
+            field.label
+          }}</FieldLabel>
           <slot
             v-if="slots[`field-${field.name}`]"
             :name="`field-${field.name}`"
@@ -506,7 +497,6 @@ defineExpose({
             :context="context as FieldControlContext<unknown>"
             :form-values="values"
             :default-clearable="defaultClearable"
-            :array-errors="arrayErrors[field.name]"
           />
           <!-- AI modified: empty descriptions must not add a flex gap below the control. -->
           <FieldDescription v-if="field.description" :id="context.descriptionId">{{
@@ -518,7 +508,7 @@ defineExpose({
             class="text-sm text-destructive"
             role="alert"
           >
-            {{ context.errors.join('；') }}
+            {{ context.errors.join(t('form.errorSeparator')) }}
           </p>
         </Field>
       </SchemaFormSection>

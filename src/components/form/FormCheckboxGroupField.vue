@@ -143,6 +143,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
     <div
       :id="context.inputId"
       role="group"
+      :aria-labelledby="`${context.inputId}-label`"
       :aria-invalid="Boolean(context.errors.length)"
       :aria-describedby="describedBy"
       :class="
@@ -164,7 +165,10 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         <div class="grid min-w-0 gap-0.5 leading-snug">
           <Label
             :for="`${context.inputId}-${option.key}`"
-            class="cursor-pointer text-sm font-normal text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+            class="text-sm font-normal text-foreground"
+            :class="
+              isDisabled || option.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+            "
           >
             {{ option.label }}
           </Label>

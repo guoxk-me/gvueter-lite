@@ -1,7 +1,5 @@
 import { computed, nextTick, type Ref } from 'vue';
-import type { FormField, FormHandle, NumberRangeValue, SubmitValues } from '@/components/form';
-import { isDateTimeRange } from '@/components/form/schema-field-values';
-import { cascaderLevels } from '@/components/form/cascader';
+import type { FormField, FormHandle, SubmitValues } from '@/components/form';
 import { readField, writeField } from '@/components/form/field-path';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
@@ -17,13 +15,10 @@ interface SearchSummarySource<S extends object> {
   applySearch: (search: SubmitValues<S, readonly FormField<S>[]>) => Promise<unknown>;
 }
 export function useTableSearchSummary<S extends object>(source: SearchSummarySource<S>) {
-  const { t, locale } = useAppI18n();
+  const { t } = useAppI18n();
   const hasAppliedSearch = computed(
     () => snapshotKey(source.search()) !== snapshotKey(source.defaults),
   );
-  function isNumberRangeValue(value: unknown): value is NumberRangeValue {
-    return typeof value === 'object' && value !== null && 'min' in value && 'max' in value;
-  }
   // AI modified: summaries describe submitted conditions and translate select, date-range and number-range values into localized text.
   function formatSearchConditionText(field: FormField<S>, current: unknown): string {
     if (typeof current === 'boolean') return current ? t('common.yes') : t('common.no');
@@ -58,30 +53,6 @@ export function useTableSearchSummary<S extends object>(source: SearchSummarySou
       const [start, end] = current.split(' 至 ');
       if (start && end) return `${start}${t('form.date.rangeSeparator')}${end}`;
       return current;
-    }
-    if (field.control === 'datetime-range' && isDateTimeRange(current)) {
-      return [current.start ?? '…', current.end ?? '…'].join(t('form.date.rangeSeparator'));
-    }
-    if (field.control === 'cascader' && Array.isArray(current)) {
-      return cascaderLevels(field.props.nodes, current)
-        .flatMap((level) => (level.selected ? [level.selected.label] : []))
-        .join(' / ');
-    }
-    if (field.control === 'number-range' && isNumberRangeValue(current)) {
-      const formatter = new Intl.NumberFormat(locale.value);
-      const prefix = field.props?.prefix ?? '';
-      const suffix = field.props?.suffix ?? '';
-      const formatBound = (value: number) => `${prefix}${formatter.format(value)}${suffix}`;
-      if (current.min !== null && current.max !== null) {
-        return `${formatBound(current.min)} ${t('form.numberRange.separator')} ${formatBound(current.max)}`;
-      }
-      if (current.min !== null) {
-        return t('form.numberRange.atLeast', { value: formatBound(current.min) });
-      }
-      if (current.max !== null) {
-        return t('form.numberRange.atMost', { value: formatBound(current.max) });
-      }
-      return '';
     }
     if (Array.isArray(current)) return current.map(String).join(t('common.separator'));
     return String(current);

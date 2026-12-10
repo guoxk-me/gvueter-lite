@@ -4,7 +4,6 @@
 
 **真实联调写请求返回 403**　先查看响应业务码，区分 CSRF、权限和会话上下文错误。通过浏览器站点的 /api 发送请求，开发代理保留 changeOrigin: false，生产反代保留原始 Host（含非默认端口）。Nginx 配置使用 $http_host。检查浏览器 Origin、协议和代理转发值。[生产代理](../../deploy/nginx.conf)
 
-**清理示例后 E2E 找不到页面**　先用 `pnpm run clean:demo -- --dry-run` 核对将被移除的页面和测试，需保留联系人时加 `--keep-contacts`。检查自定义测试中的路由、菜单与演示数据引用，再执行剩余用例。[清理脚本](../../scripts/clean-demo.mjs)
 
 **生产检查报告 Mock 内容**　重新运行 `vp run build && vp run check:production`，从报错的 dist 文件追溯源码。演示凭据仅放在启用 Mock 的编译期分支，避免生产入口或公共字典引用。独立演示使用 `pnpm run build:mock`。[隔离检查](../../scripts/check-production.mjs)
 

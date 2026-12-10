@@ -42,50 +42,6 @@ test('validation focuses editable errors and false survives submission', async (
   expect(save).toHaveBeenCalledWith({ name: '新姓名', enabled: false });
   expect(handle.isDirty).toBe(false);
 });
-test('PIN and checkbox groups only validate after focus leaves the whole field', async () => {
-  const wrapper = form({
-    initialValues: { pin: '', channels: [] },
-    fields: [
-      {
-        name: 'pin',
-        label: '验证码',
-        control: 'pin-input',
-        props: { length: 4 },
-        rule: z.string().length(4, '验证码尚未填完'),
-      },
-      {
-        name: 'channels',
-        label: '渠道',
-        control: 'checkbox-group',
-        props: {
-          options: [
-            { label: '一', value: 'one' },
-            { label: '二', value: 'two' },
-          ],
-        },
-        rule: z.array(z.string()).min(1, '请选择渠道'),
-      },
-    ],
-    submit: vi.fn(),
-  });
-  await vi.dynamicImportSettled();
-  const pins = wrapper.findAll<HTMLInputElement>('[data-slot="field-pin-input-wrap"] input');
-  const channels = wrapper.findAll<HTMLElement>('[role="checkbox"]');
-  pins[0]!.element.focus();
-  await pins[0]!.setValue('1');
-  pins[1]!.element.focus();
-  await flushPromises();
-  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
-  channels[0]!.element.focus();
-  channels[1]!.element.focus();
-  await flushPromises();
-  expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual([
-    '验证码尚未填完',
-  ]);
-  wrapper.get<HTMLElement>('button[type="submit"]').element.focus();
-  await flushPromises();
-  expect(wrapper.text()).toContain('请选择渠道');
-});
 
 test('opening a portalled searchable select does not mark its empty field invalid', async () => {
   const wrapper = form({
@@ -250,7 +206,7 @@ test('field slots share focus and unfinished-input protection and take priority 
     attachTo: document.body,
     props: {
       initialValues: { name: 'initial' },
-      fields: [{ name: 'name', label: 'Name', control: 'input', render }],
+      fields: [{ name: 'name', label: 'Name', control: 'custom', render }],
       submit: save,
     },
     slots: {
@@ -390,86 +346,6 @@ test('built-in select, array multi-select and date controls render, sync, restor
     tags: [],
     updatedOn: '2026-11-16',
     period: '2026-11-10 至 2026-11-12',
-  });
-});
-
-test('clearable inputs, searchable combobox select and number-range validation work cleanly', async () => {
-  const save = vi.fn(async (values: unknown) => values);
-  const wrapper = form({
-    initialValues: {
-      keyword: '',
-      owner: '',
-      amountRange: { min: null as number | null, max: null as number | null },
-    },
-    fields: [
-      { name: 'keyword', label: '关键词', control: 'input', props: { clearable: true } },
-      {
-        name: 'owner',
-        label: '负责人',
-        control: 'select',
-        props: { options: ['林安', '陈晨', '周宁'], searchable: true },
-      },
-      {
-        name: 'amountRange',
-        label: '订单金额',
-        control: 'number-range',
-        props: { prefix: '¥', minPlaceholder: '最低金额', maxPlaceholder: '最高金额' },
-      },
-    ],
-    protectReset: false,
-    submit: save,
-  });
-  const handle = wrapper.vm as unknown as FormHandle;
-
-  // Empty clearable input renders no clear button so tab order stays untouched.
-  expect(wrapper.find('[data-slot="field-clear"]').exists()).toBe(false);
-  const keywordInput = wrapper.get('input[id$="-keyword"]');
-  await keywordInput.setValue('alpha');
-  const clearKeyword = wrapper.get('button[aria-label="清空输入"]');
-  await clearKeyword.trigger('click');
-  expect((keywordInput.element as HTMLInputElement).value).toBe('');
-  expect(wrapper.find('button[aria-label="清空输入"]').exists()).toBe(false);
-
-  // Searchable combobox trigger renders with combobox role and syncs values cleanly.
-  const ownerTrigger = wrapper.get('[role="combobox"][data-searchable="true"]');
-  expect(ownerTrigger.text()).toContain('全部');
-  expect(handle.syncField('owner', '陈晨')).toBe(true);
-  await flushPromises();
-  expect(ownerTrigger.text()).toContain('陈晨');
-
-  // Number-range rejects min > max and submits valid bounds cleanly.
-  const minInput = wrapper.get('input[data-range-bound="min"]');
-  const maxInput = wrapper.get('input[data-range-bound="max"]');
-  await minInput.setValue('6000');
-  await maxInput.setValue('3000');
-  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
-  expect(wrapper.text()).toContain('最小值不能大于最大值');
-  expect(save).not.toHaveBeenCalled();
-
-  await maxInput.setValue('9000');
-  await minInput.setValue('abc');
-  await minInput.trigger('blur');
-  expect((await handle.submit()).status).toBe('validation-failed');
-  expect((minInput.element as HTMLInputElement).value).toBe('abc');
-  expect(save).not.toHaveBeenCalled();
-  await minInput.setValue('6000');
-  await flushPromises();
-  const outcome = await handle.submit();
-  expect(outcome.status).toBe('success');
-  expect(save).toHaveBeenLastCalledWith({
-    keyword: '',
-    owner: '陈晨',
-    amountRange: { min: 6000, max: 9000 },
-  });
-
-  // Clearing number-range resets both bounds to null.
-  await wrapper.get('button[aria-label="清空区间"]').trigger('click');
-  await flushPromises();
-  await handle.submit();
-  expect(save).toHaveBeenLastCalledWith({
-    keyword: '',
-    owner: '陈晨',
-    amountRange: { min: null, max: null },
   });
 });
 
@@ -963,52 +839,6 @@ test('async optionsSource supports lazy open, retry without clearing value, pagi
   expect(document.querySelector('[data-slot="select-load-more"]')).toBeNull();
 
   queryClient.clear();
-});
-
-test('array submissions evaluate hidden and disabled children against each row', async () => {
-  const submit = vi.fn();
-  const rows = [
-    { visible: false, profile: { note: 'private' }, code: 'locked', reference: 'kept' },
-    { visible: true, profile: { note: 'public' }, code: 'locked', reference: 'kept' },
-  ];
-  const wrapper = form({
-    initialValues: { rows },
-    fields: [
-      {
-        name: 'rows',
-        label: 'Rows',
-        control: 'field-array',
-        props: {
-          createItem: () => rows[0],
-          itemFields: [
-            {
-              name: 'profile.note',
-              label: 'Note',
-              control: 'input',
-              hidden: (row: { visible: boolean }) => !row.visible,
-            },
-            { name: 'code', label: 'Code', control: 'input', disabled: true },
-            {
-              name: 'reference',
-              label: 'Reference',
-              control: 'input',
-              disabled: true,
-              submitWhenDisabled: true,
-            },
-          ],
-        },
-      },
-    ],
-    submit,
-  });
-  expect((await (wrapper.vm as unknown as FormHandle).submit()).status).toBe('success');
-  expect(submit).toHaveBeenCalledWith({
-    rows: [
-      { visible: false, profile: {}, reference: 'kept' },
-      { visible: true, profile: { note: 'public' }, reference: 'kept' },
-    ],
-  });
-  expect(rows[0]?.profile.note).toBe('private');
 });
 
 test('removing an invalid field releases its validation error', async () => {

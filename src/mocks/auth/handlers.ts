@@ -1,14 +1,12 @@
-import { accountSecurityHandlers, demoAuthenticatorStep } from './account-security';
 import {
   demoDirectoryUser,
   syncMockUserProfile,
   finishDemoPasswordChange,
 } from '../identity/handlers';
-import { readMockSettings } from '../identity/settings';
-import { isDemoLoginLocked, recordDemoPasswordAttempt } from '../identity/login-security';
 import { http, HttpResponse } from 'msw/http';
 import { delay } from 'msw';
 import { z } from 'zod';
+import { createClientId } from '@/utils';
 import { pickMockCopy, resolveRequestLocale } from '../locale';
 import { prepareDemoPasswordCheck, createDemoPassword } from './demo-password';
 import { accessSessionServer } from './mock-store';
@@ -17,7 +15,6 @@ const credentialsSchema = z.object({
   username: z.string(),
   password: z.string(),
   remember: z.boolean(),
-  otpCode: z.string().optional(),
 });
 const scenarioSchema = z.enum([
   'normal',
@@ -31,7 +28,6 @@ const fail = (status: number, code: string, message: string) =>
   HttpResponse.json({ code, message }, { status });
 
 export const authHandlers = [
-  ...accountSecurityHandlers,
   http.get('/_mock/auth/session', async ({ request }) => {
     const lang = resolveRequestLocale(request);
     const snapshot = await accessSessionServer((state) => {
@@ -57,7 +53,7 @@ export const authHandlers = [
       );
     return snapshot.session
       ? HttpResponse.json({ data: snapshot.session })
-      : fail(401, 'UNAUTHENTICATED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
+      : fail(401, 'UNAUTHORIZED', pickMockCopy(lang, '请先登录。', 'Please sign in first.'));
   }),
   http.post('/_mock/auth/login', async ({ request }) => {
     const lang = resolveRequestLocale(request);
@@ -80,47 +76,16 @@ export const authHandlers = [
       ? await prepareDemoPasswordCheck(username, credentials.data.password)
       : () => false;
     const remember = credentials.success && credentials.data.remember;
-    const otpCode = credentials.success ? credentials.data.otpCode : undefined;
-    const secret = await accessSessionServer((state) => {
-      const account = demoDirectoryUser(username, state.directory);
-      return state.factors?.[account?.id ?? username]?.secret;
-    });
-    const step = await demoAuthenticatorStep(secret, otpCode);
-    const { security } = readMockSettings();
     const session = await accessSessionServer((state) => {
       const directory = demoDirectoryUser(username, state.directory);
-      const accountId = directory?.id ?? (username === 'other-user' ? 'other-user' : null);
       const matches = (directory?.enabled ?? username === 'other-user') && passwordMatches(state);
-      const factor = accountId ? state.factors?.[accountId] : undefined;
-      if (matches && accountId && factor?.secret && !otpCode)
-        return isDemoLoginLocked(state, accountId, security.maxLoginFailures)
-          ? 'locked'
-          : 'otp-required';
-      const otpMatches = !factor?.secret || (factor.secret === secret && step > factor.lastStep);
-      const decision = recordDemoPasswordAttempt(
-        state,
-        accountId,
-        username,
-        'auth.login',
-        matches && otpMatches,
-        security.maxLoginFailures,
-      );
-      if (decision === 'invalid' && matches && !otpMatches) return 'otp-invalid';
-      if (decision !== 'accepted') return decision;
-      if (factor?.secret) factor.lastStep = step;
+      if (!matches) return 'invalid' as const;
       const now = Date.now();
-      const idleMs = remember ? 7 * 86_400_000 : security.sessionIdleTimeoutMinutes * 60_000;
-      const absoluteExpiresAt = now + (remember ? security.rememberMeDays : 1) * 86_400_000;
-      state.sessionPolicy = {
-        idleMs,
-        absoluteExpiresAt,
-        id: crypto.randomUUID(),
-        startedAt: now,
-        remember,
-      };
+      // AI modified: use the original demo expiry defaults without loading a settings service.
+      const expiresAt = now + (remember ? 7 * 24 : 8) * 60 * 60_000;
       state.session = {
-        authContext: crypto.randomUUID(),
-        expiresAt: Math.min(now + idleMs, absoluteExpiresAt),
+        authContext: createClientId(),
+        expiresAt: expiresAt,
         // AI modified: issued credentials enter the same first-login flow as the real API.
         mustChangePassword: !!state.passwords?.[username]?.expiresAt,
         user: directory ?? {
@@ -140,9 +105,6 @@ export const authHandlers = [
       };
       return state.session;
     });
-    if (session === 'otp-required') return fail(401, 'TOTP_REQUIRED', '请输入认证器验证码');
-    if (session === 'otp-invalid') return fail(400, 'INVALID_TOTP', '请输入新的验证码');
-    if (session === 'locked') return fail(429, 'LOGIN_RETRY_LATER', '请稍后重试');
     if (session === 'invalid')
       return fail(
         401,
@@ -184,15 +146,31 @@ export const authHandlers = [
       body.currentPassword,
     );
     if (!(await accessSessionServer(passwordMatches))) return invalidPassword();
-    const minLength = readMockSettings().security.passwordMinLength;
-    if (!body.newPassword || body.newPassword.length < minLength || body.newPassword.length > 64)
+    const minLength = 8;
+    if (
+      !body.newPassword ||
+      body.newPassword.length < minLength ||
+      body.newPassword.length > 64 ||
+      !/[A-Za-z]/.test(body.newPassword) ||
+      !/\d/.test(body.newPassword)
+    )
       return fail(
         400,
         'INVALID_PASSWORD',
         pickMockCopy(
           lang,
-          `密码长度须在 ${minLength} 至 64 位之间。`,
-          `Password must be between ${minLength} and 64 characters.`,
+          `密码长度须在 ${minLength} 至 64 位之间，且同时包含字母和数字。`,
+          `Password must be ${minLength}–64 characters and include both letters and digits.`,
+        ),
+      );
+    if (body.newPassword === body.currentPassword)
+      return fail(
+        400,
+        'INVALID_PASSWORD',
+        pickMockCopy(
+          lang,
+          '新密码不能与当前密码相同。',
+          'New password must differ from current password.',
         ),
       );
     const replacement = await createDemoPassword(body.newPassword);
@@ -205,7 +183,11 @@ export const authHandlers = [
       if (!passwordMatches(state)) return 'invalid' as const;
       state.passwords = { ...state.passwords, [state.session.user.username]: replacement };
       finishDemoPasswordChange(state, state.session.user.username);
-      state.session = { ...state.session, mustChangePassword: false };
+      state.session = {
+        ...state.session,
+        authContext: createClientId(),
+        mustChangePassword: false,
+      };
       return state.session;
     });
     if (updated === 'invalid') return invalidPassword();
@@ -281,7 +263,7 @@ export const authHandlers = [
         pickMockCopy(lang, '退出暂时不可用。', 'Sign-out is temporarily unavailable.'),
       );
     if (outcome === 'unknown') return HttpResponse.error();
-    return new HttpResponse(null, { status: 204 });
+    return HttpResponse.json({ data: { revoked: true } });
   }),
   // Scenario endpoints stay in the dev-only graph; tests exercise the real front-end request path.
   http.post('/_mock/auth/scenario', async ({ request }) => {

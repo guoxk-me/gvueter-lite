@@ -5,7 +5,7 @@ import { ApiError } from '../http';
 import { createQueryRuntime } from '../query/runtime';
 import { AxiosError } from 'axios';
 import { apiClient, configureApiAuthBridge } from '../api/client';
-import { listAuthSessions } from '../api/auth';
+import { listRoles } from '../api/roles';
 
 test('only the current request context can invalidate a session or refresh its permissions', async () => {
   const mismatch = vi.fn();
@@ -41,16 +41,16 @@ test('only the current request context can invalidate a session or refresh its p
     return config;
   });
   try {
-    const previous = listAuthSessions();
+    const previous = listRoles();
     await dispatched;
     current = 'second';
     deliver();
     await expect(previous).rejects.toMatchObject({ status: 409 });
     expect(mismatch).not.toHaveBeenCalled();
-    await expect(listAuthSessions()).rejects.toMatchObject({ status: 409 });
+    await expect(listRoles()).rejects.toMatchObject({ status: 409 });
     expect(mismatch).toHaveBeenCalledOnce();
     status = 403;
-    await expect(listAuthSessions()).rejects.toMatchObject({ status: 403 });
+    await expect(listRoles()).rejects.toMatchObject({ status: 403 });
     expect(denied).toHaveBeenCalledOnce();
   } finally {
     apiClient.interceptors.request.eject(interceptor);

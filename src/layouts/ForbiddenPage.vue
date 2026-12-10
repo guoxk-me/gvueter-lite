@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ShieldAlert } from '@lucide/vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppI18n } from '@/locales';
@@ -24,8 +24,10 @@ const router = useRouter();
         class="h-11 md:h-9"
         variant="outline"
         @click="router.back()"
-        >{{ t('pages.components.detail.back') }}</Button
-      ><Button class="h-11 md:h-9" @click="router.push('/')">{{ t('nav.backHome') }}</Button>
+        >{{ t('nav.back') }}</Button
+      ><Button as-child class="h-11 md:h-9"
+        ><RouterLink to="/">{{ t('nav.backHome') }}</RouterLink></Button
+      >
     </div>
   </section>
 </template>

@@ -3,7 +3,7 @@
 import { computed, onMounted, shallowRef, watch } from 'vue';
 
 import { Button } from '@/components/ui/button';
-import { ColorModeSwitcher, LocaleSwitcher } from '@/components/preferences';
+import AuthPreferences from './AuthPreferences.vue';
 
 import { LoaderCircle, CircleAlert } from '@lucide/vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -83,25 +83,27 @@ watch(session.status, () => void continueToPage());
 </script>
 <template>
   <main
-    class="shell-theme relative flex min-h-dvh items-center justify-center bg-background px-5 py-14 text-foreground"
+    class="shell-theme flex min-h-dvh items-center justify-center bg-background px-5 py-14 text-foreground"
   >
-    <div class="absolute top-3 right-3 flex items-center gap-1 sm:top-4 sm:right-4">
-      <LocaleSwitcher />
-      <ColorModeSwitcher />
-    </div>
     <section
-      class="w-full max-w-[424px] rounded-xl border border-border bg-card p-8"
+      class="w-full max-w-[424px] rounded-xl border border-border bg-card p-6 sm:p-8"
       :aria-busy="isBusy"
     >
-      <component
-        :is="isBusy ? LoaderCircle : CircleAlert"
-        :size="24"
-        aria-hidden="true"
-        class="mb-5 text-primary"
-        :class="isBusy && 'animate-spin motion-reduce:animate-none'"
-      />
+      <!-- AI modified: pair the controls with the icon to leave room for longer status titles. -->
+      <div class="mb-5 flex items-center justify-between gap-3">
+        <component
+          :is="isBusy ? LoaderCircle : CircleAlert"
+          :size="24"
+          aria-hidden="true"
+          class="shrink-0 text-primary"
+          :class="isBusy && 'animate-spin motion-reduce:animate-none'"
+        />
+        <div class="-mr-2 flex shrink-0 items-center gap-1">
+          <AuthPreferences />
+        </div>
+      </div>
       <h1 class="text-xl font-semibold">{{ title }}</h1>
-      <p role="status" class="mt-3 text-sm leading-6 text-muted-foreground">
+      <p :role="isBusy ? 'status' : 'alert'" class="mt-3 text-sm leading-6 text-muted-foreground">
         {{
           isBusy
             ? t('auth.status.pleaseWait')

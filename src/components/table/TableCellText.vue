@@ -13,6 +13,7 @@ const props = defineProps<{
   wrap?: boolean;
   title: string;
   hasExplicitWidth?: boolean;
+  maxWidth?: number;
 }>();
 const container = useTemplateRef<HTMLElement>('container');
 const label = useTemplateRef<HTMLElement>('label');
@@ -29,7 +30,7 @@ function checkOverflow() {
 }
 useResizeObserver(container, checkOverflow);
 watch(
-  () => [props.text, props.wrap, props.hasExplicitWidth],
+  () => [props.text, props.wrap, props.hasExplicitWidth, props.maxWidth],
   async () => {
     isExpanded.value = false;
     tooltipOpen.value = false;
@@ -66,7 +67,12 @@ function handleTooltipOpenChange(open: boolean) {
 }
 </script>
 <template>
-  <span ref="container" class="block min-w-0" :class="hasExplicitWidth ? 'w-full' : 'max-w-64'">
+  <span
+    ref="container"
+    class="block min-w-0"
+    :class="maxWidth ? undefined : hasExplicitWidth ? 'w-full' : 'max-w-64'"
+    :style="maxWidth ? { maxWidth: `${maxWidth}px` } : undefined"
+  >
     <Tooltip
       v-if="isTruncated || isExpanded"
       :open="isExpanded ? false : tooltipOpen"

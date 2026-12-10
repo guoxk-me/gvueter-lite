@@ -37,9 +37,12 @@ export function reportClientError(error: unknown, source: string, componentName 
   recentErrors.push(report);
   if (recentErrors.length > 20) recentErrors.shift();
   const handler = reporter;
-  if (handler)
+  if (handler) {
     void Promise.resolve()
       .then(() => handler({ ...report }))
       .catch(() => {});
+  } else if (import.meta.env.DEV) {
+    console.error(`[${source}]`, error);
+  }
   return report;
 }

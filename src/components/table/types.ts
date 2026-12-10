@@ -30,23 +30,16 @@ export interface DataTableColumn<T> {
   read?: (row: T) => unknown;
   render?: (context: { row: T; value: unknown }) => VNodeChild;
   exportValue?: (row: T) => string | number | boolean | null;
+  exportable?: boolean;
   sortField?: keyof T & string;
   wrap?: boolean;
   hideable?: boolean;
-  // AI modified: business columns can opt out of reordering explicitly instead of relying on column position.
-  lockPosition?: boolean;
-  // AI modified: grouped headings and pinned columns share the same leaf-column contract.
-  children?: readonly DataTableColumn<T>[];
   width?: number;
   minWidth?: number;
+  maxWidth?: number;
   align?: 'left' | 'center' | 'right';
-  fixed?: 'left' | 'right';
-  // AI modified: compact identity columns may stay pinned on phones without changing existing wide fixed tables.
-  fixedOnMobile?: boolean;
-  copyable?: boolean;
   emptyText?: string;
   tooltip?: string;
-  summary?: string | ((rows: readonly T[]) => string | number | null | undefined);
 }
 export type TableDensity = 'compact' | 'default' | 'comfortable';
 
@@ -89,16 +82,11 @@ export interface DataTableHandle<T> {
   submitSearch: () => Promise<TableCommandOutcome>;
   resetSearch: () => Promise<TableCommandOutcome>;
   resetLayout: () => void;
-  resetRowOrder: () => void;
   setDensity: (density: TableDensity) => void;
   toggleFullscreen: () => void;
   clearSelection: (ids?: readonly (string | number)[]) => void;
-  expandAll: () => void;
-  collapseAll: () => void;
   readonly density: TableDensity;
   readonly isFullscreen: boolean;
-  readonly canExpandAll: boolean;
-  readonly canCollapseAll: boolean;
   readonly selectedIds: readonly (string | number)[];
   readonly selectedRows: readonly T[];
   readonly isLoading: boolean;
@@ -121,7 +109,6 @@ export interface DataTableProps<T extends object, S extends object, C> {
   errorRole?: 'alert' | 'status';
   legacyTableIds?: readonly string[];
   label?: string;
-  summaryLabel?: string;
   query: (request: TableRequest<S, C>) => TableQuery<T>;
   columns: readonly DataTableColumn<T>[];
   searchFields?: readonly FormField<S>[];
@@ -135,7 +122,6 @@ export interface DataTableProps<T extends object, S extends object, C> {
   selectable?: boolean;
   selectionBar?: boolean;
   columnSettings?: boolean;
-  rowDraggable?: boolean;
   showIndex?: boolean;
   striped?: boolean;
   bordered?: boolean;
@@ -146,11 +132,8 @@ export interface DataTableProps<T extends object, S extends object, C> {
   urlSync?: TableUrlSyncAdapter<S>;
   getRowId?: (row: T) => string | number;
   isRowSelectable?: (row: T) => boolean;
-  // AI modified: structural options are opt-in; existing paginated tables keep their behavior.
-  getChildren?: (row: T) => readonly T[] | undefined;
   getRowLabel?: (row: T) => string;
   paginated?: boolean;
-  virtualScroll?: boolean;
   fillHeight?: boolean;
   scrollHeight?: number;
   stickyHeader?: boolean;

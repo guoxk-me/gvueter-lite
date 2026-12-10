@@ -44,7 +44,8 @@ function toggleLocale() {
         <Languages aria-hidden="true" />
       </Button>
     </TooltipTrigger>
-    <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+    <!-- AI modified: keep the announced tooltip in sync if the action changes while it is open. -->
+    <TooltipContent :aria-label="actionLabel" side="bottom" :side-offset="8" class="shell-popover">
       {{ actionLabel }}
     </TooltipContent>
   </Tooltip>

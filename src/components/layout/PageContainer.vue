@@ -13,7 +13,7 @@ const props = withDefaults(
 const layouts = {
   table: 'mx-auto flex w-full min-h-0 min-w-0 max-w-[1440px] flex-1 flex-col gap-4',
   content: 'mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4',
-  split: 'mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col gap-4 lg:flex-row',
+  split: 'mx-auto flex h-full min-h-0 min-w-0 w-full max-w-[1440px] flex-col gap-4 lg:flex-row',
 };
 </script>
 <template>

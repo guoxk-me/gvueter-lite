@@ -2,10 +2,6 @@ import { shallowRef, toRaw, watch, type Ref } from 'vue';
 import { useAppI18n } from '@/locales';
 import { readField } from './field-path';
 import type { FormField, FormCrossRule, FieldState, FieldPath } from './types';
-import { cascaderLevels } from './cascader';
-import type { TreeOptionNode, SelectOptionValue } from './types';
-import { isObjectArray, isNumberRange, isDateTimeRange } from './schema-field-values';
-import type { RuntimeFormField } from './SchemaFieldControl.vue';
 export function useSchemaFormFields<T extends object>(
   props: { active: boolean; fields: readonly FormField<T>[]; rules?: readonly FormCrossRule<T>[] },
   values: Readonly<Ref<T>>,
@@ -15,7 +11,6 @@ export function useSchemaFormFields<T extends object>(
 ) {
   const { t } = useAppI18n();
   const errors = shallowRef<Record<string, string[]>>({});
-  const arrayErrors = shallowRef<Record<string, Record<string, string[]>>>({});
   const crossErrors = shallowRef<Record<string, string[]>>({});
   const serverErrors = shallowRef<Record<string, string>>({});
   const touched = shallowRef<ReadonlySet<string>>(new Set());
@@ -90,116 +85,16 @@ export function useSchemaFormFields<T extends object>(
     }
     return targets;
   }
-  // AI modified: nested rows and top-level filters enforce the same path and interval rules.
-  function selectionErrors(
-    control: string,
-    value: unknown,
-    nodes?: readonly TreeOptionNode<SelectOptionValue>[],
-  ): string[] {
-    if (control === 'datetime-range' && isDateTimeRange(value) && value.start && value.end) {
-      const start = value.start.replace('T', ' ').padEnd(19, ':00');
-      const end = value.end.replace('T', ' ').padEnd(19, ':00');
-      if (end < start) return [t('form.datetime.invalidOrder')];
-    }
-    if (control === 'cascader' && Array.isArray(value) && value.length && nodes) {
-      const levels = cascaderLevels(nodes, value);
-      if (
-        levels.length !== value.length ||
-        levels.some((level) => !level.selected || level.selected.disabled)
-      )
-        return [t('form.cascader.incomplete')];
-    }
-    return [];
-  }
-  // AI modified: validate row controls rendered through the shared dispatcher, including child arrays.
-  async function checkArrayRows(
-    rows: readonly Record<string, unknown>[],
-    fields: readonly RuntimeFormField[],
-    before: number,
-    path = '',
-    errors: Record<string, string[]> = {},
-  ): Promise<boolean> {
-    let hasErrors = false;
-    for (const [index, row] of rows.entries()) {
-      for (const field of fields) {
-        if (
-          [field.hidden, field.disabled, field.readonly].some((state) =>
-            typeof state === 'function' ? state(row) : state,
-          )
-        )
-          continue;
-        const fieldPath = `${path}${index}.${field.name}`;
-        const value = readField(row, field.name);
-        const fieldErrors = selectionErrors(
-          field.control,
-          value,
-          field.props?.nodes as readonly TreeOptionNode<SelectOptionValue>[] | undefined,
-        );
-        if (field.control === 'field-array' && isObjectArray(value)) {
-          const nestedFields = field.props?.itemFields as readonly RuntimeFormField[];
-          if (await checkArrayRows(value, nestedFields, before, `${fieldPath}.`, errors)) {
-            fieldErrors.push(t('form.array.invalidItems'));
-          }
-        }
-        if (field.rule && !fieldErrors.length) {
-          const result = await toRaw(field.rule)['~standard'].validate(value);
-          fieldErrors.push(...(result.issues?.map((issue) => issue.message) ?? []));
-        }
-        if (!isAlive() || before !== revision()) return false;
-        if (fieldErrors.length) {
-          errors[fieldPath] = fieldErrors;
-          hasErrors = true;
-        }
-      }
-    }
-    return hasErrors;
-  }
   async function checkField(field: FormField<T>) {
     if (!participates(field)) {
       errors.value = { ...errors.value, [field.name]: [] };
-      if (arrayErrors.value[field.name]) {
-        const nextArr = { ...arrayErrors.value };
-        delete nextArr[field.name];
-        arrayErrors.value = nextArr;
-      }
       return;
     }
     const before = revision();
     const currentValue = readField(values.value, field.name);
-    const builtInErrors = selectionErrors(
-      field.control,
-      currentValue,
-      field.control === 'cascader' ? field.props.nodes : undefined,
-    );
-    if (
-      (field.control === 'number' || field.control === 'number-range') &&
-      drafts.value.has(field.name)
-    ) {
+    const builtInErrors: string[] = [];
+    if (field.control === 'number' && drafts.value.has(field.name)) {
       builtInErrors.push(t('form.number.invalid'));
-    }
-    if (field.control === 'pin-input' && drafts.value.has(field.name)) {
-      builtInErrors.push(t('form.pinInvalid'));
-    }
-    if (field.control === 'upload' && drafts.value.has(field.name)) {
-      builtInErrors.push(t('form.upload.pendingError'));
-    }
-    if (
-      field.control === 'number-range' &&
-      isNumberRange(currentValue) &&
-      currentValue.min !== null &&
-      currentValue.max !== null &&
-      currentValue.min > currentValue.max
-    ) {
-      builtInErrors.push(t('form.numberRange.invalidOrder'));
-    }
-    if (field.control === 'field-array' && isObjectArray(currentValue)) {
-      const itemErrors: Record<string, string[]> = {};
-      const itemFields = field.props.itemFields as unknown as readonly RuntimeFormField[];
-      const hasItemError = await checkArrayRows(currentValue, itemFields, before, '', itemErrors);
-      if (!isAlive() || before !== revision()) return;
-      arrayErrors.value = { ...arrayErrors.value, [field.name]: itemErrors };
-      // AI modified: row drafts already show their own error and block Save through the draft guard.
-      if (hasItemError) builtInErrors.push(t('form.array.invalidItems'));
     }
     // AI modified: schemas supplied inside reactive field configs retain non-proxy Zod internals.
     const issues =
@@ -259,7 +154,6 @@ export function useSchemaFormFields<T extends object>(
   );
   return {
     errors,
-    arrayErrors,
     crossErrors,
     serverErrors,
     touched,

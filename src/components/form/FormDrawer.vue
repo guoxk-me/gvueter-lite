@@ -134,7 +134,9 @@ defineExpose({
         <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
         <div v-else-if="loadError" class="flex flex-col gap-3">
           <p role="alert">{{ loadError }}</p>
-          <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
+          <Button type="button" variant="outline" :disabled="isLoading" @click="initialize">{{
+            t('form.retryLoad')
+          }}</Button>
         </div>
         <SchemaForm
           protect-navigation

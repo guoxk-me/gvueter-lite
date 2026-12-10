@@ -11,37 +11,23 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppI18n } from '@/locales';
-import FormArrayField from './FormArrayField.vue';
 import FormCheckboxGroupField from './FormCheckboxGroupField.vue';
 import FormNumberField from './FormNumberField.vue';
-import FormNumberRangeField from './FormNumberRangeField.vue';
 import FormPasswordField from './FormPasswordField.vue';
 import FormRadioGroupField from './FormRadioGroupField.vue';
 import FormSelectField from './FormSelectField.vue';
 import type {
-  ArrayFieldProps,
-  CascaderFieldProps,
-  DateTimeRangeValue,
   CheckboxGroupFieldProps,
   DateFieldProps,
   DateTimeFieldProps,
   FieldContext,
   NumberFieldProps,
-  NumberRangeFieldProps,
-  NumberRangeValue,
   PasswordFieldProps,
-  PinInputFieldProps,
   RadioGroupFieldProps,
-  RichTextFieldProps,
   SelectFieldProps,
   SelectOptionValue,
-  SliderFieldProps,
-  TagsInputFieldProps,
   TextareaFieldProps,
   TimeFieldProps,
-  TreeSelectFieldProps,
-  UploadedFileItem,
-  UploadFieldProps,
 } from './types';
 
 export interface RuntimeFormField {
@@ -66,15 +52,7 @@ export interface FieldControlContext<V> extends FieldContext<V> {
 
 const FormDateField = defineAsyncComponent(() => import('./FormDateField.vue'));
 const FormDateTimeField = defineAsyncComponent(() => import('./FormDateTimeField.vue'));
-const FormCascaderField = defineAsyncComponent(() => import('./FormCascaderField.vue'));
-const FormDateTimeRangeField = defineAsyncComponent(() => import('./FormDateTimeRangeField.vue'));
 const FormTimeField = defineAsyncComponent(() => import('./FormTimeField.vue'));
-const FormTreeSelectField = defineAsyncComponent(() => import('./FormTreeSelectField.vue'));
-const FormUploadField = defineAsyncComponent(() => import('./FormUploadField.vue'));
-const FormSliderField = defineAsyncComponent(() => import('./FormSliderField.vue'));
-const FormTagsInputField = defineAsyncComponent(() => import('./FormTagsInputField.vue'));
-const FormPinInputField = defineAsyncComponent(() => import('./FormPinInputField.vue'));
-const FormRichTextField = defineAsyncComponent(() => import('./FormRichTextField.vue'));
 
 const { t } = useAppI18n();
 
@@ -83,7 +61,6 @@ const props = defineProps<{
   context: FieldControlContext<unknown>;
   formValues: object;
   defaultClearable: boolean;
-  arrayErrors?: Readonly<Record<string, readonly string[]>>;
 }>();
 
 // AI modified: a removed control has no remaining local draft to validate.
@@ -209,11 +186,6 @@ function describedBy(): string | undefined {
     v-bind="field.props as NumberFieldProps | undefined"
     :context="context as FieldContext<number | null>"
   />
-  <FormSliderField
-    v-else-if="field.control === 'slider'"
-    v-bind="field.props as SliderFieldProps | undefined"
-    :context="context as FieldContext<number | null>"
-  />
   <FormRadioGroupField
     v-else-if="field.control === 'radio-group'"
     v-bind="field.props as unknown as RadioGroupFieldProps<SelectOptionValue>"
@@ -223,16 +195,6 @@ function describedBy(): string | undefined {
     v-else-if="field.control === 'checkbox-group'"
     v-bind="field.props as unknown as CheckboxGroupFieldProps<SelectOptionValue>"
     :context="context as FieldContext<readonly string[] | readonly number[]>"
-  />
-  <FormTagsInputField
-    v-else-if="field.control === 'tags-input'"
-    v-bind="field.props as TagsInputFieldProps | undefined"
-    :context="context as FieldContext<readonly string[]>"
-  />
-  <FormPinInputField
-    v-else-if="field.control === 'pin-input'"
-    v-bind="field.props as PinInputFieldProps | undefined"
-    :context="context as FieldContext<string>"
   />
   <FormSelectField
     v-else-if="field.control === 'select' || field.control === 'multi-select'"
@@ -247,31 +209,12 @@ function describedBy(): string | undefined {
       context as FieldContext<string | number | null | readonly string[] | readonly number[]>
     "
   />
-  <FormTreeSelectField
-    v-else-if="field.control === 'tree-select'"
-    v-bind="field.props as unknown as TreeSelectFieldProps<SelectOptionValue>"
-    :context="
-      context as FieldContext<string | number | null | readonly string[] | readonly number[]>
-    "
-  />
   <FormDateField
     v-else-if="field.control === 'date' || field.control === 'date-range'"
     v-bind="field.props as DateFieldProps | undefined"
     :label="field.label"
     :range="field.control === 'date-range'"
     :context="context as FieldContext<string | null>"
-  />
-  <FormCascaderField
-    v-else-if="field.control === 'cascader'"
-    :label="field.label"
-    v-bind="field.props as unknown as CascaderFieldProps<SelectOptionValue>"
-    :context="context as FieldContext<readonly string[] | readonly number[]>"
-  />
-  <FormDateTimeRangeField
-    v-else-if="field.control === 'datetime-range'"
-    :label="field.label"
-    v-bind="field.props as DateTimeFieldProps | undefined"
-    :context="context as FieldContext<DateTimeRangeValue>"
   />
   <FormTimeField
     v-else-if="field.control === 'time'"
@@ -284,42 +227,6 @@ function describedBy(): string | undefined {
     :label="field.label"
     :context="context as FieldContext<string | null>"
   />
-  <FormNumberRangeField
-    v-else-if="field.control === 'number-range'"
-    v-bind="field.props as NumberRangeFieldProps | undefined"
-    :label="field.label"
-    :context="context as FieldContext<NumberRangeValue>"
-  />
-  <FormUploadField
-    v-else-if="field.control === 'upload'"
-    v-bind="field.props as unknown as UploadFieldProps"
-    :context="context as FieldControlContext<readonly UploadedFileItem[]>"
-  />
-  <FormRichTextField
-    v-else-if="field.control === 'richtext'"
-    v-bind="field.props as RichTextFieldProps | undefined"
-    :context="context as FieldContext<string>"
-  />
-  <FormArrayField
-    v-else-if="field.control === 'field-array'"
-    v-bind="
-      field.props as unknown as Omit<ArrayFieldProps<Record<string, unknown>>, 'itemFields'> & {
-        itemFields: readonly RuntimeFormField[];
-      }
-    "
-    :item-errors="arrayErrors"
-    :context="context as FieldControlContext<readonly Record<string, unknown>[]>"
-  >
-    <template #control="{ field: rowField, context: rowContext, row, childErrors }">
-      <SchemaFieldControl
-        :field="rowField"
-        :context="rowContext"
-        :form-values="row"
-        :default-clearable="defaultClearable"
-        :array-errors="childErrors"
-      />
-    </template>
-  </FormArrayField>
   <div
     v-else-if="field.control === 'checkbox'"
     data-slot="field-checkbox-control"
@@ -345,7 +252,11 @@ function describedBy(): string | undefined {
       {{ field.props.text }}
     </Label>
   </div>
-  <div v-else data-slot="field-switch-control" class="flex items-center">
+  <div
+    v-else-if="field.control === 'switch'"
+    data-slot="field-switch-control"
+    class="flex items-center"
+  >
     <Switch
       v-bind="field.props"
       :id="context.inputId"

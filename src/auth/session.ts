@@ -111,9 +111,10 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       throw new Error(t('auth.session.storageWriteFailed'));
     }
   }
-  function accept(session: AccountSession) {
+  function accept(session: AccountSession, options?: { rememberEntry?: boolean }) {
     if (session.expiresAt <= Date.now()) throw new Error(t('auth.session.expired'));
     checkSessionStorage();
+    if (options?.rememberEntry) rememberEntrySession(session);
     account.value = session;
     status.value = 'authenticated';
     message.value = '';
@@ -193,11 +194,11 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       checkSessionStorage();
       const session = await gateway.login(credentials, request.signal);
       if (turn !== generation) return false;
-      // A deliberate new login resolves this window's pending exit, never merely opening the form.
-      if (pendingContext && readPending() === pendingContext) storage?.removeItem(logoutPendingKey);
+      // A deliberate new login resolves this window's pending exit only after the new session is accepted.
+      const priorPending = pendingContext;
+      accept(session, { rememberEntry: true });
+      if (priorPending && readPending() === priorPending) storage?.removeItem(logoutPendingKey);
       pendingContext = null;
-      accept(session);
-      rememberEntrySession(session);
       announce();
       return true;
     } catch (error) {
@@ -207,11 +208,6 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     } finally {
       if (turn === generation) isSigningIn.value = false;
     }
-  }
-  async function refreshAfterUnlock(context: string) {
-    // AI modified: a focus check already in flight may still carry the pre-unlock idle deadline.
-    if (restoration) await restoration;
-    if (identity.value?.context === context) await restore(true);
   }
   function cancelLogin() {
     if (!isSigningIn.value) return;
@@ -241,6 +237,18 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       announce();
     } catch (error) {
       if (turn !== generation) return;
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        error.code !== 'AUTH_CONTEXT_CHANGED' &&
+        error.code !== 'AUTH_CONTEXT_MISMATCH'
+      ) {
+        if (readPending() === context) storage?.removeItem(logoutPendingKey);
+        pendingContext = null;
+        status.value = 'anonymous';
+        announce();
+        return;
+      }
       status.value = 'logout-pending';
       message.value =
         error instanceof ApiError &&
@@ -277,7 +285,12 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     status.value = 'unknown';
     await restore();
   }
-  function acceptAccountUpdate(updated: AccountSession, current: AccountSession, turn: number) {
+  function acceptAccountUpdate(
+    updated: AccountSession,
+    current: AccountSession,
+    turn: number,
+    options?: { rememberEntry?: boolean },
+  ) {
     // A write started before logout or an account switch cannot establish a session.
     if (
       turn !== generation ||
@@ -291,9 +304,12 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
       controller?.abort();
       restoration = undefined;
     }
-    accept(updated);
+    accept(updated, options);
   }
   async function changePassword(input: ChangePasswordInput): Promise<AccountSession> {
+    if (isChangingPassword) {
+      throw new Error(t('auth.changePassword.submitting'));
+    }
     const current = account.value;
     if (!current || status.value !== 'authenticated') {
       throw new Error(t('auth.session.expired'));
@@ -314,8 +330,7 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
         input,
         accountRequests.signal,
       );
-      acceptAccountUpdate(updated, current, turn);
-      rememberEntrySession(updated);
+      acceptAccountUpdate(updated, current, turn, { rememberEntry: true });
       announce();
       return updated;
     } finally {
@@ -349,7 +364,6 @@ export function createSession(gateway: SessionGateway, storage?: SessionStorage)
     can,
     consumeEntrySession,
     restore,
-    refreshAfterUnlock,
     login,
     cancelLogin,
     logout,

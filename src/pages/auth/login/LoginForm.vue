@@ -1,9 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { usePendingRecovery } from './use-pending-recovery';
-import RecoverAccountDialog from './RecoverAccountDialog.vue';
-import { PinInput, PinInputGroup, PinInputSlot } from '@/components/ui/pin-input';
-import { computed, watch, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
 
 import { FieldGroup, Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
@@ -28,15 +25,6 @@ const props = defineProps<{ enterAccount: () => Promise<void> }>();
 const { t } = useAppI18n();
 const session = useSession();
 const username = shallowRef('');
-const recovery = usePendingRecovery();
-const rejectedRecoveryUser = shallowRef('');
-const isRecoveryOpen = shallowRef(false);
-const needsOtp = shallowRef(false);
-const otpDigits = shallowRef<string[]>([]);
-watch(username, () => {
-  needsOtp.value = false;
-  otpDigits.value = [];
-});
 const password = shallowRef('');
 const isPasswordVisible = shallowRef(false);
 const shouldRemember = shallowRef(false);
@@ -94,28 +82,13 @@ async function submitLogin() {
         username: username.value.trim(),
         password: password.value,
         remember: shouldRemember.value,
-        ...(needsOtp.value ? { otpCode: otpDigits.value.join('') } : {}),
       }))
     ) {
-      if (recovery.has(username.value)) recovery.set(username.value, false);
       await props.enterAccount();
     }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : t('auth.login.failedFallback');
-    if (
-      error instanceof ApiError &&
-      (error.code === 'TOTP_REQUIRED' || error.code === 'INVALID_TOTP')
-    ) {
-      needsOtp.value = true;
-      otpDigits.value = [];
-      errorMessage.value = t(
-        error.code === 'INVALID_TOTP' ? 'auth.factors.invalidOtp' : 'auth.factors.enterOtp',
-      );
-      await nextTick();
-      form.value?.querySelector<HTMLInputElement>('[data-slot="pin-input-slot"]')?.focus();
-    }
     if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
-      if (recovery.has(username.value)) rejectedRecoveryUser.value = username.value.trim();
       await nextTick();
       const input = form.value?.elements.namedItem('password');
       if (input instanceof HTMLInputElement) input.focus();
@@ -136,9 +109,15 @@ async function submitLogin() {
     @submit.prevent="submitLogin"
   >
     <div>
-      <h1 id="login-title" class="text-2xl leading-[34px] font-semibold">
-        {{ t('auth.login.title') }}
-      </h1>
+      <!-- AI modified: let the page supply preferences while login feedback keeps the full row. -->
+      <div class="flex items-center justify-between gap-3">
+        <h1 id="login-title" class="min-w-0 text-2xl leading-[34px] font-semibold">
+          {{ t('auth.login.title') }}
+        </h1>
+        <div v-if="$slots['header-actions']" class="-mr-2 flex shrink-0 items-center gap-1">
+          <slot name="header-actions" />
+        </div>
+      </div>
       <p
         class="mt-2 flex min-h-[21px] items-start gap-1.5 text-sm leading-[21px]"
         :class="errorMessage ? 'text-destructive' : 'text-muted-foreground'"
@@ -226,18 +205,6 @@ async function submitLogin() {
           {{ t('auth.login.passwordRequired') }}
         </p>
       </Field>
-      <Field v-if="needsOtp" class="gap-2">
-        <Label for="login-otp">{{ t('auth.factors.otp') }}</Label>
-        <PinInput id="login-otp" v-model="otpDigits" type="number" otp :disabled="isSubmitting">
-          <PinInputGroup
-            ><PinInputSlot
-              v-for="index in 6"
-              :key="index"
-              :index="index - 1"
-              :aria-label="t('auth.factors.otp')"
-          /></PinInputGroup>
-        </PinInput>
-      </Field>
     </FieldGroup>
     <div class="flex h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground">
       <div class="flex h-8 items-center gap-2">
@@ -273,16 +240,6 @@ async function submitLogin() {
           <Info :size="16" class="shrink-0" aria-hidden="true" />
           <div>
             <span>{{ t('auth.login.forgotPasswordHelp') }}</span>
-            <Button
-              type="button"
-              variant="link"
-              class="h-auto p-0"
-              @click="
-                isHelpOpen = false;
-                isRecoveryOpen = true;
-              "
-              >{{ t('auth.factors.useRecovery') }}</Button
-            >
           </div>
         </PopoverContent>
       </Popover>
@@ -311,35 +268,23 @@ async function submitLogin() {
       <p id="demo-accounts-label" class="text-xs text-muted-foreground">
         {{ t('auth.login.demoAccounts.label') }}
       </p>
-      <div class="grid grid-cols-2 gap-2">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button
           v-for="account in demoAccounts"
           :key="account.username"
           type="button"
           variant="outline"
           size="sm"
+          class="min-w-0"
           :disabled="isSubmitting || hasSession"
           @click="selectDemoAccount(account)"
         >
-          <span>{{ t(`auth.login.demoAccounts.${account.role}`) }}</span>
-          <span class="text-xs text-muted-foreground">{{
+          <span class="truncate">{{ t(`auth.login.demoAccounts.${account.role}`) }}</span>
+          <span class="truncate text-xs text-muted-foreground">{{
             t(`auth.login.demoAccounts.${account.scope}`)
           }}</span>
         </Button>
       </div>
     </section>
   </form>
-  <RecoverAccountDialog
-    v-model:open="isRecoveryOpen"
-    :initial-username="username"
-    :recovery="recovery"
-    :rejected-user="rejectedRecoveryUser"
-    @submitted="rejectedRecoveryUser = ''"
-    @sign-in="
-      (account) => {
-        username = account;
-        password = '';
-      }
-    "
-  />
 </template>

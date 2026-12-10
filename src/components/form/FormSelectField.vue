@@ -228,15 +228,21 @@ const showAllOption = computed(
       resolvedAllLabel.value.toLowerCase().includes(normalizedQuery.value)),
 );
 
+function focusComboboxInput() {
+  document
+    .querySelector<HTMLInputElement>(
+      `[data-combobox-popup="${CSS.escape(props.context.inputId)}"] [data-slot="combobox-input"]`,
+    )
+    ?.focus();
+}
+
 watch(isPopupOpen, async (open) => {
   if (!open || !useSearchablePopup.value) return;
   shouldRestoreFocus = false;
   searchTerm.value = '';
   isComposing.value = false;
   await nextTick();
-  document
-    .querySelector<HTMLInputElement>('[data-combobox-popup] [data-slot="combobox-input"]')
-    ?.focus();
+  focusComboboxInput();
 });
 
 function openSearchPopover() {
@@ -368,7 +374,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        data-combobox-popup
+        :data-combobox-popup="context.inputId"
         align="start"
         :collision-padding="8"
         class="shell-theme shell-popover w-[max(var(--reka-popover-trigger-width),13rem)] max-w-[calc(100vw-16px)] gap-0 p-0"
@@ -399,7 +405,10 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
               size="icon"
               class="size-6 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
               :aria-label="t('common.clear')"
-              @click="searchTerm = ''"
+              @click="
+                searchTerm = '';
+                focusComboboxInput();
+              "
             >
               <X class="size-3.5" aria-hidden="true" />
             </Button>

@@ -1,17 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
-import {
-  ArrowDown,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUp,
-  GripVertical,
-  Lock,
-  Maximize2,
-  Minimize2,
-  Minus,
-  SlidersHorizontal,
-} from '@lucide/vue';
+import { Maximize2, Minimize2, Minus, SlidersHorizontal } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -51,16 +40,13 @@ const props = withDefaults(
 const emit = defineEmits<{
   visibility: [id: string, visible: boolean];
   visibilityAll: [visible: boolean];
-  move: [id: string, target: string];
   width: [id: string, width?: number];
-  fixed: [id: string, fixed?: 'left' | 'right' | 'none'];
   density: [density: TableDensity];
   toggleSearch: [];
   toggleFullscreen: [];
   reset: [];
 }>();
 const isOpen = shallowRef(false);
-const dragging = shallowRef('');
 const searchQuery = shallowRef('');
 const densityOptions = computed<readonly { value: TableDensity; label: string }[]>(() => [
   { value: 'compact', label: t('table.columns.densityCompact') },
@@ -80,39 +66,17 @@ const allOptionalChecked = computed<boolean | 'indeterminate'>(() => {
 const filteredColumns = computed(() => {
   const keyword = searchQuery.value.trim().toLowerCase();
   if (!keyword) return props.columns;
-  return props.columns.filter(
-    (column) =>
-      column.title.toLowerCase().includes(keyword) || column.group.toLowerCase().includes(keyword),
-  );
+  return props.columns.filter((column) => column.title.toLowerCase().includes(keyword));
 });
 const hasActiveIndicator = computed(
   () => props.hasOverrides || (props.hasSearch && !props.searchVisible),
 );
-const pinnedTotalWidth = computed(() =>
-  props.columns
-    .filter((column) => column.isVisible && Boolean(column.fixed))
-    .reduce((sum, column) => sum + (column.width ?? 160), 0),
-);
-const pinnedColumnCount = computed(
-  () => props.columns.filter((column) => column.isVisible && Boolean(column.fixed)).length,
-);
-function adjacent(column: ColumnSetting, step: number) {
-  return column.peers[column.peers.indexOf(column.id) + step];
-}
-function shift(column: ColumnSetting, step: number) {
-  const target = adjacent(column, step);
-  if (target) emit('move', column.id, target);
-}
-function toggleFixed(column: ColumnSetting, side: 'left' | 'right') {
-  emit('fixed', column.id, column.fixed === side ? 'none' : side);
-}
 function commitWidth(column: ColumnSetting, event: Event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
   if (input.validity.badInput) input.value = column.width?.toString() ?? '';
   else if (!input.value) {
-    const fallbackWidth =
-      column.defaultWidth ?? (column.fixed ? Math.max(160, column.minWidth) : undefined);
+    const fallbackWidth = column.defaultWidth;
     input.value = fallbackWidth?.toString() ?? '';
     emit('width', column.id);
   } else {
@@ -135,7 +99,6 @@ function handleToggleFullscreen() {
     v-model:open="isOpen"
     @update:open="
       (open) => {
-        dragging = '';
         // AI modified: keep the filtered list visible through its closing transition.
         if (open) searchQuery = '';
       }
@@ -263,51 +226,12 @@ function handleToggleFullscreen() {
             @update:model-value="searchQuery = String($event)"
           />
         </div>
-        <p
-          v-if="pinnedColumnCount >= 3 || pinnedTotalWidth > 640"
-          role="status"
-          class="border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-300"
-        >
-          {{
-            t('table.columns.pinnedWarning', {
-              count: pinnedColumnCount,
-              width: pinnedTotalWidth,
-            })
-          }}
-        </p>
         <ul class="min-h-0 overflow-y-auto px-3" :aria-label="t('table.columns.listLabel')">
           <li
             v-for="column in filteredColumns"
             :key="column.id"
             class="flex flex-wrap items-center gap-1 border-b py-1.5 last:border-0"
-            :class="dragging === column.id && 'opacity-60'"
-            @dragover="column.peers.includes(dragging) && $event.preventDefault()"
-            @drop.prevent="
-              emit('move', dragging, column.id);
-              dragging = '';
-            "
           >
-            <!-- AI modified: arrow buttons provide the same ordering on touchscreens and keyboards as dragging. -->
-            <span
-              class="hidden w-5 sm:inline-flex"
-              :draggable="column.peers.length > 1"
-              @dragstart="
-                dragging = column.id;
-                $event.dataTransfer?.setData('text/plain', column.id);
-              "
-              @dragend="dragging = ''"
-            >
-              <GripVertical
-                v-if="column.peers.length > 1"
-                class="size-4 cursor-grab text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Lock
-                v-else-if="column.lockReason"
-                class="size-3.5 text-muted-foreground/70"
-                aria-hidden="true"
-              />
-            </span>
             <Label class="flex min-h-11 min-w-24 flex-1 items-center gap-2">
               <Checkbox
                 :model-value="column.isVisible"
@@ -316,95 +240,21 @@ function handleToggleFullscreen() {
                 @update:model-value="emit('visibility', column.id, $event === true)"
               />
               <span class="min-w-0 break-words">
-                <small v-if="column.group" class="block text-muted-foreground">{{
-                  column.group
-                }}</small>
                 {{ column.title }}
-                <small v-if="column.lockReason" class="ml-1 text-[11px] text-muted-foreground">{{
-                  column.lockReason
-                }}</small>
-                <span
-                  v-if="column.fixed"
-                  class="ml-1 inline-flex items-center rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground"
-                  >{{
-                    column.fixed === 'left'
-                      ? t('table.columns.pinnedLeftBadge')
-                      : t('table.columns.pinnedRightBadge')
-                  }}</span
-                >
               </span>
             </Label>
-            <div
-              v-if="column.canPinLeft || column.canPinRight"
-              class="inline-flex items-center gap-0.5"
-              role="group"
-              :aria-label="t('table.columns.pinGroupLabel', { title: column.title })"
-            >
-              <Button
-                v-if="column.canPinLeft"
-                type="button"
-                size="icon"
-                variant="ghost"
-                class="size-11 md:size-8"
-                :class="
-                  column.fixed === 'left'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground'
-                "
-                :aria-pressed="column.fixed === 'left'"
-                :aria-label="
-                  column.fixed === 'left'
-                    ? t('table.columns.unpinLeftColumn', { title: column.title })
-                    : t('table.columns.pinLeftColumn', { title: column.title })
-                "
-                :title="
-                  column.fixed === 'left'
-                    ? t('table.content.unpinLeft')
-                    : t('table.content.pinLeft')
-                "
-                @click="toggleFixed(column, 'left')"
-              >
-                <ArrowLeftToLine class="size-3.5" aria-hidden="true" />
-              </Button>
-              <Button
-                v-if="column.canPinRight"
-                type="button"
-                size="icon"
-                variant="ghost"
-                class="size-11 md:size-8"
-                :class="
-                  column.fixed === 'right'
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground'
-                "
-                :aria-pressed="column.fixed === 'right'"
-                :aria-label="
-                  column.fixed === 'right'
-                    ? t('table.columns.unpinRightColumn', { title: column.title })
-                    : t('table.columns.pinRightColumn', { title: column.title })
-                "
-                :title="
-                  column.fixed === 'right'
-                    ? t('table.content.unpinRight')
-                    : t('table.content.pinRight')
-                "
-                @click="toggleFixed(column, 'right')"
-              >
-                <ArrowRightToLine class="size-3.5" aria-hidden="true" />
-              </Button>
-            </div>
             <Input
-              class="h-11 w-16 md:h-8"
+              class="h-11 w-20 md:h-8"
               type="number"
               :min="column.minWidth"
-              :max="MAX_STORED_COLUMN_WIDTH"
+              :max="column.maxWidth ?? MAX_STORED_COLUMN_WIDTH"
               step="1"
               inputmode="numeric"
               :placeholder="t('common.auto')"
               :title="
                 t('table.columns.widthRangeTitle', {
                   min: column.minWidth,
-                  max: MAX_STORED_COLUMN_WIDTH,
+                  max: column.maxWidth ?? MAX_STORED_COLUMN_WIDTH,
                 })
               "
               :aria-label="t('table.columns.widthInputLabel', { title: column.title })"
@@ -412,21 +262,6 @@ function handleToggleFullscreen() {
               @change="commitWidth(column, $event)"
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
             />
-            <Button
-              v-for="step in [-1, 1]"
-              :key="step"
-              size="icon"
-              variant="ghost"
-              class="size-11 md:size-8"
-              :disabled="!adjacent(column, step)"
-              :aria-label="
-                step < 0
-                  ? t('table.columns.moveUp', { title: column.title })
-                  : t('table.columns.moveDown', { title: column.title })
-              "
-              @click="shift(column, step)"
-              ><component :is="step < 0 ? ArrowUp : ArrowDown" aria-hidden="true"
-            /></Button>
           </li>
           <li
             v-if="!filteredColumns.length"

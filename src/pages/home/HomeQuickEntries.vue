@@ -4,13 +4,13 @@ export interface QuickEntry {
   to: string;
   titleKey: string;
   descriptionKey?: string;
-  icon: 'form' | 'table' | 'users' | 'roles' | 'components';
+  icon: 'users' | 'roles' | 'profile';
   permission?: RoutePermission;
 }
 </script>
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
-import { ArrowUpRight, Blocks, FileText, ShieldCheck, Table2, UsersRound } from '@lucide/vue';
+import { ArrowUpRight, ShieldCheck, UserRound, UsersRound } from '@lucide/vue';
 import { useAppI18n } from '@/locales';
 defineProps<{ entries: readonly QuickEntry[] }>();
 const { t } = useAppI18n();
@@ -44,9 +44,7 @@ const { t } = useAppI18n();
         >
           <UsersRound v-if="item.icon === 'users'" :size="17" aria-hidden="true" />
           <ShieldCheck v-else-if="item.icon === 'roles'" :size="17" aria-hidden="true" />
-          <Table2 v-else-if="item.icon === 'table'" :size="17" aria-hidden="true" />
-          <Blocks v-else-if="item.icon === 'components'" :size="17" aria-hidden="true" />
-          <FileText v-else :size="17" aria-hidden="true" />
+          <UserRound v-else :size="17" aria-hidden="true" />
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center justify-between gap-2">

@@ -1,6 +1,6 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { reportClientError } from './composables/use-error-reporter';
-import { type App as VueApp, computed, createApp, shallowRef } from 'vue';
+import { type App as VueApp, computed, createApp } from 'vue';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { toast } from 'vue-sonner';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
@@ -14,7 +14,6 @@ import {
 import { configureApiAuthBridge } from './api/client';
 import { createRealSessionGateway } from './api/auth';
 import { routeProgressKey, trackRouteProgress } from './router/navigation-progress';
-import { useScreenLock, screenLockKey } from './layouts/use-screen-lock';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -23,9 +22,6 @@ import {
 import { i18n, t } from './locales';
 import './styles/main.css';
 import 'vue-sonner/style.css';
-import { resolveModelContext } from './composables/webmcp/adapter';
-import { webMcpRuntimeKey } from './composables/webmcp/use-webmcp-tool';
-import type { WebMcpRuntime } from './composables/webmcp/runtime';
 import { createAppRouter } from './router';
 
 // AI modified: initialize display preferences early so locale and color mode apply before mount.
@@ -73,23 +69,14 @@ async function start() {
     notify: (message, tone = 'error') => toast[tone](message),
   });
   const { default: App } = await import('./App.vue');
-  // AI modified: resolve direct URLs before mounting so navigation never flashes the wrong page.
+  // AI modified: mount with SessionStatus gated while initial session restore and route guards resolve.
   const router = createAppRouter();
   const progress = trackRouteProgress(router);
-  const screenLock = useScreenLock(
-    computed(() => session.account.value?.authContext),
-    session.status,
-  );
-  installSessionNavigation(router, session, screenLock.locked);
-  const webMcp = shallowRef<WebMcpRuntime | null>(null);
-  const app = createApp(App, { hasPublicSettings: gateway !== unavailableSessionGateway })
-    .provide(
-      webMcpRuntimeKey,
-      computed(() => (screenLock.locked.value ? null : webMcp.value)),
-    )
+  // AI modified: Lite mounts the RBAC shell after session-bound navigation is ready.
+  installSessionNavigation(router, session);
+  const app = createApp(App)
     .provide(displayPreferencesKeySymbol, preferences)
     .provide(routeProgressKey, progress)
-    .provide(screenLockKey, screenLock)
     .provide(sessionKey, session)
     .provide(queryRuntimeKey, runtime)
     .use(i18n)
@@ -98,33 +85,6 @@ async function start() {
   installGlobalErrorHandlers(app, router);
   app.mount('#app');
   installSessionListeners(session);
-  // AI modified: load tool schemas only when a browser host is available.
-  const host = import.meta.env.VITE_WEBMCP_ENABLED !== 'false' && resolveModelContext();
-  if (host) {
-    let isUnmounted = false;
-    let stopTools: (() => void) | undefined;
-    app.onUnmount(() => {
-      isUnmounted = true;
-      stopTools?.();
-      webMcp.value?.dispose();
-      webMcp.value = null;
-    });
-    void Promise.all([import('./features/webmcp'), router.isReady()])
-      .then(([{ createWebMcpRuntime, installWebMcp }]) => {
-        if (isUnmounted) return;
-        const tools = createWebMcpRuntime(host);
-        stopTools = installWebMcp({
-          webMcp: tools,
-          session,
-          router,
-          queryRuntime: runtime,
-          preferences,
-          locked: screenLock.locked,
-        });
-        webMcp.value = tools;
-      })
-      .catch((error: unknown) => reportClientError(error, 'webmcp.install'));
-  }
 }
 
 function installGlobalErrorHandlers(app: VueApp, router: ReturnType<typeof createAppRouter>) {
@@ -158,7 +118,7 @@ function installGlobalErrorHandlers(app: VueApp, router: ReturnType<typeof creat
 
 function installSessionListeners(session: Session) {
   window.addEventListener('storage', (event) => {
-    if (event.key === sessionEventKey) session.changedElsewhere();
+    if (event.key === sessionEventKey || event.key === null) session.changedElsewhere();
   });
   const verifySession = () => {
     if (document.visibilityState === 'visible' && session.status.value === 'authenticated')

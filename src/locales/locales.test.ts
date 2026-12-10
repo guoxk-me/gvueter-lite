@@ -21,13 +21,8 @@ test('migrated namespaces remain available at their public lookup paths', () => 
   const paths = messagePaths(zhCN);
   for (const prefix of [
     'shell.tools',
-    'shell.screenLock',
-    'pages.system.scope',
-    'pages.system.loginSecurity',
-    'pages.system.monitor',
-    'pages.components.detail',
-    'pages.components.charts',
-    'common.managementFeedback',
+    'pages.system.users',
+    'pages.system.roles',
     'common.moduleActions',
   ]) {
     expect(

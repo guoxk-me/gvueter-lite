@@ -16,14 +16,15 @@ const router = useRouter();
       <FileQuestionMark aria-hidden="true" class="size-6 text-muted-foreground" />
     </div>
     <Badge variant="outline">404</Badge>
-    <p class="my-3 text-sm text-muted-foreground">{{ t('nav.notFoundDescription') }}</p>
+    <h2 class="my-2 text-lg font-semibold">{{ t('nav.notFound') }}</h2>
+    <p class="text-sm text-muted-foreground">{{ t('nav.notFoundDescription') }}</p>
     <div class="mt-3 flex justify-center sm:mt-5 gap-2">
       <Button
         v-if="router.options.history.state.back"
         class="h-11 md:h-9"
         variant="outline"
         @click="router.back()"
-        >{{ t('pages.components.detail.back') }}</Button
+        >{{ t('nav.back') }}</Button
       ><Button as-child class="h-11 md:h-9"
         ><RouterLink to="/">{{ t('nav.backHome') }}</RouterLink></Button
       >

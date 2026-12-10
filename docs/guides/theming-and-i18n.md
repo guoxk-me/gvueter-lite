@@ -1,6 +1,6 @@
 # 品牌、主题与语言
 
-使用快速开始中的 `init:project --dry-run` 查看品牌替换清单，再执行 `--apply`。默认名称与版本来自同一份 JSON；实例级设置可通过系统设置更改。部署自己的演示站时，同步调整 HTML 中的站点 URL、分享标题和预览图地址。[品牌默认值](../../src/config/brand-defaults.json) · [初始化说明](getting-started.md)
+使用快速开始中的 `init:project --dry-run` 查看品牌替换清单，再执行 `--apply`。默认名称与版本来自同一份 JSON。部署自己的演示站时，同步调整 HTML 中的站点 URL、分享标题和预览图地址。[品牌默认值](../../src/config/brand-defaults.json) · [初始化说明](getting-started.md)
 
 显示偏好支持 neutral、blue、emerald、violet、amber、rose 六种配色，以及舒适和紧凑密度。组件使用语义颜色变量。新增配色时同时更新偏好允许值、偏好面板选项、浅色与深色 CSS 变量，以及 HTML 中首屏恢复的允许值。刷新页面并核对首次绘制。[偏好状态](../../src/composables/use-display-preferences.ts) · [样式](../../src/styles/main.css) · [启动页面](../../index.html)
 

@@ -6,7 +6,10 @@ const directory = process.argv[2] ?? 'dist';
 const html = readFileSync(join(directory, 'index.html'), 'utf8');
 const manifest = JSON.parse(readFileSync(join(directory, '.vite/manifest.json'), 'utf8'));
 const initial = new Set(
-  Array.from(html.matchAll(/(?:src|href)="\/?(assets\/[^"]+\.(?:js|css))"/g), (match) => match[1]),
+  Array.from(
+    html.matchAll(/(?:src|href)="[^"]*?(assets\/[^"]+\.(?:js|css))"/g),
+    (match) => match[1],
+  ),
 );
 if (![...initial].some((file) => file.endsWith('.js'))) throw Error('Missing HTML entry scripts');
 
@@ -39,16 +42,16 @@ function measure(label, entries, limitKiB) {
       limitKiB +
       ', CSS ' +
       (css / 1024).toFixed(1) +
-      ' KiB / 28',
+      ' KiB / 24',
   );
-  if (js > limitKiB * 1024 || css > 28 * 1024) process.exitCode = 1;
+  if (js > limitKiB * 1024 || css > 24 * 1024) process.exitCode = 1;
 }
 for (const locale of ['zh-CN', 'en-US']) {
   const messages = 'src/locales/' + locale + '.ts';
-  measure('Login ' + locale, [messages, 'src/pages/auth/login/LoginPage.vue'], 270);
+  measure('Login ' + locale, [messages, 'src/pages/auth/login/LoginPage.vue'], 235);
   measure(
     'Home ' + locale,
     [messages, 'src/layouts/AdminLayout.vue', 'src/pages/home/HomePage.vue'],
-    400,
+    280,
   );
 }

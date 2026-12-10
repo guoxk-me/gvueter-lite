@@ -118,12 +118,14 @@ defineExpose({
       >
       <!-- AI modified: scroll long editors inside the viewport while preserving header and cancel access. -->
       <div
-        class="flex min-h-0 flex-col gap-4 overflow-y-auto px-1 [&_[data-slot=form-actions]]:sticky [&_[data-slot=form-actions]]:bottom-0 [&_[data-slot=form-actions]]:z-10 [&_[data-slot=form-actions]]:bg-background [&_[data-slot=form-actions]]:py-2"
+        class="flex min-h-0 flex-col gap-4 overflow-y-auto px-1 [&_[data-slot=form-actions]]:sticky [&_[data-slot=form-actions]]:bottom-0 [&_[data-slot=form-actions]]:z-10 [&_[data-slot=form-actions]]:bg-popover [&_[data-slot=form-actions]]:py-2"
       >
         <p v-if="isLoading" role="status">{{ t('form.loading') }}</p>
         <div v-else-if="loadError" class="flex flex-col gap-3">
           <p role="alert">{{ loadError }}</p>
-          <Button variant="outline" @click="initialize">{{ t('form.retryLoad') }}</Button>
+          <Button type="button" variant="outline" :disabled="isLoading" @click="initialize">{{
+            t('form.retryLoad')
+          }}</Button>
         </div>
         <SchemaForm
           protect-navigation

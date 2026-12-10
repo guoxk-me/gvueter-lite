@@ -93,10 +93,10 @@ export default {
       to: { path: '(^|/)tests/|\\.test\\.ts$' },
     },
     {
-      // AI modified: mocks have two explicit dev-only import points; shared code cannot use them.
+      // AI modified: mocks have a single explicit dev-only import point; shared code cannot use them.
       name: 'mock-entry-only',
       severity: 'error',
-      from: { pathNot: '^src/(mocks/|main\\.ts$|pages/system/contacts/ContactsPage\\.vue$)' },
+      from: { pathNot: '^src/(mocks/|main\\.ts$)' },
       to: { path: '^src/mocks/' },
     },
   ],

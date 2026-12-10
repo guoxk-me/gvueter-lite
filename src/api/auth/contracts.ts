@@ -32,19 +32,7 @@ export const sessionSchema = z.object({
 });
 export type AccountSession = z.infer<typeof sessionSchema>;
 
-export const accountFactorsSchema = z.object({
-  enabled: z.boolean(),
-  hasRecoveryCode: z.boolean(),
-  canEnroll: z.boolean(),
-});
-export const factorChangeSchema = accountFactorsSchema.omit({ canEnroll: true }).extend({
-  recoveryCode: z.string().optional(),
-});
-export const recoveredAccountSchema = z.object({ recovered: z.literal(true) });
-export type AuthenticatorChange = { action: 'enable'; secret: string } | { action: 'disable' };
-
 export interface LoginCredentials {
-  otpCode?: string;
   username: string;
   password: string;
   remember: boolean;
@@ -61,27 +49,6 @@ export interface UpdateProfileInput {
   avatarUrl?: string | null;
 }
 
-export const authSessionSummarySchema = z.object({
-  id: z.string().min(1),
-  remember: z.boolean(),
-  current: z.boolean(),
-  userAgent: z.string(),
-  ipAddress: z.string(),
-  lastActiveAt: z.string(),
-  idleExpiresAt: z.string(),
-  absoluteExpiresAt: z.string(),
-  createdAt: z.string(),
-});
-
-export type AuthSessionSummary = z.infer<typeof authSessionSummarySchema>;
-
-export const authSessionListSchema = z.object({
-  records: z.array(authSessionSummarySchema),
-  total: z.number().int().nonnegative(),
-});
-
-export type AuthSessionList = z.infer<typeof authSessionListSchema>;
-
 export interface SessionGateway {
   restore(signal: AbortSignal): Promise<AccountSession | null>;
   login(credentials: LoginCredentials, signal: AbortSignal): Promise<AccountSession>;
@@ -97,6 +64,3 @@ export interface SessionGateway {
     signal?: AbortSignal,
   ): Promise<AccountSession>;
 }
-
-// AI modified: only explicit verification may release a local screen lock.
-export const verifiedPasswordSchema = z.object({ verified: z.literal(true) });

@@ -1,37 +1,18 @@
 <script setup lang="ts">
 import { useChangePasswordForm } from '@/features/auth/use-change-password-form';
-import AvatarCropDialog from './AvatarCropDialog.vue';
-import { useTabModal } from '@/composables/use-tab-lifecycle';
-import ProfileActivityTab from './ProfileActivityTab.vue';
-import AccountFactorsPanel from './AccountFactorsPanel.vue';
-import ProfileDevicesTab from './ProfileDevicesTab.vue';
 import { PageContainer } from '@/components/layout';
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { z } from 'zod';
 import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
-import {
-  Activity,
-  Building2,
-  KeyRound,
-  Mail,
-  MonitorSmartphone,
-  ShieldCheck,
-  Trash2,
-  UserPen,
-  UserRound,
-} from '@lucide/vue';
+import { KeyRound, Mail, ShieldCheck, UserPen, UserRound } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { FileUploadTrigger } from '@/components/ui/file-upload';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
 import { SchemaForm, type FormHandle, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
 import { useSession } from '@/auth/session';
-import { useQueryRuntime } from '@/query/runtime';
-import { uploadStoredFile } from '@/api/files';
 
 interface ProfileFormValues {
   displayName: string;
@@ -40,33 +21,24 @@ interface ProfileFormValues {
 
 const { t } = useAppI18n();
 const session = useSession();
-const runtime = useQueryRuntime();
 
 const user = computed(() => session.account.value?.user ?? null);
-const authContextKey = computed(() => runtime.identity.value?.context ?? '');
 const route = useRoute();
 const router = useRouter();
 const sections = [
   { tab: 'basic', icon: UserPen },
   { tab: 'security', icon: KeyRound },
-  { tab: 'devices', icon: MonitorSmartphone },
-  { tab: 'activity', icon: Activity },
 ] as const;
 const activeTab = computed(
   () => sections.find((section) => section.tab === route.query.tab)?.tab ?? 'basic',
 );
 const passwordFormKey = shallowRef(0);
 const editor = useTemplateRef<FormHandle>('editor');
-const factorPanel = useTemplateRef('factorPanel');
 const discardSection = useTemplateRef('discardSection');
 // AI modified: route shortcuts and keyboard tabs share the same protection for in-flight and unsaved edits.
 onBeforeRouteUpdate(async (to) => {
   const next = sections.find((section) => section.tab === to.query.tab)?.tab ?? 'basic';
   if (next === activeTab.value) return true;
-  if (factorPanel.value?.leaveBlockReason) {
-    toast.info(factorPanel.value.leaveBlockReason);
-    return false;
-  }
   if (editor.value?.isSubmitting) return false;
   return !editor.value?.isDirty || (await discardSection.value?.ask()) === true;
 });
@@ -78,11 +50,6 @@ function selectSection(requested: unknown) {
     hash: route.hash,
   });
 }
-const isUploadingAvatar = shallowRef(false);
-const isCroppingAvatar = shallowRef(false);
-const avatarOwner = shallowRef('');
-const chosenAvatar = shallowRef<File>();
-useTabModal(isCroppingAvatar);
 
 const profileInitialValues = computed<ProfileFormValues>(() => ({
   displayName: user.value?.displayName ?? '',
@@ -135,59 +102,6 @@ const effectivePermissionLabels = computed(() => {
   return user.value.permissions.map((grant) => `${grant.action}:${grant.subject}`);
 });
 
-const avatarMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-function handleAvatarSelected(files: File[]) {
-  const file = files[0];
-  if (!file || !user.value || isUploadingAvatar.value) return;
-  // Drag-and-drop bypasses the file input's accept filter.
-  if (!avatarMimeTypes.includes(file.type)) {
-    toast.error(t('pages.profile.avatarHint'));
-    return;
-  }
-  avatarOwner.value = authContextKey.value;
-  chosenAvatar.value = file;
-  isCroppingAvatar.value = true;
-}
-async function uploadCroppedAvatar(file: File) {
-  const uploadContext = avatarOwner.value;
-  if (!uploadContext || uploadContext !== authContextKey.value || !user.value)
-    throw Error(t('pages.profile.avatarUploadFailed'));
-  isUploadingAvatar.value = true;
-  try {
-    const uploaded = await uploadStoredFile(file, {
-      category: 'avatar',
-      authContext: uploadContext,
-    });
-    if (!uploadContext || authContextKey.value !== uploadContext || !user.value) return;
-    await session.updateProfile({
-      displayName: user.value.displayName,
-      email: user.value.email,
-      avatarUrl: uploaded.url,
-    });
-    toast.success(t('pages.profile.avatarUploadSuccess'));
-  } finally {
-    isUploadingAvatar.value = false;
-  }
-}
-
-async function handleRemoveAvatar() {
-  if (!user.value || !user.value.avatarUrl || isUploadingAvatar.value) return;
-  isUploadingAvatar.value = true;
-  try {
-    await session.updateProfile({
-      displayName: user.value.displayName,
-      email: user.value.email,
-      avatarUrl: null,
-    });
-    toast.success(t('pages.profile.avatarRemoved'));
-  } catch {
-    toast.error(t('pages.profile.avatarRemoveFailed'));
-  } finally {
-    isUploadingAvatar.value = false;
-  }
-}
-
 async function handleSubmitProfile(values: ProfileFormValues) {
   await session.updateProfile({
     displayName: values.displayName.trim(),
@@ -200,13 +114,6 @@ async function handleSubmitProfile(values: ProfileFormValues) {
 <template>
   <PageContainer layout="content" as="div" class="min-h-0 max-w-[1280px] flex-1 gap-6 lg:flex-row">
     <DiscardDialog ref="discardSection" />
-    <AvatarCropDialog
-      :open="isCroppingAvatar"
-      :file="chosenAvatar"
-      :upload="uploadCroppedAvatar"
-      @close="isCroppingAvatar = false"
-      @closed="!isCroppingAvatar && (chosenAvatar = undefined)"
-    />
     <!-- Left Identity & Permissions Card -->
     <aside class="flex w-full shrink-0 flex-col gap-4 lg:w-80">
       <div class="rounded-xl border border-border/60 bg-card p-5">
@@ -227,42 +134,11 @@ async function handleSubmitProfile(values: ProfileFormValues) {
           <h2 class="mt-3 text-base font-semibold text-foreground">{{ user?.displayName }}</h2>
           <p class="font-mono text-xs text-muted-foreground">@{{ user?.username }}</p>
 
-          <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-            <Badge variant="default">{{ user?.roleName }}</Badge
-            ><Badge variant="outline">{{
-              t('pages.system.scope.' + (user?.dataScope ?? 'all'))
-            }}</Badge>
-            <Badge v-if="user?.departmentName" variant="secondary" class="gap-1">
-              <Building2 class="size-3" aria-hidden="true" />
-              <span>{{ user.departmentName }}</span>
-            </Badge>
-          </div>
-
-          <div class="mt-4 w-full space-y-2">
-            <FileUploadTrigger
-              :accept="avatarMimeTypes.join(',')"
-              :multiple="false"
-              :disabled="isUploadingAvatar"
-              :label="
-                isUploadingAvatar
-                  ? t('pages.profile.uploadingAvatar')
-                  : t('pages.profile.uploadAvatar')
-              "
-              :hint="t('pages.profile.avatarHint')"
-              class="py-3"
-              @files-selected="handleAvatarSelected"
-            />
-            <Button
-              v-if="user?.avatarUrl"
-              variant="ghost"
-              size="sm"
-              class="h-8 w-full gap-1.5 text-xs text-muted-foreground hover:text-destructive"
-              :disabled="isUploadingAvatar"
-              @click="handleRemoveAvatar"
-            >
-              <Trash2 class="size-3.5" aria-hidden="true" />
-              <span>{{ t('pages.profile.removeAvatar') }}</span>
-            </Button>
+          <div
+            v-if="user?.roleName"
+            class="mt-3 flex flex-wrap items-center justify-center gap-1.5"
+          >
+            <Badge variant="default">{{ user.roleName }}</Badge>
           </div>
         </div>
 
@@ -275,15 +151,6 @@ async function handleSubmitProfile(values: ProfileFormValues) {
               <span>{{ t('auth.profile.email') }}</span>
             </span>
             <span class="truncate font-medium text-foreground">{{ user?.email || '—' }}</span>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <span class="flex items-center gap-1.5 text-muted-foreground">
-              <Building2 class="size-3.5" aria-hidden="true" />
-              <span>{{ t('pages.profile.department') }}</span>
-            </span>
-            <span class="truncate font-medium text-foreground">
-              {{ user?.departmentName || t('pages.profile.noDepartment') }}
-            </span>
           </div>
         </div>
 
@@ -321,8 +188,8 @@ async function handleSubmitProfile(values: ProfileFormValues) {
             v-for="section in sections"
             :key="section.tab"
             :value="section.tab"
-            :disabled="editor?.isSubmitting || !!factorPanel?.leaveBlockReason"
-            class="h-8 gap-1.5 font-medium hover:bg-accent"
+            :disabled="editor?.isSubmitting"
+            class="min-h-10 gap-1.5 font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground data-[state=active]:bg-accent data-[state=active]:text-accent-foreground md:min-h-0 md:h-8"
           >
             <component :is="section.icon" class="size-4" aria-hidden="true" />
             {{ t('pages.profile.tabs.' + section.tab) }}
@@ -365,18 +232,6 @@ async function handleSubmitProfile(values: ProfileFormValues) {
             :initial-values="passwordInitialValues"
             :submit="submitPassword"
           />
-          <Separator />
-          <AccountFactorsPanel ref="factorPanel" :key="authContextKey" />
-        </TabsContent>
-
-        <!-- Tab 3: Online Devices -->
-        <TabsContent value="devices" class="space-y-4">
-          <ProfileDevicesTab />
-        </TabsContent>
-
-        <!-- Tab 4: Personal Security Activity -->
-        <TabsContent value="activity" class="space-y-4">
-          <ProfileActivityTab />
         </TabsContent>
       </Tabs>
     </section>

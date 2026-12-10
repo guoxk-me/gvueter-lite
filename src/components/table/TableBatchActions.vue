@@ -92,9 +92,7 @@ async function confirm() {
         {{ t('table.batch.selectedCount', { count: selected.length })
         }}<span class="sr-only md:not-sr-only">{{
           t('table.batch.scopeSuffix', {
-            scope: paginated
-              ? t('table.batch.scopeCurrentPage')
-              : t('table.batch.scopeLoadedNodes'),
+            scope: paginated ? t('table.batch.scopeCurrentPage') : t('table.batch.scopeLoadedRows'),
           })
         }}</span>
       </p>

@@ -48,7 +48,7 @@ apiClient.interceptors.response.use(
           : undefined;
       if (status === 409 && (code === 'AUTH_CONTEXT_MISMATCH' || code === 'AUTH_CONTEXT_CHANGED')) {
         activeBridge?.onAuthContextMismatch?.();
-      } else if (status === 401 && code === 'UNAUTHORIZED') {
+      } else if (status === 401 && code !== 'INVALID_CREDENTIALS') {
         (activeBridge?.onUnauthorized ?? activeBridge?.onAccessDenied)?.();
       } else if (status === 403 && code === 'FORBIDDEN') {
         activeBridge?.onAccessDenied?.();

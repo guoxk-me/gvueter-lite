@@ -4,7 +4,7 @@ import { Download } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAppI18n } from '@/locales';
-import { downloadTableCsv, downloadTableWorkbook } from './table-csv';
+import { downloadTableCsv } from './table-csv';
 import type { DataTableColumn } from './types';
 
 const props = defineProps<{
@@ -27,7 +27,6 @@ const props = defineProps<{
   ) => Promise<readonly T[]>;
 }>();
 const { t } = useAppI18n();
-const fileType = shallowRef<'csv' | 'xlsx'>('csv');
 const isOpen = shallowRef(false);
 const isExporting = shallowRef(false);
 const exportProgress = shallowRef<{
@@ -39,7 +38,9 @@ const exportProgress = shallowRef<{
 const error = shallowRef('');
 let active: AbortController | undefined;
 const hasFields = computed(() =>
-  props.columns.some((column) => column.field || column.read || column.exportValue),
+  props.columns.some(
+    (column) => column.exportable !== false && (column.field || column.read || column.exportValue),
+  ),
 );
 function cancel() {
   active?.abort();
@@ -73,11 +74,7 @@ async function exportRows(scope: 'current' | 'selected' | 'all') {
             })
           : props.records;
     if (run.signal.aborted) return;
-    const filename = `${props.tableId}-${scopeLabel}`;
-    if (fileType.value === 'xlsx')
-      await downloadTableWorkbook(filename, columns, records, run.signal);
-    else downloadTableCsv(filename, columns, records);
-    if (run.signal.aborted) return;
+    downloadTableCsv(`${props.tableId}-${scopeLabel}`, columns, records);
     isOpen.value = false;
   } catch (cause) {
     if (!run.signal.aborted)
@@ -120,18 +117,6 @@ async function exportRows(scope: 'current' | 'selected' | 'all') {
       :collision-padding="8"
     >
       <p class="px-2 font-medium">{{ t('table.export.title') }}</p>
-      <div class="flex gap-1 px-2" role="group" :aria-label="t('table.export.fileType')">
-        <Button
-          v-for="type in ['csv', 'xlsx'] as const"
-          :key="type"
-          size="sm"
-          :variant="fileType === type ? 'secondary' : 'ghost'"
-          :aria-pressed="fileType === type"
-          :disabled="isExporting"
-          @click="fileType = type"
-          >{{ type === 'csv' ? 'CSV' : 'Excel (.xlsx)' }}</Button
-        >
-      </div>
       <Button
         v-if="paginated"
         variant="ghost"

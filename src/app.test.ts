@@ -1,4 +1,3 @@
-import { computed, effectScope } from 'vue';
 import brand from './config/brand-defaults.json';
 import { sha256 } from 'js-sha256';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -10,10 +9,8 @@ import { pageRoutes, type ShellPage } from './router/page-meta';
 import { createAppRouter } from './router';
 import App from './App.vue';
 import { apiClient } from './api/client';
-import * as notifications from './api/notifications';
 import { createSession, sessionKey } from './auth/session';
 import { createQueryRuntime, queryRuntimeKey } from './query/runtime';
-import { useScreenLock, screenLockKey } from './layouts/use-screen-lock';
 import { installSessionNavigation } from './router/session-navigation';
 import {
   createDisplayPreferences,
@@ -26,22 +23,9 @@ const cleanups: Array<() => void> = [];
 beforeEach(() => {
   sessionStorage.clear();
   const requests: Record<string, unknown> = {
-    '/dashboard/overview': {
-      scope: 'global',
-      activityTrend: [],
-      roleDistribution: [],
-      deviceDistribution: [],
-      actionBreakdown: [],
-    },
-    '/sessions': { records: [], total: 0 },
-    '/auth/sessions': { records: [], total: 0 },
     '/users': { records: [], total: 0 },
     '/roles/permissions': [],
     '/roles': { records: [], total: 0 },
-    '/departments/tree': [],
-    '/dicts/options/notice_type': [],
-    '/notifications': { records: [], total: 0, unreadCount: 0 },
-    '/notifications/unread-count': { unreadCount: 0 },
   };
   const unexpected: string[] = [];
   const interceptor = apiClient.interceptors.request.use((config) => {
@@ -90,15 +74,7 @@ async function openApp(path = '/') {
     },
     logout: async () => undefined,
   });
-  const scope = effectScope();
-  cleanups.push(() => scope.stop());
-  const screenLock = scope.run(() =>
-    useScreenLock(
-      computed(() => session.account.value?.authContext),
-      session.status,
-    ),
-  )!;
-  installSessionNavigation(router, session, screenLock.locked);
+  installSessionNavigation(router, session);
   const runtime = createQueryRuntime({
     identity: session.identity,
     notify: () => undefined,
@@ -111,7 +87,6 @@ async function openApp(path = '/') {
     global: {
       plugins: [router, i18n, [VueQueryPlugin, { queryClient: runtime.client }]],
       provide: {
-        [screenLockKey as symbol]: screenLock,
         [sessionKey as symbol]: session,
         [queryRuntimeKey as symbol]: runtime,
         [displayPreferencesKeySymbol as symbol]: preferences,
@@ -128,47 +103,6 @@ async function openApp(path = '/') {
   }
   return { wrapper, router, session, runtime, revokePagePermissions };
 }
-test('the visible dashboard refreshes unread notices on fallback polls even when their count stays level', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
-  const notice = {
-    id: 'notice-1',
-    announcementId: null,
-    category: 'announcement',
-    title: '第一条公告',
-    content: '',
-    linkUrl: null,
-    senderName: 'admin',
-    isRead: false,
-    readAt: null,
-    createdAt: '2026-12-01T09:00:00Z',
-  };
-  const unreadCount = vi.spyOn(notifications, 'getUnreadNotificationCount').mockResolvedValue(0);
-  const list = vi.spyOn(notifications, 'listMyNotifications').mockResolvedValue({
-    records: [],
-    total: 0,
-    unreadCount: 0,
-  });
-  try {
-    const { wrapper } = await openApp();
-    await vi.waitFor(() => expect(wrapper.text()).toContain('所有通知均已读'));
-    unreadCount.mockResolvedValue(1);
-    list.mockResolvedValue({ records: [notice], total: 1, unreadCount: 1 });
-    await vi.advanceTimersByTimeAsync(60_000);
-    await vi.waitFor(() => expect(wrapper.get('main').text()).toContain('第一条公告'));
-
-    const replacement = { ...notice, id: 'notice-2', title: '第二条公告' };
-    list.mockResolvedValue({ records: [replacement], total: 1, unreadCount: 1 });
-    await vi.advanceTimersByTimeAsync(60_000);
-    await vi.waitFor(() => expect(wrapper.get('main').text()).toContain('第二条公告'));
-    expect(wrapper.get('main').text()).not.toContain('第一条公告');
-  } finally {
-    list.mockRestore();
-    unreadCount.mockRestore();
-    vi.useRealTimers();
-  }
-});
-
-// AI modified: exercise URL-driven composition rather than duplicating navigation state in tests.
 test('login has a standalone layout and returning home restores the existing shell', async () => {
   const { wrapper, router, session } = await openApp('/login');
   expect(wrapper.get('h1').text()).toBe('登录');
@@ -185,32 +119,32 @@ test('login has a standalone layout and returning home restores the existing she
   expect(document.title).toBe(`首页 · ${brand.name} ${brand.edition}`);
 });
 test('direct links render the page and equivalent addresses reuse its tab and instance', async () => {
-  const { wrapper, router } = await openApp('/system/sessions?mode=first');
+  const { wrapper, router } = await openApp('/system/users?mode=first');
   // AI modified: a single header title identifies the main content without a duplicate body heading.
   expect(wrapper.findAll('h1')).toHaveLength(1);
-  expect(wrapper.get('header h1').text()).toBe('在线会话');
+  expect(wrapper.get('header h1').text()).toBe('用户管理');
   expect(wrapper.get('main').attributes('aria-labelledby')).toBe('shell-page-title');
-  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('运维监控');
+  expect(wrapper.get('nav[aria-label="面包屑"]').text()).toContain('系统管理');
   expect(wrapper.text()).not.toContain('新增联系人');
   const pageContent = wrapper.get('.shell-page').element;
-  await router.push('/system/sessions?mode=second');
+  await router.push('/system/users?mode=second');
   await flushPromises();
   const tabs = wrapper.get('nav[aria-label="已打开的页面"]');
   expect(tabs.findAll('a')).toHaveLength(2);
-  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/system/sessions?mode=second');
+  expect(tabs.get('[aria-current="page"]').attributes('href')).toBe('/system/users?mode=second');
   expect(wrapper.get('.shell-page').element).toBe(pageContent);
-  await router.push('/system/sessions/?mode=second');
+  await router.push('/system/users/?mode=second');
   await flushPromises();
   expect(tabs.findAll('a')).toHaveLength(2);
   expect(wrapper.get('.shell-page').element).toBe(pageContent);
 });
 test('closing current selects its left neighbor; closing another tab preserves the current URL', async () => {
   const { wrapper, router } = await openApp();
-  await router.push('/system/sessions');
+  await router.push('/profile');
   await router.push('/system/roles');
   await router.push('/system/users');
   await flushPromises();
-  await wrapper.get('button[aria-label="关闭在线会话标签"]').trigger('click');
+  await wrapper.get('button[aria-label="关闭个人中心标签"]').trigger('click');
   await flushPromises();
   expect(router.currentRoute.value.path).toBe('/system/users');
   await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
@@ -230,13 +164,13 @@ test('unknown routes keep the shell, create no error tab and can return home', a
 });
 
 test('a background role downgrade removes the active page and its tab', async () => {
-  const { wrapper, router, revokePagePermissions } = await openApp('/system/sessions');
-  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).toContain('在线会话');
+  const { wrapper, router, revokePagePermissions } = await openApp('/system/users');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).toContain('用户管理');
   await revokePagePermissions();
   await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('forbidden'));
   await flushPromises();
   expect(wrapper.text()).toContain('没有权限访问此页面');
-  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).not.toContain('在线会话');
+  expect(wrapper.get('nav[aria-label="已打开的页面"]').text()).not.toContain('用户管理');
 });
 
 // AI modified: exercise storage and query lifetime through the same router and account as the production shell.
@@ -250,19 +184,19 @@ test('restored tab addresses are deduplicated and invalid routes are discarded',
         '//outside.invalid',
         '/missing',
         '/login',
-        '/system/sessions?q=first',
-        '/system/sessions?q=second',
+        '/system/users?q=first',
+        '/system/users?q=second',
       ],
     }),
   );
   const { wrapper } = await openApp();
   const links = wrapper.get('nav[aria-label="已打开的页面"]').findAll('a');
-  expect(links.map((link) => link.attributes('href'))).toEqual(['/', '/system/sessions?q=first']);
+  expect(links.map((link) => link.attributes('href'))).toEqual(['/', '/system/users?q=first']);
 });
 
 test.each([
   'invalid json',
-  JSON.stringify({ owner: sha256('someone-else'), paths: ['/system/sessions'] }),
+  JSON.stringify({ owner: sha256('someone-else'), paths: ['/system/users'] }),
 ])('damaged or foreign storage falls back to the current route', async (saved) => {
   sessionStorage.setItem(`gvueter.tabs.v1:${sha256('demo-user')}`, saved);
   const { wrapper } = await openApp('/system/roles');
@@ -278,7 +212,7 @@ test('a full workspace refuses a new page and accepts it after an existing tab c
   const extraPages: ShellPage[] = Array.from({ length: 21 }, (_, index) => ({
     name: 'capacity-test-' + index,
     path: '/capacity-test-' + index,
-    meta: { titleKey: 'nav.pages.sessions', icon: 'sessions' },
+    meta: { titleKey: 'nav.pages.users', icon: 'users' },
   }));
   const routeCount = routes.length;
   const pageCount = pageRoutes.length;
@@ -295,34 +229,14 @@ test('a full workspace refuses a new page and accepts it after an existing tab c
     const { wrapper, router } = await openApp();
     const nav = wrapper.get('nav[aria-label="已打开的页面"]');
     expect(nav.findAll('a')).toHaveLength(20);
-    await router.push('/system/sessions');
+    await router.push('/system/users');
     expect(router.currentRoute.value.path).toBe('/');
     await nav.get('[data-page-tab="capacity-test-0"] button').trigger('click');
-    await router.push('/system/sessions');
-    expect(router.currentRoute.value.path).toBe('/system/sessions');
+    await router.push('/system/users');
+    expect(router.currentRoute.value.path).toBe('/system/users');
     expect(nav.findAll('a')).toHaveLength(20);
   } finally {
     pageRoutes.splice(pageCount);
     routes.splice(routeCount);
   }
-});
-
-test('hidden user queries pause, resume stale reads and retain shared data when the tab closes', async () => {
-  const { runtime, router, wrapper } = await openApp('/system/users');
-  const departmentKey = ['test-session', 'departments-tree', 'enabled'];
-  const departments = runtime.client.getQueryCache().find({ queryKey: departmentKey, exact: true });
-  expect(departments?.isActive()).toBe(true);
-  await router.push('/system/sessions');
-  await flushPromises();
-  expect(departments?.isActive()).toBe(false);
-  const reads = departments!.state.dataUpdateCount;
-  await runtime.client.invalidateQueries({ queryKey: departmentKey });
-  expect(departments!.state.dataUpdateCount).toBe(reads);
-  await router.push('/system/users');
-  await vi.waitFor(() => expect(departments!.state.dataUpdateCount).toBeGreaterThan(reads));
-  await router.push('/system/sessions');
-  await wrapper.get('button[aria-label="关闭用户管理标签"]').trigger('click');
-  await flushPromises();
-  expect(departments!.getObserversCount()).toBe(0);
-  expect(runtime.client.getQueryData(departmentKey)).toEqual([]);
 });

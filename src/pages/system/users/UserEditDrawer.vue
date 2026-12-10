@@ -9,14 +9,12 @@ import {
   type SelectPaginatedOptionsSource,
 } from '@/components/form';
 import { useAppI18n } from '@/locales';
-import type { DepartmentTreeSelectOption } from '@/api/departments';
 import type { RoleListResult, RoleRecord } from '@/api/roles';
 import { createUser, getUser, updateUser } from '@/api/users';
 
 const props = defineProps<{
   drawerContext: EditorContext;
   roleOptions: SelectPaginatedOptionsSource<string, unknown, RoleRecord, number, RoleListResult>;
-  departmentTreeOptions: readonly DepartmentTreeSelectOption[];
   defaultRoleId: string;
   invalidateUsers: () => Promise<void>;
 }>();
@@ -31,7 +29,6 @@ interface UserFormValues {
   displayName: string;
   email: string;
   roleId: string;
-  departmentId: string | null;
   enabled: boolean;
 }
 
@@ -96,16 +93,6 @@ const formFields = computed(
         },
       },
       {
-        name: 'departmentId',
-        label: t('pages.system.users.form.department'),
-        control: 'tree-select',
-        props: {
-          nodes: props.departmentTreeOptions,
-          placeholder: t('pages.system.users.form.departmentPlaceholder'),
-          nullable: true,
-        },
-      },
-      {
         name: 'enabled',
         label: t('pages.system.users.form.enabled'),
         control: 'switch',
@@ -121,7 +108,6 @@ async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
       displayName: '',
       email: '',
       roleId: props.defaultRoleId,
-      departmentId: null,
       enabled: true,
     };
   }
@@ -131,7 +117,6 @@ async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
     displayName: user.displayName,
     email: user.email ?? '',
     roleId: user.roleId,
-    departmentId: user.departmentId,
     enabled: user.enabled,
   };
 }
@@ -143,7 +128,6 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
       displayName: values.displayName.trim(),
       email: values.email.trim() || null,
       roleId: values.roleId,
-      departmentId: values.departmentId,
       enabled: values.enabled,
     });
     await props.invalidateUsers();
@@ -158,7 +142,6 @@ async function submitUserForm(values: UserFormValues, context: EditorContext) {
     displayName: values.displayName.trim(),
     email: values.email.trim() || null,
     roleId: values.roleId,
-    departmentId: values.departmentId,
     enabled: values.enabled,
   });
   await props.invalidateUsers();

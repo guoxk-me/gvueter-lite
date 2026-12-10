@@ -1,6 +1,6 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { watch, type Ref } from 'vue';
-import type { Router, NavigationGuard } from 'vue-router';
+import { watch } from 'vue';
+import type { Router } from 'vue-router';
 import type { RoutePermission } from '../auth/permissions';
 import type { Session } from '../auth/session';
 import { pageRoutes } from './page-meta';
@@ -25,30 +25,7 @@ export function safeReturnPath(candidate: unknown, router: Pick<Router, 'resolve
     return '/';
   }
 }
-export function installSessionNavigation(
-  router: Router,
-  session: Session,
-  workspaceLocked?: Readonly<Ref<boolean>>,
-) {
-  // AI modified: reject history moves before redirects, and recheck if the screen locked during a lazy navigation.
-  const guardWorkspace: NavigationGuard = (to, from) => {
-    if (
-      !workspaceLocked?.value ||
-      session.status.value !== 'authenticated' ||
-      !from.matched.length ||
-      from.meta.layout === 'standalone'
-    )
-      return;
-    if (to.name === 'change-password' && session.account.value?.mustChangePassword) return;
-    if (
-      to.name === 'forbidden' &&
-      !session.can(from.meta.permission as RoutePermission | undefined)
-    )
-      return;
-    return false;
-  };
-  router.beforeEach(guardWorkspace);
-  router.beforeResolve(guardWorkspace);
+export function installSessionNavigation(router: Router, session: Session) {
   let pendingNavigations = 0;
   router.beforeEach(async (to, from) => {
     pendingNavigations++;
@@ -114,7 +91,7 @@ export function installSessionNavigation(
       if (['recovery-error', 'logout-pending', 'signing-out', 'changed'].includes(status))
         void router.replace({ name: 'session-status', query: { redirect: target } });
       else if (status === 'authenticated' && mustChangePassword) {
-        if (route.name !== 'change-password')
+        if (route.name !== 'change-password' && route.name !== 'login')
           void router.replace({ name: 'change-password', query: { redirect: target } });
       } else if (status === 'authenticated' && !canVisit)
         void router.replace({ name: 'forbidden' });

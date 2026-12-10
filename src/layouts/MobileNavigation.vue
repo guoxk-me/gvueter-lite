@@ -15,13 +15,12 @@ import { X } from '@lucide/vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { useOverlayFocus } from './use-overlay-focus';
-import type { ExpandedMenuGroups, MenuBadge } from '../router/page-meta';
+import type { ExpandedMenuGroups } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 
 defineProps<{
   isMobile: boolean;
   isModalOpen?: boolean;
-  badges: Readonly<Record<MenuBadge, number>>;
 }>();
 const open = defineModel<boolean>('open', { required: true });
 // AI modified: share group choices with desktop navigation while the drawer content is unmounted.
@@ -58,9 +57,8 @@ function choosePage(event: MouseEvent) {
     >
       <DialogTitle class="sr-only">{{ t('nav.mobileNavTitle') }}</DialogTitle>
       <DialogDescription class="sr-only">{{ t('nav.mobileNavDescription') }}</DialogDescription>
-      <div v-if="isMobile" class="min-h-0 flex-1" @click="choosePage">
+      <div class="min-h-0 flex-1 [&>aside>a]:pr-12" @click="choosePage">
         <AppSidebar
-          :badges="badges"
           v-model:expanded-groups="expandedGroups"
           :collapsed="false"
           :is-modal-open="isModalOpen"

@@ -1,4 +1,5 @@
 import { ApiError, createHttpClient } from '../../http';
+import { revokeResultSchema } from '../../api/shared/results';
 import { sessionSchema, type SessionGateway } from '../../api/auth/contracts';
 
 // AI modified: all provisional auth URLs belong to the development adapter, not a real API contract.
@@ -29,7 +30,7 @@ export function createMockSessionGateway(restartMocks: () => Promise<void>): Ses
     async restore(signal) {
       try {
         return await requestWithMockRecovery(
-          () => client.get('/session', { schema: sessionSchema, signal }),
+          () => client.get('/session', { schema: sessionSchema.nullable(), signal }),
           signal,
         );
       } catch (error) {
@@ -42,17 +43,21 @@ export function createMockSessionGateway(restartMocks: () => Promise<void>): Ses
         () => client.post('/login', credentials, { schema: sessionSchema, signal }),
         signal,
       ),
-    logout: (authContext, signal) =>
-      requestWithMockRecovery(
+    async logout(authContext, signal) {
+      await requestWithMockRecovery(
         () =>
-          client.requestEmpty({
-            url: '/logout',
-            method: 'POST',
-            headers: { 'X-Auth-Context': authContext },
-            signal,
-          }),
+          client.post(
+            '/logout',
+            {},
+            {
+              schema: revokeResultSchema,
+              headers: { 'X-Auth-Context': authContext },
+              signal,
+            },
+          ),
         signal,
-      ),
+      );
+    },
     changePassword: (authContext, input, signal) =>
       requestWithMockRecovery(
         () =>

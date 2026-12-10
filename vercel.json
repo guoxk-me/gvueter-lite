@@ -4,14 +4,18 @@
   "buildCommand": "corepack pnpm run build:mock",
   "outputDirectory": "build/mock-demo",
   "routes": [
+    {
+      "src": "/(?:mockServiceWorker\\.js|version\\.json)",
+      "headers": { "Cache-Control": "no-cache" },
+      "continue": true
+    },
     { "handle": "filesystem" },
     {
-      "src": "/_mock/.*",
+      "src": "/(?:_mock|api)/.*",
       "dest": "/mock-unavailable.json",
       "status": 503,
       "headers": { "Cache-Control": "no-store" }
     },
-    { "src": "/api/.*", "status": 404 },
     { "src": "/.*", "dest": "/index.html" }
   ]
 }

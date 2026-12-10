@@ -1,11 +1,5 @@
 import { readField, omitField } from './field-path';
-import type {
-  DateTimeRangeValue,
-  FormField,
-  NumberRangeValue,
-  UploadedFileItem,
-  FieldPath,
-} from './types';
+import type { FormField, FieldPath } from './types';
 import type { RuntimeFormField } from './SchemaFieldControl.vue';
 // AI modified: evaluate submission rules against the intact row before omitting fields from its copy.
 export function omitInactiveFields(
@@ -19,18 +13,6 @@ export function omitInactiveFields(
     const disabled = typeof field.disabled === 'function' ? field.disabled(row) : field.disabled;
     if ((hidden && !field.submitWhenHidden) || (disabled && !field.submitWhenDisabled)) {
       omitField(submission, field.name);
-    } else if (field.control === 'field-array') {
-      const rows = readField(model, field.name);
-      const submittedRows = readField(submission, field.name);
-      if (isObjectArray(rows) && isObjectArray(submittedRows)) {
-        rows.forEach((child, index) =>
-          omitInactiveFields(
-            child,
-            submittedRows[index]!,
-            field.props?.itemFields as readonly RuntimeFormField[],
-          ),
-        );
-      }
     }
   }
 }
@@ -40,11 +22,7 @@ export type RuntimeFieldValue =
   | boolean
   | null
   | readonly string[]
-  | readonly number[]
-  | readonly UploadedFileItem[]
-  | readonly Record<string, unknown>[]
-  | NumberRangeValue
-  | DateTimeRangeValue;
+  | readonly number[];
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -54,40 +32,17 @@ function isStringArray(value: unknown): value is readonly string[] {
 function isNumberArray(value: unknown): value is readonly number[] {
   return Array.isArray(value) && value.every((item) => isFiniteNumber(item));
 }
-export function isObjectArray(value: unknown): value is readonly Record<string, unknown>[] {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
-  );
-}
-export function isDateTimeRange(value: unknown): value is DateTimeRangeValue {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'start' in value &&
-    'end' in value &&
-    (value.start === null || typeof value.start === 'string') &&
-    (value.end === null || typeof value.end === 'string')
-  );
-}
-export function isNumberRange(value: unknown): value is NumberRangeValue {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const candidate = value as Record<string, unknown>;
-  if (!('min' in candidate) || !('max' in candidate)) return false;
-  const minValid = candidate.min === null || isFiniteNumber(candidate.min);
-  const maxValid = candidate.max === null || isFiniteNumber(candidate.max);
-  return minValid && maxValid;
-}
 export function isValidValueForControl(
   control: RuntimeFormField['control'],
   value: unknown,
 ): boolean {
   if (control === 'switch' || control === 'checkbox') return typeof value === 'boolean';
-  if (control === 'number' || control === 'slider') return value === null || isFiniteNumber(value);
+  if (control === 'number') return value === null || isFiniteNumber(value);
   if (control === 'radio-group') {
     return value === null || typeof value === 'string' || isFiniteNumber(value);
   }
-  if (control === 'select' || control === 'tree-select') {
+  if (control === 'custom' && typeof value === 'boolean') return true;
+  if (control === 'select' || control === 'custom') {
     return (
       value === null ||
       typeof value === 'string' ||
@@ -99,14 +54,9 @@ export function isValidValueForControl(
   if (control === 'multi-select' || control === 'checkbox-group') {
     return isStringArray(value) || isNumberArray(value);
   }
-  if (control === 'tags-input') return isStringArray(value);
-  if (control === 'upload' || control === 'field-array') return isObjectArray(value);
   if (control === 'date' || control === 'time' || control === 'datetime') {
     return value === null || typeof value === 'string';
   }
-  if (control === 'datetime-range') return isDateTimeRange(value);
-  if (control === 'cascader') return isStringArray(value) || isNumberArray(value);
-  if (control === 'number-range') return isNumberRange(value);
   return typeof value === 'string';
 }
 export function isCompatibleFieldValue<T extends object>(
@@ -116,18 +66,12 @@ export function isCompatibleFieldValue<T extends object>(
 ): boolean {
   if (!isValidValueForControl(field.control, next)) return false;
   const expected = readField(initial, field.name);
-  if (field.control === 'upload' || field.control === 'field-array') {
-    return isObjectArray(next);
-  }
-  if (field.control === 'tags-input') return isStringArray(next);
-  if (field.control === 'cascader') {
-    const key = field.props.nodes[0]?.value ?? (Array.isArray(expected) ? expected[0] : undefined);
-    return typeof key === 'number'
-      ? isNumberArray(next)
-      : typeof key === 'string'
-        ? isStringArray(next)
-        : isStringArray(next) || isNumberArray(next);
-  }
+  if (field.control === 'custom')
+    return (
+      expected === null ||
+      next === null ||
+      (Array.isArray(expected) ? Array.isArray(next) : typeof expected === typeof next)
+    );
   if (Array.isArray(expected)) {
     if (!Array.isArray(next)) return false;
     if (
@@ -143,9 +87,7 @@ export function isCompatibleFieldValue<T extends object>(
     }
     return isStringArray(next) || isNumberArray(next);
   }
-  if (field.control === 'datetime-range') return isDateTimeRange(next);
-  if (isNumberRange(expected)) return isNumberRange(next);
-  if (field.control === 'number' || field.control === 'slider') {
+  if (field.control === 'number') {
     return next === null || isFiniteNumber(next);
   }
   if (field.control === 'date' || field.control === 'time' || field.control === 'datetime') {
@@ -158,9 +100,6 @@ export function isCompatibleFieldValue<T extends object>(
     return hasNumberOption
       ? next === null || isFiniteNumber(next)
       : next === null || typeof next === 'string';
-  }
-  if (field.control === 'tree-select') {
-    return next === null || typeof next === 'string' || isFiniteNumber(next);
   }
   if (field.control === 'select') {
     const hasNumberOption =
@@ -184,23 +123,12 @@ export function emptyValueForField<T extends object>(
   field: FormField<T>,
 ): RuntimeFieldValue {
   const initialVal = readField(initial, field.name);
+  // AI modified: a custom renderer owns its editing semantics; restore its declared initial value on dependency changes.
+  if (field.control === 'custom') return initialVal as RuntimeFieldValue;
   if (field.control === 'switch' || field.control === 'checkbox') return false;
   if (field.control === 'number') return null;
-  if (field.control === 'slider') return initialVal === null ? null : (field.props?.min ?? 0);
-  if (field.control === 'datetime-range') return { start: null, end: null };
-  if (field.control === 'cascader') return [];
-  if (field.control === 'number-range') return { min: null, max: null };
-  if (
-    field.control === 'multi-select' ||
-    field.control === 'checkbox-group' ||
-    field.control === 'tags-input' ||
-    field.control === 'upload' ||
-    field.control === 'field-array'
-  ) {
+  if (field.control === 'multi-select' || field.control === 'checkbox-group') {
     return [];
-  }
-  if (field.control === 'tree-select') {
-    return Array.isArray(initialVal) ? [] : null;
   }
   if (field.control === 'radio-group') {
     const hasNumberOption =

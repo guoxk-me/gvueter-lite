@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue';
+import { shallowRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Check, Copy } from '@lucide/vue';
+import { copyText } from '@/composables/clipboard';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,11 +13,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAppI18n } from '@/locales';
-import { watch } from 'vue';
 
 const props = defineProps<{
   tempPasswordInfo: { username: string; password: string; mode: 'reset' | 'create' } | null;
 }>();
+const emit = defineEmits<{ closed: [] }>();
 const tempPasswordDialogOpen = defineModel<boolean>('open', { required: true });
 const copied = shallowRef(false);
 watch(
@@ -28,18 +29,20 @@ watch(
 const { t } = useAppI18n();
 async function copyTemporaryPassword() {
   if (!props.tempPasswordInfo) return;
-  try {
-    await navigator.clipboard.writeText(props.tempPasswordInfo.password);
+  if (await copyText(props.tempPasswordInfo.password)) {
     copied.value = true;
     toast.success(t('pages.system.users.tempPassword.copied'));
-  } catch {
+  } else {
     toast.error(t('pages.system.users.tempPassword.copyFailed'));
   }
+}
+function handleClosed() {
+  if (!tempPasswordDialogOpen.value) emit('closed');
 }
 </script>
 <template>
   <Dialog v-model:open="tempPasswordDialogOpen">
-    <DialogContent class="sm:max-w-md">
+    <DialogContent class="sm:max-w-md" @close-auto-focus="handleClosed">
       <DialogHeader>
         <DialogTitle>
           {{
@@ -59,10 +62,17 @@ async function copyTemporaryPassword() {
       <div
         class="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5"
       >
-        <code class="select-all font-mono text-sm font-semibold tracking-wide text-foreground">{{
-          tempPasswordInfo?.password
-        }}</code>
-        <Button variant="outline" size="sm" @click="copyTemporaryPassword">
+        <code
+          class="min-w-0 select-all break-all font-mono text-sm font-semibold tracking-wide text-foreground"
+          >{{ tempPasswordInfo?.password }}</code
+        >
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="shrink-0"
+          @click="copyTemporaryPassword"
+        >
           <Check v-if="copied" :size="14" aria-hidden="true" />
           <Copy v-else :size="14" aria-hidden="true" />
           {{

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal Password control for SchemaForm backed by shadcn-vue Input and Button.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 
@@ -24,6 +25,7 @@ const props = withDefaults(
 );
 
 const root = useTemplateRef<HTMLElement>('root');
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 const visible = shallowRef(false);
 
 const describedBy = computed(
@@ -48,7 +50,12 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-password-wrap" class="flex min-w-0 items-center gap-1">
+  <div
+    ref="root"
+    data-slot="field-password-wrap"
+    class="flex min-w-0 items-center gap-1"
+    @focusout="onFocusOut"
+  >
     <Input
       :id="context.inputId"
       :type="visible ? 'text' : 'password'"
@@ -62,7 +69,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :aria-describedby="describedBy"
       class="min-w-0 flex-1"
       @update:model-value="(next) => context.update(String(next))"
-      @blur="context.blur"
     />
     <Button
       v-if="showToggle"

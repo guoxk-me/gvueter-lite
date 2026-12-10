@@ -20,8 +20,6 @@ import {
 import { useFullscreen } from '@vueuse/core';
 import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
-import { useTabActive } from '@/composables/use-tab-lifecycle';
-import HeaderNotifications from './HeaderNotifications.vue';
 defineProps<{
   title: string;
   parents: MenuGroup[];
@@ -30,8 +28,6 @@ defineProps<{
   showMaximize: boolean;
 }>();
 const emit = defineEmits<{ search: [group?: MenuGroup]; settings: []; menu: []; maximize: [] }>();
-// AI modified: unmount the bell to close its event stream and fallback poller during a screen lock.
-const workspaceActive = useTabActive();
 const { t } = useAppI18n();
 const { isFullscreen, isSupported, toggle } = useFullscreen();
 // AI modified: advertise the platform's search modifier without changing the existing shortcut behavior.
@@ -129,18 +125,23 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
-        <Button
-          v-if="showMaximize"
-          variant="ghost"
-          size="icon"
-          data-content-maximize
-          class="size-9 text-muted-foreground"
-          :aria-label="t('shell.tools.maximize')"
-          :title="t('shell.tools.maximize')"
-          @click="emit('maximize')"
-          ><Expand aria-hidden="true"
-        /></Button>
-        <HeaderNotifications v-if="workspaceActive" />
+        <Tooltip v-if="showMaximize">
+          <TooltipTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              data-content-maximize
+              class="size-10 rounded-lg text-muted-foreground md:size-9"
+              :aria-label="t('shell.tools.maximize')"
+              @click="emit('maximize')"
+              ><Expand aria-hidden="true"
+            /></Button>
+          </TooltipTrigger>
+
+          <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+            {{ t('shell.tools.maximize') }}
+          </TooltipContent>
+        </Tooltip>
         <LocaleSwitcher with-tooltip />
         <ColorModeSwitcher with-tooltip />
         <Tooltip>

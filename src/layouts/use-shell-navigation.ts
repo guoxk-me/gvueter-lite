@@ -39,7 +39,6 @@ interface TabEntry {
 
 export const requestWorkspaceLogoutKey: InjectionKey<() => Promise<void>> =
   Symbol('workspace logout');
-export const requestScreenLockKey: InjectionKey<() => void> = Symbol('screen lock');
 const maxOpenTabs = 20;
 const storedTabsSchema = z.object({
   owner: z.string(),

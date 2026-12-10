@@ -1,4 +1,6 @@
-# v1.0 首屏体积
+# 首屏体积
+
+## 历史基线
 
 以规范化基线 `55178bf` 和 v1.0 候选代码分别执行 `VITE_API_MODE=real vp build`。每次导航使用新的 Chromium 浏览器上下文，在本地 HTTP 服务上打开生产产物，等待目标页面显示及网络空闲。首页使用相同的普通账号会话响应，API 响应由测量夹具提供。体积按实际请求的 JS、CSS 文件去重，分别对文件 gzip 后求和。此口径衡量冷加载资源量，未测量公网耗时。
 
@@ -12,4 +14,4 @@
 
 ## 后续检查
 
-运行 `vp run build && vp run check:production`。预算脚本从 HTML 的初始资源出发，根据构建 manifest 递归汇总 App、当前语言与页面静态依赖。登录页 JS 上限 270 KiB、首页 JS 上限 400 KiB，两页 CSS 上限均为 28 KiB，单位均为 gzip。检查两种语言，超出上限时返回非零退出码。
+运行 `vp run build && vp run check:production`。预算脚本从 HTML 的初始资源出发，根据构建 manifest 递归汇总 App、当前语言与页面静态依赖。Lite 登录页 JS 上限 235 KiB、首页 JS 上限 280 KiB，两页 CSS 上限均为 24 KiB，单位均为 gzip。检查两种语言，超出上限时返回非零退出码。

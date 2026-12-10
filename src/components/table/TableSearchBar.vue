@@ -160,7 +160,9 @@ const { t } = useAppI18n();
 }
 .table-search :deep(input),
 .table-search :deep([data-slot='select-trigger']),
-.table-search :deep([data-date-trigger]) {
+.table-search :deep([data-date-trigger]),
+.table-search :deep([data-datetime-trigger]),
+.table-search :deep([data-slot='time-field']) {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -169,10 +171,6 @@ const { t } = useAppI18n();
 .table-search :deep([data-slot='field']:has([data-filter-kind='date-range'])) {
   padding-inline: 8px 2px;
   gap: 4px;
-}
-.table-search :deep([data-slot='field']:has([data-filter-kind='number-range'])) {
-  padding-inline: 10px 4px;
-  gap: 6px;
 }
 .table-search :deep(button[data-slot='field-clear']) {
   min-height: 24px;
@@ -232,7 +230,12 @@ const { t } = useAppI18n();
     grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   }
   /* AI modified: give keyword + switch forms room so the keyword placeholder never clips while the switch stays compact. */
-  .table-search :deep([data-slot='field-group']:not(:has([data-slot='field']:nth-of-type(3)))) {
+  .table-search
+    :deep(
+      [data-slot='field-group']:has([data-slot='field-switch-control']):not(
+          :has([data-slot='field']:nth-of-type(3))
+        )
+    ) {
     grid-template-columns: minmax(280px, 340px) auto 1fr auto;
   }
 }

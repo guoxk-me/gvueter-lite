@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // AI modified: formal Number stepper input preserving invalid drafts and blocking submission without coercion.
+import { useFieldFocus } from './use-field-focus';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { Minus, Plus, X } from '@lucide/vue';
 
@@ -144,9 +145,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-function handleBlur() {
-  props.context.blur();
-}
+const { onFocusOut } = useFieldFocus(root, () => props.context.blur());
 
 function clearValue() {
   draftText.value = '';
@@ -167,7 +166,12 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
 </script>
 
 <template>
-  <div ref="root" data-slot="field-number-wrap" class="flex min-w-0 items-center gap-1">
+  <div
+    ref="root"
+    data-slot="field-number-wrap"
+    class="flex min-w-0 items-center gap-1"
+    @focusout="onFocusOut"
+  >
     <span v-if="prefix" aria-hidden="true" class="shrink-0 text-xs text-muted-foreground">{{
       prefix
     }}</span>
@@ -202,7 +206,6 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         :class="['min-w-0 flex-1 tabular-nums', controls ? 'px-9 text-center' : '']"
         @update:model-value="(next) => handleInput(String(next))"
         @keydown="handleKeydown"
-        @blur="handleBlur"
       />
       <Button
         v-if="controls"

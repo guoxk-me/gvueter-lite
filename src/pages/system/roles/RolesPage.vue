@@ -10,12 +10,6 @@ import { z } from 'zod';
 import { toast } from 'vue-sonner';
 import { Plus, Shield } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { dataScopes, dataScopeSchema, type DataScope } from '@/api/shared/data-scope';
-import {
-  departmentsQueryKeys,
-  listDepartmentTree,
-  toDepartmentTreeOptions,
-} from '@/api/departments';
 import { Badge } from '@/components/ui/badge';
 import {
   DataTable,
@@ -27,6 +21,7 @@ import {
 } from '@/components/table';
 import { FormDrawer, type EditorContext, type FormField } from '@/components/form';
 import { useAppI18n } from '@/locales';
+import { useTabActive } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
 import {
   rolesQueryKeys,
@@ -44,21 +39,20 @@ interface RoleSearch {
 }
 
 interface RoleFormValues {
-  dataScope: DataScope;
-  customDeptIds: string[];
   code: string;
   name: string;
   description: string;
   permissions: string[];
 }
 
-const { t } = useAppI18n();
+const { t, locale } = useAppI18n();
 const runtime = useQueryRuntime();
 
 const drawerOpen = shallowRef(false);
 const drawerContext = shallowRef<EditorContext>({ mode: 'create' });
 
-const hasIdentity = computed(() => Boolean(runtime.identity.value?.context));
+const isTabActive = useTabActive();
+const hasIdentity = computed(() => isTabActive.value && Boolean(runtime.identity.value?.context));
 
 const catalogQuery = useQuery({
   queryKey: computed(() => rolesQueryKeys.permissions(runtime.identity.value?.context ?? '')),
@@ -66,11 +60,6 @@ const catalogQuery = useQuery({
   queryFn: ({ signal }) => listPermissionCatalog(signal),
 });
 
-const departmentTree = useQuery({
-  queryKey: computed(() => departmentsQueryKeys.roleTree(runtime.identity.value?.context)),
-  enabled: computed(() => drawerOpen.value && hasIdentity.value),
-  queryFn: ({ signal }) => listDepartmentTree({ includeDisabled: true }, signal),
-});
 const permissionOptions = computed(() =>
   (catalogQuery.data.value ?? []).map((item) => ({
     label: `${item.group} · ${item.label}`,
@@ -112,11 +101,6 @@ const columns = computed<readonly DataTableColumn<RoleRecord>[]>(() => [
     exportValue: (row) => `${row.name} (${row.code})`,
   },
   {
-    id: 'dataScope',
-    title: t('pages.system.scope.title'),
-    exportValue: (row) => t('pages.system.scope.' + (row.dataScope ?? 'all')),
-  },
-  {
     id: 'description',
     title: t('pages.system.roles.columns.description'),
     field: 'description',
@@ -137,13 +121,12 @@ const columns = computed<readonly DataTableColumn<RoleRecord>[]>(() => [
     title: t('pages.system.roles.columns.updatedAt'),
     field: 'updatedAt',
     width: 165,
-    exportValue: (row) => formatDateTime(row.updatedAt),
+    exportValue: (row) => formatDateTime(row.updatedAt, locale.value),
   },
   {
     id: 'actions',
     title: t('pages.system.roles.columns.actions'),
     width: 150,
-    fixed: 'right',
     exportable: false,
   },
 ]);
@@ -209,26 +192,6 @@ const formFields = computed(
         },
       },
       {
-        name: 'dataScope',
-        label: t('pages.system.scope.title'),
-        description: t('pages.system.scope.hint'),
-        control: 'select',
-        // AI modified: each role must retain one of the five data scopes.
-        rule: dataScopeSchema,
-        props: {
-          clearable: false,
-          options: dataScopes.map((value) => ({ value, label: t('pages.system.scope.' + value) })),
-        },
-      },
-      {
-        name: 'customDeptIds',
-        label: t('pages.system.scope.departments'),
-        control: 'tree-select',
-        hidden: (values) => values.dataScope !== 'custom',
-        rule: z.array(z.string()).min(1, t('pages.system.scope.required')),
-        props: { nodes: toDepartmentTreeOptions(departmentTree.data.value ?? []), multiple: true },
-      },
-      {
         name: 'permissions',
         label: t('pages.system.roles.form.permissions'),
         control: 'checkbox-group',
@@ -255,8 +218,6 @@ function openEdit(role: RoleRecord) {
 async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   if (context.mode === 'create') {
     return {
-      dataScope: 'all',
-      customDeptIds: [],
       code: '',
       name: '',
       description: '',
@@ -265,8 +226,6 @@ async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   }
   const role = await getRole(String(context.id));
   return {
-    dataScope: role.dataScope ?? 'all',
-    customDeptIds: role.customDeptIds ?? [],
     code: role.code,
     name: role.name,
     description: role.description,
@@ -274,14 +233,9 @@ async function loadRoleForm(context: EditorContext): Promise<RoleFormValues> {
   };
 }
 
-async function submitRoleForm(
-  values: Omit<RoleFormValues, 'customDeptIds'> & { customDeptIds?: string[] },
-  context: EditorContext,
-) {
+async function submitRoleForm(values: RoleFormValues, context: EditorContext) {
   if (context.mode === 'create') {
     const created = await createRole({
-      dataScope: values.dataScope,
-      customDeptIds: values.dataScope === 'custom' ? values.customDeptIds : [],
       code: values.code.trim(),
       name: values.name.trim(),
       description: values.description.trim(),
@@ -292,8 +246,6 @@ async function submitRoleForm(
     return created;
   }
   const updated = await updateRole(String(context.id), {
-    dataScope: values.dataScope,
-    customDeptIds: values.dataScope === 'custom' ? values.customDeptIds : [],
     name: values.name.trim(),
     description: values.description.trim(),
     permissions: values.permissions,
@@ -305,14 +257,11 @@ async function submitRoleForm(
 
 async function invalidateRoles() {
   const ctx = runtime.identity.value?.context ?? '';
-  // AI modified: role names are also displayed on cached user and department member rows.
+  // AI modified: role names are also displayed on cached user rows.
   await Promise.all(
-    [
-      rolesQueryKeys.list(ctx),
-      rolesQueryKeys.options(ctx),
-      usersQueryKeys.list(ctx),
-      departmentsQueryKeys.members(ctx),
-    ].map((queryKey) => runtime.client.invalidateQueries({ queryKey })),
+    [rolesQueryKeys.list(ctx), rolesQueryKeys.options(ctx), usersQueryKeys.list(ctx)].map(
+      (queryKey) => runtime.client.invalidateQueries({ queryKey }),
+    ),
   );
 }
 
@@ -385,14 +334,6 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
         </div>
       </template>
 
-      <template #cell-dataScope="{ row }"
-        ><Badge variant="secondary"
-          >{{ t('pages.system.scope.' + (row.dataScope ?? 'all'))
-          }}{{
-            row.dataScope === 'custom' ? ' (' + (row.customDeptIds?.length ?? 0) + ')' : ''
-          }}</Badge
-        ></template
-      >
       <template #cell-name="{ row }">
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
@@ -431,7 +372,9 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
       </template>
 
       <template #cell-updatedAt="{ row }">
-        <span class="text-xs text-muted-foreground">{{ formatDateTime(row.updatedAt) }}</span>
+        <span class="text-xs text-muted-foreground">{{
+          formatDateTime(row.updatedAt, locale)
+        }}</span>
       </template>
 
       <template #cell-actions="{ row }">
@@ -458,7 +401,7 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
     >
       <template #notice>
         <div
-          v-if="catalogQuery.isError.value || departmentTree.isError.value"
+          v-if="catalogQuery.isError.value"
           role="alert"
           class="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
         >
@@ -467,11 +410,10 @@ function rowActions(role: RoleRecord): readonly TableRowAction[] {
             type="button"
             size="sm"
             variant="outline"
-            :disabled="catalogQuery.isFetching.value || departmentTree.isFetching.value"
+            :disabled="catalogQuery.isFetching.value"
             @click="
               () => {
                 if (catalogQuery.isError.value) void catalogQuery.refetch();
-                if (departmentTree.isError.value) void departmentTree.refetch();
               }
             "
           >

@@ -1,15 +1,6 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import {
-  computed,
-  defineComponent,
-  h,
-  nextTick,
-  provide,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from 'vue';
+import { computed, defineComponent, h, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 
 import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
 import { toast } from 'vue-sonner';
@@ -22,7 +13,7 @@ import { RouterView, useRoute } from 'vue-router';
 import { PanelLeftClose, PanelRightClose, Shrink } from '@lucide/vue';
 import { useEventListener, useMediaQuery } from '@vueuse/core';
 import { useSession } from '../auth/session';
-import { requestScreenLockKey, useShellNavigation } from './use-shell-navigation';
+import { useShellNavigation } from './use-shell-navigation';
 import { useAppI18n } from '../locales';
 import WorkspaceStatus from './WorkspaceStatus.vue';
 import RouteProgressBar from './RouteProgressBar.vue';
@@ -32,21 +23,11 @@ import AppTabs from './AppTabs.vue';
 import MenuSearch from './MenuSearch.vue';
 import DisplayPreferences from './DisplayPreferences.vue';
 import MobileNavigation from './MobileNavigation.vue';
-import { useQuery } from '@tanstack/vue-query';
-import { getUnreadNotificationCount, notificationQueryKeys } from '@/api/notifications';
 import { menuAncestors, type ExpandedMenuGroups, type MenuGroup } from '../router/page-meta';
-const props = defineProps<{ canRememberPreferences: boolean; locked?: boolean }>();
-const emit = defineEmits<{ resetPreferences: []; lock: [] }>();
+const props = defineProps<{ canRememberPreferences: boolean }>();
+const emit = defineEmits<{ resetPreferences: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
-// AI modified: sidebar and command-palette badges share the bell's account-scoped count.
-const unread = useQuery({
-  queryKey: computed(() => notificationQueryKeys.unreadCount(session.identity.value?.context)),
-  queryFn: ({ signal }) => getUnreadNotificationCount(signal),
-  enabled: computed(() => !props.locked && !!session.identity.value?.context),
-  staleTime: 15_000,
-});
-const menuBadges = computed(() => ({ unreadNotifications: unread.data.value ?? 0 }));
 const confirmation = useTemplateRef('discardConfirmation');
 const {
   titles: recordTitles,
@@ -56,9 +37,7 @@ const {
   refreshableTabs,
   reloadWorkspace,
   refreshPage,
-} = provideTabLifecycle(computed(() => !props.locked));
-const isExitBlocked = computed(() => !!discardBlockReason([...dirtyTabs.value]));
-defineExpose({ isExitBlocked });
+} = provideTabLifecycle();
 async function confirmDiscard(names: string[]) {
   const blocked = discardBlockReason(names);
   if (blocked) {
@@ -144,18 +123,9 @@ const isPreferencesOpen = shallowRef(false);
 const content = useTemplateRef<HTMLElement>('content');
 const route = useRoute();
 async function confirmRefresh(isCurrentRelease: () => boolean) {
-  if (
-    (!dirtyTabs.value.size || (await confirmDiscard([...dirtyTabs.value]))) &&
-    !props.locked &&
-    isCurrentRelease()
-  )
+  if ((!dirtyTabs.value.size || (await confirmDiscard([...dirtyTabs.value]))) && isCurrentRelease())
     reloadWorkspace();
 }
-function lockScreen() {
-  isNavigationOpen.value = false;
-  emit('lock');
-}
-provide(requestScreenLockKey, lockScreen);
 async function setContentFullscreen(enabled: boolean) {
   isContentFullscreen.value = enabled;
   await nextTick();
@@ -164,7 +134,7 @@ async function setContentFullscreen(enabled: boolean) {
     ?.focus();
 }
 // AI modified: shell-owned groups survive drawer remounts and viewport changes within this session.
-const expandedGroups = shallowRef<ExpandedMenuGroups>({ components: true, system: true });
+const expandedGroups = shallowRef<ExpandedMenuGroups>({ system: true });
 watch(
   () => route.fullPath,
   () => {
@@ -187,7 +157,6 @@ watch(
   },
 );
 useEventListener(document, 'keydown', (event) => {
-  if (props.locked) return;
   if (
     event.key === 'Escape' &&
     isContentFullscreen.value &&
@@ -217,7 +186,7 @@ useEventListener(document, 'keydown', (event) => {
 </script>
 <template>
   <div
-    class="shell-theme shell-frame relative grid h-dvh min-w-0 bg-background text-foreground [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI','PingFang_SC','Microsoft_Yahei',sans-serif]"
+    class="shell-theme shell-frame relative grid h-dvh min-w-0 bg-background text-foreground"
     :style="{ gridTemplateColumns: `${sidebarWidth}px minmax(0, 1fr)` }"
   >
     <RouteProgressBar />
@@ -230,7 +199,6 @@ useEventListener(document, 'keydown', (event) => {
     <!-- AI modified: the seam control shares the animated grid column instead of running a separate position transition. -->
     <div v-if="!isMobile" v-show="!isContentFullscreen" class="relative min-h-0 min-w-0">
       <AppSidebar
-        :badges="menuBadges"
         v-model:expanded-groups="expandedGroups"
         :collapsed="collapsed"
         :is-modal-open="isSearchOpen || isPreferencesOpen || isNavigationOpen"
@@ -248,12 +216,19 @@ useEventListener(document, 'keydown', (event) => {
       /></Button>
     </div>
     <!-- AI modified: Scheme A Soft Inset Workspace wraps the right column in a floating rounded card on desktop. -->
-    <div class="col-start-2 flex min-h-0 min-w-0 flex-col md:py-2 md:pr-2.5">
+    <div
+      class="col-start-2 flex min-h-0 min-w-0 flex-col"
+      :class="!isContentFullscreen && 'md:py-2 md:pr-2.5'"
+    >
       <div
-        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card md:rounded-2xl md:shadow-[var(--shell-shadow-card)] md:dark:border md:dark:border-border/70"
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
+        :class="
+          !isContentFullscreen &&
+          'md:rounded-2xl md:shadow-[var(--shell-shadow-card)] md:dark:border md:dark:border-border/70'
+        "
       >
         <!-- AI modified: keep the content boundary when the tab strip is hidden. -->
-        <WorkspaceStatus :active="!locked" :confirm-refresh="confirmRefresh" />
+        <WorkspaceStatus :active="true" :confirm-refresh="confirmRefresh" />
         <AppHeader
           ref="header"
           v-show="!isContentFullscreen"
@@ -282,17 +257,21 @@ useEventListener(document, 'keydown', (event) => {
           @maximize="setContentFullscreen(true)"
           @close="closeTabs"
         />
-        <Button
+        <div
           v-if="isContentFullscreen"
-          data-exit-maximized
-          size="icon"
-          variant="outline"
-          class="absolute right-3 top-3 z-10 size-8 bg-card"
-          :aria-label="t('shell.tools.restore')"
-          :title="t('shell.tools.restore')"
-          @click="setContentFullscreen(false)"
-          ><Shrink class="size-4" aria-hidden="true"
-        /></Button>
+          class="flex shrink-0 items-center justify-end border-b border-border/60 bg-card px-3 py-1.5"
+        >
+          <Button
+            data-exit-maximized
+            size="icon"
+            variant="outline"
+            class="size-10 bg-card md:size-8"
+            :aria-label="t('shell.tools.restore')"
+            :title="t('shell.tools.restore')"
+            @click="setContentFullscreen(false)"
+            ><Shrink class="size-4" aria-hidden="true"
+          /></Button>
+        </div>
         <!-- AI modified: name the content from the header instead of repeating the page title below the tabs. -->
         <main
           id="main-content"
@@ -317,7 +296,6 @@ useEventListener(document, 'keydown', (event) => {
       </div>
     </div>
     <MobileNavigation
-      :badges="menuBadges"
       v-model:open="isNavigationOpen"
       v-model:expanded-groups="expandedGroups"
       :is-mobile="isMobile"
@@ -326,14 +304,12 @@ useEventListener(document, 'keydown', (event) => {
     <DiscardDialog ref="discardConfirmation" />
     <MenuSearch
       :group="searchGroup"
-      :badges="menuBadges"
       v-model:open="isSearchOpen"
       :owner="owner"
       :fullscreen="header?.isFullscreen ?? false"
       :can-fullscreen="header?.canFullscreen ?? false"
       @fullscreen="header?.toggleFullscreen()"
       @settings="isPreferencesOpen = true"
-      @lock="lockScreen"
     />
     <DisplayPreferences
       v-model:open="isPreferencesOpen"

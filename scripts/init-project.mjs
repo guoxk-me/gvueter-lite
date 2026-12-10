@@ -77,22 +77,24 @@ if (brand !== undefined || edition !== undefined) {
   replaceSetting(frontend, 'index.html', /<title>[^<]*<\/title>/, '<title>' + title + '</title>');
 }
 if (backend) {
-  for (const [key, text] of [
-    ['siteName', brand],
-    ['siteEdition', edition],
-  ]) {
-    if (text === undefined) continue;
-    const literal = JSON.stringify(text);
-    const setting =
-      text.split("'").length > text.split('"').length
-        ? literal
-        : "'" + literal.slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'") + "'";
-    replaceSetting(
-      backend,
-      'src/modules/settings/settings.types.ts',
-      new RegExp('^  ' + key + ': .+,$'),
-      '  ' + key + ': ' + setting + ',',
-    );
+  if (existsSync(resolve(backend.root, 'src/modules/settings/settings.types.ts'))) {
+    for (const [key, text] of [
+      ['siteName', brand],
+      ['siteEdition', edition],
+    ]) {
+      if (text === undefined) continue;
+      const literal = JSON.stringify(text);
+      const setting =
+        text.split("'").length > text.split('"').length
+          ? literal
+          : "'" + literal.slice(1, -1).replaceAll('\\"', '"').replaceAll("'", "\\'") + "'";
+      replaceSetting(
+        backend,
+        'src/modules/settings/settings.types.ts',
+        new RegExp('^  ' + key + ': .+,$'),
+        '  ' + key + ': ' + setting + ',',
+      );
+    }
   }
   packageName(backend, name + '-server');
   for (const [file, suffix] of [

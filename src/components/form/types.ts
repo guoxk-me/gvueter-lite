@@ -47,31 +47,6 @@ export interface CheckboxGroupFieldProps<V extends SelectOptionValue = string> {
   showSelectAll?: boolean;
 }
 
-export interface SliderFieldProps {
-  min?: number;
-  max?: number;
-  step?: number;
-  showValue?: boolean;
-  unit?: string;
-}
-
-export interface TagsInputFieldProps {
-  placeholder?: string;
-  max?: number;
-  maxTagLength?: number;
-  duplicate?: boolean;
-  addOnBlur?: boolean;
-  clearable?: boolean;
-}
-
-export interface PinInputFieldProps {
-  length?: number;
-  type?: 'text' | 'number';
-  mask?: boolean;
-  otp?: boolean;
-  placeholder?: string;
-}
-
 export interface TimeFieldProps {
   granularity?: 'minute' | 'second';
   hourCycle?: 12 | 24;
@@ -86,74 +61,6 @@ export interface DateTimeFieldProps {
   showNow?: boolean;
   placeholder?: string;
   clearLabel?: string;
-}
-
-export interface TreeOptionNode<V extends SelectOptionValue = string> {
-  readonly label: string;
-  readonly value: V;
-  readonly disabled?: boolean;
-  readonly children?: readonly TreeOptionNode<V>[];
-}
-
-export interface DateTimeRangeValue {
-  readonly start: string | null;
-  readonly end: string | null;
-}
-
-export interface CascaderFieldProps<V extends SelectOptionValue = string> {
-  nodes: readonly TreeOptionNode<V>[];
-}
-
-export interface TreeSelectFieldProps<V extends SelectOptionValue = string> {
-  nodes: readonly TreeOptionNode<V>[];
-  multiple?: boolean;
-  searchable?: boolean;
-  onlyLeaf?: boolean;
-  nullable?: boolean;
-  placeholder?: string;
-  searchPlaceholder?: string;
-  emptyText?: string;
-  clearLabel?: string;
-  maxDisplayCount?: number;
-}
-
-export interface UploadedFileItem {
-  readonly id: string;
-  readonly name: string;
-  readonly url?: string;
-  readonly size?: number;
-  readonly type?: string;
-}
-
-export interface UploadFieldProps {
-  upload(
-    file: File,
-    context: { signal: AbortSignal; onProgress: (percent: number) => void },
-  ): Promise<UploadedFileItem>;
-  accept?: string;
-  maxSize?: number;
-  maxCount?: number;
-  multiple?: boolean;
-  listType?: 'list' | 'picture';
-  label?: string;
-  hint?: string;
-}
-
-export interface RichTextFieldProps {
-  placeholder?: string;
-  minHeight?: number;
-  maxLength?: number;
-}
-
-export interface ArrayFieldProps<TItem extends object = Record<string, unknown>> {
-  readonly itemFields: readonly FormField<TItem>[];
-  createItem(): TItem;
-  readonly columns?: FormColumns;
-  readonly minItems?: number;
-  readonly maxItems?: number;
-  readonly sortable?: boolean;
-  readonly addLabel?: string;
-  readonly emptyText?: string;
 }
 
 export interface SelectOptionsListResult<Raw> {
@@ -304,16 +211,6 @@ export interface NumberRangeValue {
   readonly max: number | null;
 }
 
-export interface NumberRangeFieldProps {
-  minPlaceholder?: string;
-  maxPlaceholder?: string;
-  min?: number;
-  max?: number;
-  step?: number;
-  prefix?: string;
-  suffix?: string;
-}
-
 export interface DateRangePreset {
   readonly label: string;
   readonly resolve: (todayDate: DateValue) => { start: DateValue; end: DateValue };
@@ -339,22 +236,15 @@ export interface FormGroup {
   readonly columns?: FormColumns;
 }
 
-// AI modified: a date-time range also retains its existing nested endpoint paths.
 export type FieldPath<T> = T extends object
   ? {
       [K in keyof T & string]: [T[K]] extends [string | boolean | number | null]
         ? K
         : [T[K]] extends [readonly (string | number)[]]
           ? K
-          : [T[K]] extends [readonly UploadedFileItem[]]
-            ? K
-            : [T[K]] extends [readonly object[]]
-              ? K
-              : [T[K]] extends [NumberRangeValue]
-                ? K
-                : T[K] extends object
-                  ? ([T[K]] extends [DateTimeRangeValue] ? K : never) | `${K}.${FieldPath<T[K]>}`
-                  : never;
+          : T[K] extends object
+            ? `${K}.${FieldPath<T[K]>}`
+            : never;
     }[keyof T & string]
   : never;
 
@@ -404,14 +294,6 @@ type StringFieldControl<T> =
       props?: PasswordFieldProps;
     }
   | {
-      control: 'pin-input';
-      props?: PinInputFieldProps;
-    }
-  | {
-      control: 'richtext';
-      props?: RichTextFieldProps;
-    }
-  | {
       control: 'radio-group';
       props: RadioGroupFieldProps<string>;
     }
@@ -442,11 +324,6 @@ type NullableStringFieldControl<T> =
       props: RadioGroupFieldProps<string>;
     }
   | {
-      control: 'tree-select';
-      // AI modified: scalar fields can only use single selection.
-      props: TreeSelectFieldProps<string> & { multiple?: false };
-    }
-  | {
       control: 'date';
       props?: DateFieldProps;
     }
@@ -459,19 +336,10 @@ type NullableStringFieldControl<T> =
       props?: DateTimeFieldProps;
     };
 
-type NumberFieldControl = {
-  control: 'slider';
-  props?: SliderFieldProps;
-};
-
 type NullableNumberFieldControl<T> =
   | {
       control: 'number';
       props?: NumberFieldProps;
-    }
-  | {
-      control: 'slider';
-      props?: SliderFieldProps;
     }
   | {
       control: 'radio-group';
@@ -480,14 +348,9 @@ type NullableNumberFieldControl<T> =
   | {
       control: 'select';
       props: SelectFieldProps<number, T>;
-    }
-  | {
-      control: 'tree-select';
-      props: TreeSelectFieldProps<number> & { multiple?: false };
     };
 
 type StringArrayFieldControl<T> =
-  | { control: 'cascader'; props: CascaderFieldProps<string> }
   | {
       control: 'multi-select';
       props: MultiSelectFieldProps<string, T>;
@@ -499,18 +362,9 @@ type StringArrayFieldControl<T> =
   | {
       control: 'checkbox-group';
       props: CheckboxGroupFieldProps<string>;
-    }
-  | {
-      control: 'tags-input';
-      props?: TagsInputFieldProps;
-    }
-  | {
-      control: 'tree-select';
-      props: TreeSelectFieldProps<string> & { multiple: true };
     };
 
 type NumberArrayFieldControl<T> =
-  | { control: 'cascader'; props: CascaderFieldProps<number> }
   | {
       control: 'multi-select';
       props: MultiSelectFieldProps<number, T>;
@@ -522,26 +376,7 @@ type NumberArrayFieldControl<T> =
   | {
       control: 'checkbox-group';
       props: CheckboxGroupFieldProps<number>;
-    }
-  | {
-      control: 'tree-select';
-      props: TreeSelectFieldProps<number> & { multiple: true };
     };
-
-type UploadFieldControl = {
-  control: 'upload';
-  props: UploadFieldProps;
-};
-
-type ArrayFieldControl<TItem extends object> = {
-  control: 'field-array';
-  props: ArrayFieldProps<TItem>;
-};
-
-type NumberRangeFieldControl = {
-  control: 'number-range';
-  props?: NumberRangeFieldProps;
-};
 
 type BooleanFieldControl =
   | {
@@ -559,28 +394,15 @@ type ControlForValue<V, T> = [V] extends [boolean]
     ? StringFieldControl<T>
     : [V] extends [string | null]
       ? NullableStringFieldControl<T>
-      : [V] extends [number]
-        ? NumberFieldControl
-        : [V] extends [number | null]
-          ? [null] extends [V]
-            ? NullableNumberFieldControl<T>
-            : NumberFieldControl
-          : [V] extends [readonly string[]]
-            ? StringArrayFieldControl<T>
-            : [V] extends [readonly number[]]
-              ? NumberArrayFieldControl<T>
-              : [V] extends [readonly UploadedFileItem[]]
-                ? UploadFieldControl
-                : [V] extends [readonly (infer TItem extends object)[]]
-                  ? ArrayFieldControl<TItem>
-                  : [V] extends [NumberRangeValue]
-                    ? NumberRangeFieldControl
-                    : [V] extends [DateTimeRangeValue]
-                      ? {
-                          control: 'datetime-range';
-                          props?: Omit<DateTimeFieldProps, 'nullable' | 'placeholder'>;
-                        }
-                      : never;
+      : [V] extends [number | null]
+        ? null extends V
+          ? NullableNumberFieldControl<T>
+          : never
+        : [V] extends [readonly string[]]
+          ? StringArrayFieldControl<T>
+          : [V] extends [readonly number[]]
+            ? NumberArrayFieldControl<T>
+            : never;
 
 export type FormField<T> = {
   [P in FieldPath<T>]: {
@@ -598,7 +420,10 @@ export type FormField<T> = {
     submitWhenDisabled?: boolean;
     rule?: z.ZodType<FieldValue<T, P>, FieldValue<T, P>>;
     render?: (context: FieldContext<FieldValue<T, P>>) => VNodeChild;
-  } & ControlForValue<FieldValue<T, P>, T>;
+  } & (
+    | ControlForValue<FieldValue<T, P>, T>
+    | { control: 'custom'; render: (context: FieldContext<FieldValue<T, P>>) => VNodeChild }
+  );
 }[FieldPath<T>];
 
 export type CrossRuleHiddenDisabledPolicy = 'skip' | 'validate';
@@ -628,15 +453,9 @@ type DisabledOmission<F> = F extends { disabled: false | undefined }
       : true
     : false;
 type OmittedPath<F> = F extends { name: infer P extends string }
-  ?
-      | (true extends HiddenOmission<F> | DisabledOmission<F> ? P : never)
-      | (F extends {
-          control: 'field-array';
-          // AI modified: named child field arrays carry the same omission rules as literal tuples.
-          props: { itemFields: readonly (infer Child)[] };
-        }
-          ? `${P}.${OmittedPath<Child>}`
-          : never)
+  ? true extends HiddenOmission<F> | DisabledOmission<F>
+    ? P
+    : never
   : never;
 type ChildPaths<P, K extends string> = P extends `${K}.${infer Child}` ? Child : never;
 // AI modified: array rows use the same submission contract as their declared child fields.

@@ -28,16 +28,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify (type-check, lint, format, boundaries)
+      - name: Verify (type-check, lint, format, boundaries, contract)
         run: pnpm run verify
 
       - name: Unit & boundary tests
         run: pnpm run test
 
-      - name: Production build & mock isolation check
+      - name: Production & mock-demo build checks
         run: |
           pnpm run build
           pnpm run check:production
+          pnpm run build:mock
+          test -f build/mock-demo/mockServiceWorker.js
+          test -f build/mock-demo/mock-unavailable.json
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
@@ -80,7 +83,7 @@ jobs:
       - name: Install the frontend
         working-directory: gvueter-lite
         run: pnpm install --frozen-lockfile
-      - name: Project initialization, module scaffold and demo cleanup
+      - name: Project initialization and module scaffold
         env:
           SCAFFOLD_TEST_POSTGRES: '1'
         working-directory: gvueter-lite

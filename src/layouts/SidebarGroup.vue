@@ -12,14 +12,12 @@ import {
   type ExpandedMenuGroups,
   type MenuGroup,
   type MenuBranch,
-  type MenuBadge,
 } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import ShellIcon from './ShellIcon.vue';
 import SidebarMenuList from './SidebarMenuList.vue';
 const props = defineProps<{
   group: MenuBranch;
-  badges: Readonly<Record<MenuBadge, number>>;
   collapsed: boolean;
 }>();
 const { t } = useAppI18n();
@@ -199,7 +197,6 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
             :group="group"
             :active-groups="activeGroups"
             v-model:expanded-groups="expandedGroups"
-            :badges="badges"
             flyout
           />
         </div>
@@ -224,7 +221,6 @@ onBeforeUnmount(() => clearTimeout(leaveTimer));
             :group="group"
             :active-groups="activeGroups"
             v-model:expanded-groups="expandedGroups"
-            :badges="badges"
           />
         </div>
       </div>

@@ -8,7 +8,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
@@ -52,7 +51,7 @@ function copyProject(source, destination) {
     '--ignore-scripts',
   ]);
 }
-test('previews, generates and compiles the paired module, and cleans only a temporary copy', async () => {
+test('previews, generates and compiles the paired module, in a temporary copy', async () => {
   const fixture = mkdtempSync(join(tmpdir(), 'gvueter-scaffold-'));
   const front = join(fixture, 'gvueter-lite');
   const back = join(fixture, 'gnester-lite');
@@ -167,48 +166,18 @@ test('previews, generates and compiles the paired module, and cleans only a temp
     }
     run('check-api-contract', ['--strict']);
     command(back, 'pnpm', ['check:boundaries']);
-    assert.match(run('clean-demo', []), /delete/);
-    assert.ok(existsSync(join(front, 'src/pages/components/forms')));
-    const businessPage = join(front, 'src/pages/components/forms/BusinessApproval.vue');
-    writeFileSync(businessPage, '<template><div>Approval</div></template>');
-    run('clean-demo', ['--keep-contacts', '--apply']);
-    assert.ok(existsSync(join(front, 'src/pages/system/contacts')));
-    run('clean-demo', ['--apply']);
-    assert.ok(!existsSync(join(front, 'src/pages/system/contacts')));
-    assert.ok(existsSync(businessPage));
-    assert.doesNotMatch(routes(), /import\('\.\.\/pages\/components\//);
     assert.match(routes(), /ProjectsPage/);
-    // AI modified: cleanup drops preview routes while retaining the genuine error pages and project resources.
-    assert.doesNotMatch(routes(), /path: '\/examples\/|import\('\.\.\/pages\/examples\//);
-    assert.match(routes(), /AboutPage/);
-    assert.match(routes(), /path: '\/resources\/license'/);
-    assert.match(routes(), /name: 'repository'/);
     assert.match(routes(), /name: 'server-error'/);
-    assert.ok(!existsSync(join(front, 'src/pages/examples/result/ResultSuccessPage.vue')));
-    assert.ok(!existsSync(join(front, 'src/pages/examples/result/ResultFailPage.vue')));
-
-    // AI modified: a generated module must keep its navigation label after both cleanup modes.
     for (const lang of ['zh-CN', 'en-US']) {
       const locale = await import(join(front, 'src/locales/' + lang + '.ts'));
       const messages = lang === 'zh-CN' ? locale.zhCN : locale.enUS;
       assert.equal(messages.nav.pages.projects, '项目管理');
       assert.ok(messages.pages.system);
-      assert.ok(messages.pages.about);
-      for (const key of ['contacts', 'tables', 'forms', 'result'])
-        assert.ok(!(key in messages.pages));
     }
-    assert.ok(!existsSync(join(front, 'src/pages/components/detail')));
-    assert.ok(existsSync(join(front, 'src/components/descriptions/Descriptions.vue')));
-    assert.match(routes(), /SystemMonitorPage/);
-    assert.ok(!existsSync(join(front, 'tests/e2e/detail.spec.ts')));
-    assert.doesNotMatch(readFileSync(join(front, 'playwright.config.ts'), 'utf8'), /detail\.spec/);
-    const retainedSpec = readFileSync(join(front, 'tests/e2e/advanced-template.spec.ts'), 'utf8');
-    assert.doesNotMatch(retainedSpec, /\/components\/detail/);
-    assert.match(retainedSpec, /\/system\/monitor/);
-    command(front, 'vp', ['run', 'type-check']);
-    command(front, 'vp', ['run', 'lint']);
-    command(front, 'vp', ['run', 'check:boundaries']);
-    command(front, 'vp', ['test', 'run', '--maxWorkers=2']);
+    command(front, 'pnpm', ['run', 'type-check']);
+    command(front, 'pnpm', ['run', 'lint']);
+    command(front, 'pnpm', ['run', 'check:boundaries']);
+    command(front, 'pnpm', ['exec', 'vp', 'test', 'run', '--maxWorkers=2']);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

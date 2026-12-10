@@ -130,7 +130,7 @@ watch(
             :data-page-tab="tab.name"
             :data-active="tab.name === activeName"
             @keydown="openKeyboardMenu"
-            class="shell-page-tab group relative flex h-7 shrink-0 items-center rounded-md text-[12.5px] transition-colors duration-150 motion-reduce:transition-none"
+            class="group relative flex h-7 shrink-0 items-center rounded-md text-[12.5px] transition-colors duration-150 motion-reduce:transition-none"
             :class="
               tab.name === activeName
                 ? 'bg-accent font-medium text-accent-foreground'
@@ -182,7 +182,7 @@ watch(
         >
           <ContextMenuGroup>
             <ContextMenuItem
-              class="min-h-11 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               v-if="tab.name !== 'home'"
               :disabled="busy"
               @select="emit('togglePin', tab.name)"
@@ -190,7 +190,7 @@ watch(
             >
             <ContextMenuItem
               v-if="activeName === tab.name && refreshableTabs.has(tab.name)"
-              class="min-h-11 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="busy"
               @select="emit('refresh', tab.name)"
             >
@@ -198,13 +198,13 @@ watch(
             </ContextMenuItem>
             <!-- AI modified: touch menu rows match the 44px mobile actions while desktop stays compact. -->
             <ContextMenuItem
-              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="busy || tab.pinned"
               @select="emit('close', [tab.name])"
               >{{ t('nav.tabs.closeCurrent') }}</ContextMenuItem
             >
             <ContextMenuItem
-              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="
                 busy || !tabs.some((pageTab) => !pageTab.pinned && pageTab.name !== tab.name)
               "
@@ -219,7 +219,7 @@ watch(
               >{{ t('nav.tabs.closeOthers') }}</ContextMenuItem
             >
             <ContextMenuItem
-              class="min-h-11 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="busy || !tabs.slice(0, index).some((entry) => !entry.pinned)"
               @select="
                 emit(
@@ -230,7 +230,7 @@ watch(
               >{{ t('shell.tools.closeLeft') }}</ContextMenuItem
             >
             <ContextMenuItem
-              class="min-h-11 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="busy || !tabs.slice(index + 1).some((entry) => !entry.pinned)"
               @select="
                 emit(
@@ -241,7 +241,7 @@ watch(
               >{{ t('shell.tools.closeRight') }}</ContextMenuItem
             >
             <ContextMenuItem
-              class="flex min-h-11 cursor-default items-center rounded px-3 py-2 outline-none data-highlighted:bg-accent data-disabled:opacity-40 md:min-h-0"
+              class="min-h-11 px-2.5 py-1.5 md:min-h-0"
               :disabled="busy || !tabs.some((tab) => !tab.pinned)"
               @select="
                 emit(
@@ -258,12 +258,12 @@ watch(
     <Button
       size="icon"
       variant="ghost"
-      class="ml-1 size-8 shrink-0"
+      class="ml-1 size-8 shrink-0 text-muted-foreground hover:text-foreground"
       data-content-maximize
       :aria-label="t('shell.tools.maximize')"
       :title="t('shell.tools.maximize')"
       @click="emit('maximize')"
-      ><Expand :size="15"
+      ><Expand :size="15" aria-hidden="true"
     /></Button>
     <!-- AI modified: subtle non-interactive edges expose hidden tabs without consuming toolbar space. -->
     <span

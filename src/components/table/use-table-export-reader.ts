@@ -1,5 +1,4 @@
 import type { TableQuery, TableRequest } from './types';
-import { inspectRows } from './table-structure';
 import { copySnapshot } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import { useQueryRuntime } from '@/query/runtime';
@@ -12,7 +11,6 @@ export function useTableExportReader<T extends object, S extends object, C>(sour
   canRead: () => boolean;
   query: (request: TableRequest<S, C>) => TableQuery<T>;
   rowId: (row: T) => string | number;
-  children: () => ((row: T) => readonly T[] | undefined) | undefined;
 }) {
   const runtime = useQueryRuntime();
   const { t } = useAppI18n();
@@ -62,9 +60,6 @@ export function useTableExportReader<T extends object, S extends object, C>(sour
       }
       onProgress?.({ loaded: exported.length, total: expected, page, pageCount: totalPages });
     }
-    const children = source.children();
-    return children
-      ? inspectRows(exported, source.rowId, children).map((row) => row.record)
-      : exported;
+    return exported;
   };
 }

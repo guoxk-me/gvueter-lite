@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { copyText } from '@/composables/clipboard';
 import { reportClientError, type ClientErrorReport } from '@/composables/use-error-reporter';
 import { useAppI18n } from '@/locales';
 const props = defineProps<{ resetKey?: string; pageTitle?: string; compact?: boolean }>();
@@ -30,10 +31,9 @@ onErrorCaptured((error, child, source) => {
   return false;
 });
 async function copy() {
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(failure.value, null, 2));
+  if (await copyText(JSON.stringify(failure.value, null, 2))) {
     copied.value = true;
-  } catch {
+  } else {
     details.value = true;
   }
 }
@@ -54,15 +54,17 @@ function goHome() {
       <p>{{ t('clientError.hint') }}</p>
       <Badge variant="outline">{{ failure.errorId }}</Badge>
       <div class="flex flex-wrap gap-2">
-        <Button @click="retry">{{ t('clientError.retry') }}</Button>
-        <Button variant="outline" @click="goHome">{{ t('clientError.home') }}</Button>
-        <Button variant="ghost" @click="copy">{{
+        <Button type="button" @click="retry">{{ t('clientError.retry') }}</Button>
+        <Button type="button" variant="outline" @click="goHome">{{ t('clientError.home') }}</Button>
+        <Button type="button" variant="ghost" @click="copy">{{
           t(copied ? 'clientError.copied' : 'clientError.copy')
         }}</Button>
       </div>
       <Collapsible v-model:open="details"
         ><CollapsibleTrigger as-child
-          ><Button variant="link">{{ t('clientError.details') }}</Button></CollapsibleTrigger
+          ><Button type="button" variant="link">{{
+            t('clientError.details')
+          }}</Button></CollapsibleTrigger
         >
         <CollapsibleContent>
           <pre class="max-h-56 overflow-auto whitespace-pre-wrap break-all">{{

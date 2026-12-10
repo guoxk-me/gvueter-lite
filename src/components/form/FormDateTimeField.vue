@@ -186,7 +186,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
         align="start"
         :collision-padding="8"
         :aria-label="label"
-        class="shell-theme shell-popover w-auto max-w-[calc(100vw-16px)] gap-0 p-0"
+        class="shell-theme shell-popover max-h-[var(--reka-popover-content-available-height)] w-auto max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-0"
       >
         <Calendar
           :model-value="selectedDate"
@@ -215,16 +215,24 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
             type="button"
             variant="ghost"
             size="sm"
+            class="min-h-11 md:min-h-8"
             :disabled="!stringValue"
             @click="clearValue"
           >
             {{ resolvedClearLabel }}
           </Button>
           <div class="flex items-center gap-1">
-            <Button v-if="showNow" type="button" variant="ghost" size="sm" @click="chooseNow">
+            <Button
+              v-if="showNow"
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="min-h-11 md:min-h-8"
+              @click="chooseNow"
+            >
               {{ t('form.datetime.now') }}
             </Button>
-            <Button type="button" size="sm" @click="isOpen = false">
+            <Button type="button" size="sm" class="min-h-11 md:min-h-8" @click="isOpen = false">
               {{ t('common.done') }}
             </Button>
           </div>

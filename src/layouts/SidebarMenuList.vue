@@ -3,14 +3,13 @@ import { nextTick } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { useAppI18n } from '@/locales';
-import type { ExpandedMenuGroups, MenuBadge, MenuBranch, MenuGroup } from '@/router/page-meta';
+import type { ExpandedMenuGroups, MenuBranch, MenuGroup } from '@/router/page-meta';
 import ShellIcon from './ShellIcon.vue';
 import SidebarLink from './SidebarLink.vue';
 
 const props = defineProps<{
   group: MenuBranch;
   activeGroups: MenuGroup[];
-  badges: Readonly<Record<MenuBadge, number>>;
   flyout?: boolean;
 }>();
 const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', { required: true });
@@ -33,14 +32,7 @@ function leave(event: KeyboardEvent, id: MenuGroup) {
 }
 </script>
 <template>
-  <SidebarLink
-    v-for="page in group.pages"
-    :key="page.name"
-    :page="page"
-    :badges="badges"
-    nested
-    :flyout="flyout"
-  />
+  <SidebarLink v-for="page in group.pages" :key="page.name" :page="page" nested :flyout="flyout" />
   <!-- AI modified: identify the active ancestor even when its child links are collapsed. -->
   <div v-for="child in group.children" :key="child.id">
     <Button
@@ -61,7 +53,11 @@ function leave(event: KeyboardEvent, id: MenuGroup) {
     >
       <ShellIcon :name="child.icon" class="size-4" />
       <span class="flex-1 text-left">{{ t('nav.groups.' + child.id) }}</span>
-      <ChevronDown class="size-3 shrink-0" :class="!expandedGroups[child.id] && '-rotate-90'" />
+      <ChevronDown
+        aria-hidden="true"
+        class="size-3 shrink-0 transition-transform duration-180 motion-reduce:transition-none"
+        :class="!expandedGroups[child.id] && '-rotate-90'"
+      />
     </Button>
     <div
       :id="panelId(child.id)"
@@ -72,7 +68,6 @@ function leave(event: KeyboardEvent, id: MenuGroup) {
       <SidebarMenuList
         :group="child"
         :active-groups="activeGroups"
-        :badges="badges"
         :flyout="flyout"
         v-model:expanded-groups="expandedGroups"
       />

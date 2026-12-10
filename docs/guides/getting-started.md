@@ -1,5 +1,7 @@
 # 从模板生成第一个 CRUD 模块
 
+Gvueter Lite 提供用户、角色和个人中心作为业务起点。完整运维与组件示例见 [Gvueter](https://github.com/guoxk-me/gvueter)。[Lite 在线演示](https://gvueter-lite-mock.vercel.app)
+
 ## 本地准备
 
 安装 Node 24.22.0、pnpm 12.25.1 和 Vite Plus。真实联调还需要 Docker。在用于存放两个仓库的父目录运行以下命令。安装完成后，当前目录为前端仓库。
@@ -17,8 +19,6 @@ pnpm install --frozen-lockfile
 ```sh
 pnpm run init:project -- --name my-admin --brand MyAdmin --edition Pro --db-name my_admin --port 3100 --dry-run
 pnpm run init:project -- --name my-admin --brand MyAdmin --edition Pro --db-name my_admin --port 3100 --apply
-pnpm run clean:demo -- --dry-run
-pnpm run clean:demo -- --apply
 pnpm run gen:module -- --name projects --label 项目管理 --group system --subject Project --fields 'code:string:required,name:string:required,budget:number,enabled:boolean' --with-backend --apply-backend-wiring
 ```
 
@@ -46,7 +46,6 @@ VITE_API_MODE=real VITE_API_TARGET=http://127.0.0.1:3100 pnpm dev
 
 [菜单分组](../../src/router/menu-groups.json) 中的键是分组 ID，值是父分组 ID。根分组的值为 `null`。例如把 `operations` 的值设为 `"system"` 后，侧栏和命令面板都会将其页面归入“系统管理 / 运营”。菜单先按页面权限筛选，再显示有可见页面的分组。点击桌面面包屑中的分组，可在命令面板中检索该分组及其子分组下的入口。
 
-[页面元数据](../../src/router/page-meta.ts) 中的 `meta.badge` 可引用工作区提供的计数，如 `unreadNotifications`。外部链接在 `menuDestinations` 声明 `external: true` 和 HTTPS 地址，点击后在新标签打开。内嵌文档使用 `EmbeddedPage.vue` 路由和源码声明的 `meta.frame`。内置示例展示仓库的 MIT 许可证；业务可将其配置为 `{ url: 'https://docs.example.com/report' }`。目标服务需允许当前站点嵌入，iframe 采用只读沙箱。
 
 ## 接入业务范围
 

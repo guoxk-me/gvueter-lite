@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { computed } from 'vue';
-import { Moon, Sun } from '@lucide/vue';
+import { Monitor, Moon, Sun } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useDisplayPreferences } from '@/composables/use-display-preferences';
+import { useDisplayPreferences, type ColorMode } from '@/composables/use-display-preferences';
 import { useAppI18n } from '@/locales';
 
 withDefaults(
@@ -19,15 +19,16 @@ withDefaults(
 const { t } = useAppI18n();
 const preferences = useDisplayPreferences();
 
-const isDark = computed(() => preferences.resolvedColorMode.value === 'dark');
-const actionLabel = computed(() =>
-  isDark.value ? t('preferences.colorMode.switchToLight') : t('preferences.colorMode.switchToDark'),
-);
+// AI modified: cycle the saved preference even when system and explicit modes look identical.
+const modeCycle = {
+  system: { icon: Monitor, next: 'light', label: 'preferences.colorMode.switchToLight' },
+  light: { icon: Sun, next: 'dark', label: 'preferences.colorMode.switchToDark' },
+  dark: { icon: Moon, next: 'system', label: 'preferences.colorMode.switchToSystem' },
+} as const satisfies Record<ColorMode, { icon: typeof Sun; next: ColorMode; label: string }>;
+const currentMode = computed(() => modeCycle[preferences.colorMode.value]);
+const actionLabel = computed(() => t(currentMode.value.label));
 
-// AI modified: direct toggle flips to the opposite rendered scheme and expands a radial View Transition from the icon center.
 function toggleColorMode(event: MouseEvent) {
-  const target = isDark.value ? 'light' : 'dark';
-  const nextMode = target === preferences.systemColorMode.value ? 'system' : target;
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   const rect = trigger?.getBoundingClientRect();
   const origin =
@@ -36,7 +37,7 @@ function toggleColorMode(event: MouseEvent) {
       : event.clientX || event.clientY
         ? { x: event.clientX, y: event.clientY }
         : undefined;
-  preferences.setColorMode(nextMode, { kind: 'radial', origin });
+  preferences.setColorMode(currentMode.value.next, { kind: 'radial', origin });
 }
 </script>
 
@@ -49,14 +50,15 @@ function toggleColorMode(event: MouseEvent) {
         type="button"
         data-shell-trigger="color-mode"
         :aria-label="actionLabel"
-        :aria-pressed="isDark"
+        :data-color-mode="preferences.colorMode.value"
         class="size-10 rounded-lg text-muted-foreground md:size-9"
         @click="toggleColorMode"
       >
-        <component :is="isDark ? Moon : Sun" aria-hidden="true" />
+        <component :is="currentMode.icon" aria-hidden="true" />
       </Button>
     </TooltipTrigger>
-    <TooltipContent side="bottom" :side-offset="8" class="shell-popover">
+    <!-- AI modified: keep the announced tooltip in sync if the action changes while it is open. -->
+    <TooltipContent :aria-label="actionLabel" side="bottom" :side-offset="8" class="shell-popover">
       {{ actionLabel }}
     </TooltipContent>
   </Tooltip>
@@ -67,11 +69,11 @@ function toggleColorMode(event: MouseEvent) {
     type="button"
     data-shell-trigger="color-mode"
     :aria-label="actionLabel"
-    :aria-pressed="isDark"
+    :data-color-mode="preferences.colorMode.value"
     :title="actionLabel"
     class="size-10 rounded-lg text-muted-foreground md:size-9"
     @click="toggleColorMode"
   >
-    <component :is="isDark ? Moon : Sun" aria-hidden="true" />
+    <component :is="currentMode.icon" aria-hidden="true" />
   </Button>
 </template>

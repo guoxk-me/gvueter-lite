@@ -26,7 +26,6 @@ import TableSearchSummary from './TableSearchSummary.vue';
 import { useColumnLayout } from './use-column-layout';
 import { useTableRows } from './use-table-rows';
 import { readField } from '@/components/form/field-path';
-import { inspectColumns } from './table-structure';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { usePageRefresh } from '@/composables/use-tab-lifecycle';
 import { useQueryRuntime } from '@/query/runtime';
@@ -51,7 +50,6 @@ const props = withDefaults(defineProps<DataTableProps<T, S, C>>(), {
   selectable: false,
   selectionBar: true,
   columnSettings: true,
-  rowDraggable: false,
   showIndex: false,
   striped: false,
   bordered: false,
@@ -65,7 +63,6 @@ const props = withDefaults(defineProps<DataTableProps<T, S, C>>(), {
   pageSizeOptions: () => [10, 20, 50, 100],
 });
 const emit = defineEmits<{
-  rowMove: [fromId: string, toId: string, orderedIds: readonly string[]];
   rowClick: [row: T, event: MouseEvent];
   rowDblclick: [row: T, event: MouseEvent];
   'update:currentRowId': [id: string | number | null];
@@ -79,8 +76,6 @@ defineSlots<{
     resetSearch: () => Promise<TableCommandOutcome>;
   }) => VNodeChild;
   'search-actions'?: () => VNodeChild;
-  'row-detail'?: (scope: { row: T; collapse: () => void }) => VNodeChild;
-  'row-context-menu'?: (scope: { row: T }) => VNodeChild;
   'error-actions'?: (scope: { focusResults: () => void; isFetching: boolean }) => VNodeChild;
   'result-summary'?: (scope: {
     search: S;
@@ -138,33 +133,27 @@ watch(searchRef, (form) => {
 });
 // AI modified: validate the source before applying saved visibility so a hidden column cannot mask an invalid definition.
 const columnDefinitions = computed(() => {
-  try {
-    return { ...inspectColumns(props.columns), error: '' };
-  } catch (error) {
-    return {
-      leaves: [],
-      levels: [],
-      error: error instanceof Error ? error.message : t('table.errors.invalidColumns'),
-    };
+  const ids = new Set<string>();
+  for (const column of props.columns) {
+    if (ids.has(column.id)) return { leaves: [], error: t('table.errors.duplicateColumnId') };
+    if (column.width !== undefined && !(Number.isFinite(column.width) && column.width > 0))
+      return { leaves: [], error: t('table.errors.invalidColumnWidth') };
+    ids.add(column.id);
   }
+  return { leaves: props.columns, error: '' };
 });
 const {
   presentation,
   density,
   hasOverrides,
-  hasCustomWidths,
-  hasPinnedColumns,
   setVisible,
   setAllVisible,
   setWidth,
-  setFixed,
   setDensity,
-  moveColumn,
   resetLayout: resetColumnLayout,
 } = useColumnLayout(
   () => props.tableId,
   () => (columnDefinitions.value.error ? [] : props.columns),
-  () => Boolean(props.getChildren),
   () => {
     // AI modified: prioritize the active UI locale's legacy label before falling back to other legacy IDs.
     const candidates: string[] = [];
@@ -197,38 +186,20 @@ function revealInvalidSearchField(fieldName?: string) {
 }
 function resetLayout() {
   resetColumnLayout();
-  resetRowOrder();
 }
-const columnSettingsMap = computed(
-  () => new Map(presentation.value.settings.map((setting) => [setting.id, setting])),
-);
 const displayedColumns = computed(() =>
-  props.columnSettings && hasOverrides.value
-    ? inspectColumns(presentation.value.columns)
-    : columnDefinitions.value,
+  props.columnSettings ? presentation.value.columns : columnDefinitions.value.leaves,
 );
 const leafColumns = computed(() => columnDefinitions.value.leaves);
-const treeColumnId = computed(() => (props.getChildren ? leafColumns.value[0]?.id : undefined));
 const {
   rowId,
   contractError,
   safeRecords,
   hasSelectableRows,
-  expandedIds,
-  orderedRecords,
-  visibleRows,
-  moveRow,
-  toggleExpanded,
-  expandAll,
-  collapseAll,
   selectedRows,
   selectedIds,
-  selectedDescendants,
-  canExpandAll,
-  canCollapseAll,
   table,
   clearSelection,
-  resetRowOrder,
   retainSelectedRows,
 } = useTableRows<T, S, C>(props, {
   records,
@@ -236,18 +207,10 @@ const {
   request,
   leafColumns,
   columnError: () => columnDefinitions.value.error,
-  hasDetails: () => Boolean(slots['row-detail']),
-  isFetching: () => enabled.value && resource.isFetching.value,
-  hasData: () => Boolean(resource.data.value),
-  queryKey: () => snapshotKey(options.value.queryKey),
-  hasAppliedSearch: () => snapshotKey(request.value.search) !== snapshotKey(searchConfig.defaults),
-  onMove: (fromId, toId, ids) => emit('rowMove', fromId, toId, ids),
 });
 function apply(patch: Partial<TableRequest<S, C>>, syncUrl = true) {
   command++;
   clearSelection();
-  collapseAll();
-  resetRowOrder();
   updateRequest(patch, syncUrl);
 }
 function handleRowClick(row: T, event: MouseEvent) {
@@ -296,7 +259,6 @@ async function applySearch(search: SubmitValues<S, readonly FormField<S>[]>) {
     previousKey === snapshotKey(options.value.queryKey),
   );
   // AI modified: an explicit repeated search reveals matches even when Query retains identical cached records.
-  if (completed.status === 'success' && props.getChildren && hasAppliedSearch.value) expandAll();
   return completed;
 }
 async function submitSearch(): Promise<TableCommandOutcome> {
@@ -398,7 +360,6 @@ watch(
     if (!allow) {
       command++;
       clearSelection();
-      collapseAll();
     }
   },
   { flush: 'sync' },
@@ -500,7 +461,6 @@ const readExportRows = useTableExportReader<T, S, C>({
   canRead: () => alive && enabled.value,
   query: (request) => props.query(request),
   rowId,
-  children: () => props.getChildren,
 });
 function completeBatch(ids: readonly (string | number)[], label: string) {
   clearSelection(ids);
@@ -508,15 +468,10 @@ function completeBatch(ids: readonly (string | number)[], label: string) {
 }
 defineExpose({
   resetLayout,
-  resetRowOrder,
   density,
   isFullscreen,
   setDensity: (next: TableDensity) => setDensity(next),
   toggleFullscreen,
-  canExpandAll,
-  canCollapseAll,
-  expandAll,
-  collapseAll,
   refresh,
   submitSearch,
   resetSearch,
@@ -536,10 +491,10 @@ defineExpose({
     :aria-modal="isFullscreen || undefined"
     :tabindex="isFullscreen ? -1 : undefined"
     :data-fullscreen="isFullscreen || undefined"
-    class="flex flex-col gap-4 px-1.5 pt-1.5 focus-visible:outline-none"
+    class="flex flex-col gap-4 focus-visible:outline-none"
     :class="[
       (fillHeight || isFullscreen) && 'table-fill',
-      isFullscreen && 'fixed inset-0 z-50 h-dvh bg-card p-4',
+      isFullscreen ? 'fixed inset-0 z-50 h-dvh rounded-none bg-card p-4' : 'px-1.5 pt-1.5',
     ]"
     @keydown.tab="trapFullscreenFocus"
   >
@@ -591,7 +546,6 @@ defineExpose({
             :submit-search="submitSearch"
             :reset-search="resetSearch"
             :reset-layout="resetLayout"
-            :reset-row-order="resetRowOrder"
             :density="density"
             :set-density="setDensity"
             :is-fullscreen="isFullscreen"
@@ -599,18 +553,14 @@ defineExpose({
             :is-loading="isLoading"
             :is-fetching="isFetching"
             :error="error"
-            :expand-all="expandAll"
-            :collapse-all="collapseAll"
-            :can-expand-all="canExpandAll"
-            :can-collapse-all="canCollapseAll"
           /> </template
         ><template #controls>
           <template v-if="exportable">
             <TableExport
               :key="'export-' + actionScope"
               :table-id="tableId"
-              :columns="displayedColumns.leaves"
-              :records="orderedRecords"
+              :columns="displayedColumns"
+              :records="safeRecords"
               :selected="selectedRows"
               :selectable="selectable"
               :paginated="paginated"
@@ -633,11 +583,9 @@ defineExpose({
               @visibility="setVisible"
               @visibility-all="setAllVisible"
               @width="setWidth"
-              @fixed="setFixed"
               @density="setDensity"
               @toggle-search="isSearchVisible = !isSearchVisible"
               @toggle-fullscreen="toggleFullscreen"
-              @move="moveColumn"
               @reset="resetLayout"
             />
             <span aria-hidden="true" class="mx-0.5 h-3.5 w-px bg-border/80" />
@@ -655,10 +603,12 @@ defineExpose({
         @clear="clearSelection()"
       />
     </div>
-    <p v-if="!enabled" role="status">
+    <p v-if="!enabled" role="status" class="px-4 py-3 text-sm text-muted-foreground">
       <slot name="waiting">{{ t('table.waiting') }}</slot>
     </p>
-    <p v-else-if="contractError" role="alert">{{ contractError }}</p>
+    <p v-else-if="contractError" role="alert" class="px-4 py-3 text-sm text-destructive">
+      {{ contractError }}
+    </p>
     <!-- AI modified: contain sticky pagination within results so it cannot cover expanded search fields. -->
     <div v-else data-slot="table-results" class="relative flex min-w-0 flex-col gap-3">
       <!-- AI modified: keep pinned headers and cells below the page-level sticky pagination. -->
@@ -674,64 +624,38 @@ defineExpose({
         :style="isLoading && !fillHeight ? { minHeight: `${loadingHeight}px` } : undefined"
       >
         <TableContent
-          :table-id="tableId"
           :table-label="accessibleLabel"
           :scroll-reset-key="snapshotKey(request)"
-          :leaves="displayedColumns.leaves"
-          :has-custom-widths="columnSettings && hasCustomWidths"
-          :has-pinned-columns="hasPinnedColumns"
-          :can-customize-columns="columnSettings && presentation.settings.length > 1"
-          :column-settings-map="columnSettingsMap"
+          :leaves="displayedColumns"
           :density="density"
           :empty-text="emptyText"
-          :raw-records="safeRecords"
-          :row-draggable="rowDraggable && !Boolean(getChildren)"
           :show-index="showIndex"
           :index-offset="paginated ? (request.page - 1) * request.pageSize : 0"
           :striped="striped"
           :bordered="bordered"
           :highlight-current-row="highlightCurrentRow"
           :current-row-id="activeCurrentRowId"
-          :headings="displayedColumns.levels"
-          :rows="visibleRows"
-          :virtual-scroll="virtualScroll"
+          :rows="safeRecords"
+          :row-id="rowId"
           :selected-ids="selectedIds"
-          :expanded-ids="expandedIds"
-          :selected-descendants="selectedDescendants"
           :selectable="selectable"
           :is-all-selected="table.getIsAllPageRowsSelected()"
           :has-selectable-rows="hasSelectableRows"
           :is-row-selectable="isRowSelectable"
           :get-row-label="getRowLabel"
-          :is-tree="Boolean(getChildren)"
-          :tree-column-id="treeColumnId"
-          :paginated="paginated"
-          :summary-label="summaryLabel"
-          :has-details="Boolean(slots['row-detail'])"
           :is-loading="isLoading && !isRetrying"
           :loading-row-count="loadingRowCount"
           :sort="request.sort"
           :scroll-height="fillHeight ? undefined : scrollHeight"
           :sticky-header="effectiveStickyHeader"
           @sort="sortColumn"
-          @move-column="moveColumn"
-          @resize-column="setWidth"
-          @pin-column="setFixed"
-          @move-row="moveRow"
           @row-click="handleRowClick"
           @row-dblclick="handleRowDblclick"
           @select="(id, checked) => table.getRow(id).toggleSelected(checked)"
           @select-all="(checked) => table.toggleAllPageRowsSelected(checked)"
-          @expand="toggleExpanded"
         >
           <template v-for="name in cellSlotNames" #[name]="scope"
             ><slot :name="name" v-bind="scope"
-          /></template>
-          <template v-if="slots['row-detail']" #row-detail="scope"
-            ><slot name="row-detail" v-bind="scope"
-          /></template>
-          <template v-if="slots['row-context-menu']" #row-context-menu="scope"
-            ><slot name="row-context-menu" v-bind="scope"
           /></template>
         </TableContent>
         <!-- AI modified: empty and error recovery are centered in the visible area, outside horizontal table scrolling. -->
@@ -772,9 +696,9 @@ defineExpose({
         @set-page-size="setPageSize"
       />
       <p v-else role="status" class="text-xs text-muted-foreground">
-        <template v-if="isLoading">{{ t('table.tree.loadingNodes') }}</template>
+        <template v-if="isLoading">{{ t('table.loadingList') }}</template>
         <template v-else-if="isPaginationUnavailable">{{
-          t('table.tree.nodesUnavailable')
+          t('table.pagination.unavailable')
         }}</template>
         <slot
           v-else
@@ -783,12 +707,7 @@ defineExpose({
           :records="safeRecords"
           :selected-ids="selectedIds"
           :has-applied-search="hasAppliedSearch"
-          >{{
-            t('table.tree.totalNodes', {
-              total: safeRecords.length,
-              selected: selectedIds.length,
-            })
-          }}</slot
+          >{{ t('table.pagination.totalRecords', { total: safeRecords.length }) }}</slot
         >
         <span v-if="error && !isPaginationUnavailable">
           · {{ t('table.pagination.refreshFailedLast') }}</span
@@ -837,7 +756,7 @@ defineExpose({
   display: flex;
   flex-direction: column;
 }
-.table-fill :deep([data-slot='table-container']) {
+.table-fill :deep([data-slot='table-scroll-viewport']) {
   min-height: 0;
   flex: 1;
 }
@@ -857,9 +776,6 @@ defineExpose({
   .table-fill :deep(thead.sticky) {
     position: static;
   }
-  .table-fill :deep([data-slot='table-scroll-hint']) {
-    display: none;
-  }
 }
 /* AI modified: empty/error actions share the remaining space with the header on short screens. */
 .table-fill [data-slot='table-viewport']:has([data-slot='table-state']) {
@@ -867,7 +783,7 @@ defineExpose({
 }
 .table-fill
   [data-slot='table-viewport']:has([data-slot='table-state'])
-  :deep([data-slot='table-container']) {
+  :deep([data-slot='table-scroll-viewport']) {
   flex: none;
 }
 .table-fill [data-slot='table-state'] {

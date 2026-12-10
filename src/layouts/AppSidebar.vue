@@ -7,12 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 // AI modified: keep the brand aligned with the header while leaving the logo and menu area visually continuous.
 import { RouterLink } from 'vue-router';
 import { appBrand } from '../config/brand';
-import {
-  visibleMenu,
-  type MenuGroup,
-  type ExpandedMenuGroups,
-  type MenuBadge,
-} from '../router/page-meta';
+import { visibleMenu, type MenuGroup, type ExpandedMenuGroups } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 import { useSession } from '../auth/session';
 import SidebarLink from './SidebarLink.vue';
@@ -21,7 +16,6 @@ import HeaderAccount from './HeaderAccount.vue';
 defineProps<{
   collapsed: boolean;
   isModalOpen?: boolean;
-  badges: Readonly<Record<MenuBadge, number>>;
 }>();
 // AI modified: emit group changes to the persistent shell instead of resetting on each mount.
 const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', {
@@ -74,7 +68,6 @@ const menu = computed(() => visibleMenu(session.can));
           v-for="page in menu.roots"
           :key="page.name"
           :page="page"
-          :badges="badges"
           :collapsed="collapsed"
         />
         <div
@@ -95,7 +88,6 @@ const menu = computed(() => visibleMenu(session.can));
             v-model:expanded-groups="expandedGroups"
             v-model:flyout="flyout"
             :group="group"
-            :badges="badges"
             :collapsed="collapsed"
           />
         </div>

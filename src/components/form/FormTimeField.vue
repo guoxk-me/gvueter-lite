@@ -102,6 +102,7 @@ onBeforeUnmount(() => props.context.registerFocus(undefined));
       :locale="locale"
       :disabled="context.disabled || context.isSubmitting"
       :readonly="context.readonly"
+      :aria-labelledby="`${context.inputId}-label`"
       :aria-invalid="Boolean(context.errors.length)"
       :aria-describedby="describedBy"
       class="flex-1"

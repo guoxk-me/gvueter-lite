@@ -3,14 +3,6 @@ import { resolve, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
 
-// AI modified: these requests belong to the contact demo's MSW handlers.
-const contactDemo = new Set([
-  'GET /api/contacts',
-  'GET /api/contacts/{}',
-  'POST /api/contacts',
-  'PATCH /api/contacts/{}',
-  'GET /api/operations/{}',
-]);
 const methods = new Map(
   ['get', 'post', 'patch', 'put', 'delete', 'head', 'options', 'download'].map((name) => [
     name,
@@ -120,10 +112,8 @@ export function checkRoutes(root, spec) {
           path.startsWith('/')
         ) {
           const key = target.method + ' ' + shape(target.base + path);
-          if (!(name === 'src/api/contacts/index.ts' && contactDemo.has(key))) {
-            checked++;
-            if (!routes.has(key)) errors.push(location + ' ' + key + ' missing from OpenAPI');
-          }
+          checked++;
+          if (!routes.has(key)) errors.push(location + ' ' + key + ' missing from OpenAPI');
         }
       }
       ts.forEachChild(node, inspect);

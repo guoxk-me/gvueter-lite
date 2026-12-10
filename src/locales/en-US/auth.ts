@@ -1,39 +1,5 @@
 export default {
   auth: {
-    factors: {
-      title: 'Account security',
-      enabled: 'Authenticator enabled',
-      disabled: 'Authenticator disabled',
-      enable: 'Set up authenticator',
-      disable: 'Remove authenticator',
-      replace: 'Generating a new recovery code replaces the previous one.',
-      issue: 'Generate recovery code',
-      issued: 'A recovery code is available.',
-      unissued: 'No recovery code has been generated.',
-      unavailable: 'Authenticator enrollment is unavailable.',
-      setup: 'In your authenticator, add a time-based account with this setup key.',
-      otp: 'Authenticator code',
-      enterOtp: 'Enter the six-digit code from your authenticator.',
-      invalidOtp: 'The code is invalid or already used. Enter a new code.',
-      password: 'Current password',
-      save: 'Save this one-time recovery code privately. It is only displayed once.',
-      saved: 'I have saved the code',
-      wait: 'Wait for your security settings to finish saving.',
-      unlockToFinish: 'Unlock the workspace and finish your security settings before signing out.',
-      acknowledge: 'Save the recovery code, then select “I have saved the code”.',
-      recoveryUncertain:
-        'The password reset could not be confirmed. Your recovery code may have been used. Try signing in with the new password first.',
-      recoveryAgain: 'Sign-in failed. Start recovery again',
-      useRecovery: 'Use a recovery code',
-      recover: 'Recover account',
-      description:
-        'Enter your saved code to set a new password, remove the authenticator and sign out all devices.',
-      code: 'Recovery code',
-      recovered: 'Password reset. Sign in with your new password.',
-      confirm: 'Confirm',
-      cancel: 'Cancel',
-      updated: 'Authenticator settings updated.',
-    },
     login: {
       demoAccounts: {
         label: 'Demo quick fill',
@@ -94,16 +60,6 @@ export default {
       submit: 'Update password',
       submitting: 'Saving…',
       success: 'Password updated.',
-    },
-    sessions: {
-      title: 'Active devices',
-      description: 'Review active sessions for your account and revoke devices remotely.',
-      metaDetail: 'IP: {ip} · Signed in: {createdAt} · Last active: {lastActive}',
-      revokeAll: 'Sign out all devices',
-      confirmAllTitle: 'Sign out all devices?',
-      confirmAllDescription:
-        'All sessions including your current device will be revoked and you will be redirected to sign in.',
-      revokedAll: 'Signed out from all devices.',
     },
     status: {
       recoveryError: 'Unable to restore session',
@@ -173,30 +129,5 @@ export default {
     markerCorrupt:
       'Operation recovery marker is corrupted and cannot be auto-restored. Verify prior actions first.',
     registerFailed: 'Failed to register operation protection. Resolve pending operations first.',
-  },
-  notifications: {
-    title: 'Notifications',
-    bellLabel: 'Open notifications',
-    bellUnreadLabel: 'Open notifications ({count} unread)',
-    unreadBadge: '{count} unread',
-    markAllRead: 'Mark all read',
-    viewAll: 'View all notifications',
-    emptyAll: 'No notifications yet',
-    emptyUnread: 'All caught up — no unread notifications',
-    statusRead: 'Read',
-    statusUnread: 'Unread',
-    detailDescription: 'Notification details',
-    openLink: 'Open link',
-    markReadSuccess: 'Marked as read.',
-    markReadFailed: 'Failed to mark as read.',
-    markAllReadSuccess: 'All notifications marked as read.',
-    markAllReadFailed: 'Failed to mark all as read.',
-    deleteSuccess: 'Notification deleted.',
-    deleteFailed: 'Failed to delete notification.',
-    tabs: {
-      all: 'All',
-      unread: 'Unread',
-      read: 'Read',
-    },
   },
 } as const;

@@ -172,13 +172,6 @@ register(
 register(
   project,
   'src/router/page-meta.ts',
-  'export type PageTitleKey =',
-  "\n  | 'nav.pages." + name + "'",
-  "| 'nav.pages." + name + "'",
-);
-register(
-  project,
-  'src/router/page-meta.ts',
   'const shellPages = [',
   `\n  {name: '${name}',path:'/${group}/${name}',meta:{titleKey:'nav.pages.${name}',icon:'table',group:'${group}',permission:{action:'manage',subject:'${subject}'},keepAlive:true}},`,
   "name: '" + name + "'",
@@ -377,13 +370,16 @@ export class Create${model}Table${timestamp} implements MigrationInterface {
   } else {
     create(backend, migrations + '/' + timestamp + suffix, migrationSource);
   }
+  const boundariesSource = backend.read('scripts/check-boundaries.mjs');
+  const boundariesAnchor = [
+    "                  'departments',",
+    "                  'roles',",
+    "                  'access',",
+  ].find((candidate) => boundariesSource.includes(candidate));
+  if (!boundariesAnchor) throw Error('Registration point missing in scripts/check-boundaries.mjs');
   const wiring = [
     ['src/database/database.config.ts', '    entities: [', '\n      ' + model + 'Entity,'],
-    [
-      'scripts/check-boundaries.mjs',
-      "                  'departments',",
-      "\n                  '" + name + "',",
-    ],
+    ['scripts/check-boundaries.mjs', boundariesAnchor, "\n                  '" + name + "',"],
     ['scripts/check-boundaries.mjs', 'const moduleNames = [', "\n  '" + name + "',"],
     [
       'scripts/check-boundaries.mjs',

@@ -69,21 +69,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft Yahei', ui-sans-serif,
+    system-ui, sans-serif;
   --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -117,87 +107,7 @@
   &:has(> head > meta[name='color-scheme'][content='light']) {
     color-scheme: light;
   }
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: #8356aa;
-  --chart-2: #4a759e;
-  --chart-3: #b67a38;
-  --chart-4: #397f74;
-  --chart-5: #a95266;
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: #c39ade;
-  --chart-2: #86b3dc;
-  --chart-3: #e0b078;
-  --chart-4: #78c2ac;
-  --chart-5: #df93aa;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-    @apply font-sans;
-  }
-}
-
-/* AI modified: Soft Inset Violet tokens scope the shell and its portals without changing business fixtures. */
-.shell-theme {
-  /* AI modified: shared 16px mobile and 24px desktop gutters keep chrome and content compact and aligned. */
+  /* AI modified: Soft Inset Violet tokens live on :root so workspace and teleported portals share one theme. */
   --shell-content-gutter: 16px;
   --background: #f6f6f9;
   --foreground: #1e1e2a;
@@ -214,6 +124,7 @@
   --muted-foreground: #6e6e85;
   --accent: #f3f1fb;
   --accent-foreground: #5340c6;
+  --destructive: oklch(0.577 0.245 27.325);
   --border: #eaeaf0;
   --input: #eaeaf0;
   --ring: #7c6bf0;
@@ -225,8 +136,7 @@
   --shell-shadow-seam: 0 1px 5px rgba(30, 30, 42, 0.1);
 }
 
-.dark .shell-theme,
-.dark.shell-theme {
+.dark {
   --background: #111118;
   --foreground: #f1f1f7;
   --card: #181822;
@@ -249,6 +159,16 @@
   --shell-shadow-card: 0 2px 16px -2px rgba(0, 0, 0, 0.35), 0 1px 3px -1px rgba(0, 0, 0, 0.25);
   --shell-shadow-popover: 0 12px 32px -6px rgba(0, 0, 0, 0.48);
   --shell-shadow-seam: 0 1px 6px rgba(0, 0, 0, 0.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    @apply font-sans;
+  }
 }
 
 /* AI modified: suppress color transitions for a single paint frame during theme switches so controls never flash. */
@@ -555,18 +475,13 @@
     --preset-on-accent: oklch(0.86 0.085 var(--preset-hue));
     --preset-ring: oklch(0.71 0.13 var(--preset-hue));
   }
-  &,
-  & .shell-theme {
-    --primary: var(--preset-primary);
-    --primary-foreground: var(--preset-on-primary);
-    --sidebar-primary: var(--preset-primary);
-    --sidebar-primary-foreground: var(--preset-on-primary);
-    --accent: var(--preset-accent);
-    --accent-foreground: var(--preset-on-accent);
-    --ring: var(--preset-ring);
-  }
+  --primary: var(--preset-primary);
+  --primary-foreground: var(--preset-on-primary);
+  --accent: var(--preset-accent);
+  --accent-foreground: var(--preset-on-accent);
+  --ring: var(--preset-ring);
 }
-:root[data-density='compact'] .shell-theme {
+:root[data-density='compact'] {
   --shell-content-gutter: 12px;
 }
 :root[data-density='compact'] [data-slot='table-cell'] {
@@ -577,11 +492,4 @@
 }
 :root[data-visual-assist='color-weak'] {
   filter: contrast(1.16) saturate(1.18);
-}
-
-@media print {
-  /* AI modified: omit the locked workspace and any content teleported outside the application. */
-  body:has([data-workspace-locked]) {
-    display: none !important;
-  }
 }

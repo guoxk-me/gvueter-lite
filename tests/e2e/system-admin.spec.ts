@@ -67,6 +67,22 @@ test('super admin can manage custom roles and system role stays protected', asyn
   await expect(page.locator('tbody tr', { hasText: 'qa_auditor' })).toHaveCount(0);
 });
 
+// AI modified: saving from a focused editor must validate without submitting another tab's form.
+test('user drawer handles both save shortcuts through the usual validation', async ({ page }) => {
+  await signIn(page, 'admin', '123456');
+  await page.goto('/system/users');
+  await page.getByRole('button', { name: '新增用户' }).click();
+  const drawer = page.getByRole('dialog');
+  const field = drawer.getByRole('textbox').first();
+  await field.focus();
+  await field.press('Control+s');
+  await expect(drawer.getByRole('alert').first()).toBeVisible();
+  await field.fill('shortcut_demo');
+  await field.press('Meta+s');
+  await expect(field).toHaveValue('shortcut_demo');
+  await expect(drawer).toBeVisible();
+});
+
 test('super admin can create a user, inspect temporary password, and delete the user', async ({
   page,
 }) => {

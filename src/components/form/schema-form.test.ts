@@ -1,12 +1,14 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { mount, flushPromises } from '@vue/test-utils';
-import { type Component, h, nextTick } from 'vue';
+import { shallowRef, type Component, h, nextTick } from 'vue';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { z } from 'zod';
+import { FileUploadTrigger } from '@/components/ui/file-upload';
 import SchemaForm from './SchemaForm.vue';
 import type {
   FieldContext,
   FormHandle,
+  UploadedFileItem,
   SelectOptionsListResult,
   SelectOptionsSource,
 } from './types';
@@ -849,4 +851,218 @@ test('removing an invalid field releases its validation error', async () => {
   await wrapper.setProps({ fields: [fields[1]] });
   expect((await handle.submit()).status).toBe('success');
   expect(submit).toHaveBeenCalledOnce();
+});
+
+test('upload blocks submission while uploading and appends uploaded files', async () => {
+  let resolveUpload!: (item: UploadedFileItem) => void;
+  const upload = vi.fn(
+    () =>
+      new Promise<UploadedFileItem>((resolve) => {
+        resolveUpload = resolve;
+      }),
+  );
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { files: [] as UploadedFileItem[] },
+    fields: [
+      {
+        name: 'files',
+        label: '附件',
+        control: 'upload',
+        props: { upload, maxSize: 1024, maxCount: 2 },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  await vi.dynamicImportSettled();
+  const handle = wrapper.vm as unknown as FormHandle;
+
+  // Trigger file selection via FileUploadTrigger.
+  const input = wrapper.get('input[type="file"]').element as HTMLInputElement;
+  const smallFile = new File(['hello'], 'doc.txt', { type: 'text/plain' });
+  Object.defineProperty(input, 'files', { value: [smallFile], configurable: true });
+  input.dispatchEvent(new Event('change'));
+  await flushPromises();
+
+  // While upload is in flight, submit must be blocked with pending error.
+  expect(await handle.submit()).toEqual({ status: 'validation-failed' });
+  expect(wrapper.text()).toContain('请等待上传完成');
+  expect(save).not.toHaveBeenCalled();
+
+  // Complete upload -> file appears in list and submit succeeds.
+  resolveUpload({ id: 'u1', name: 'doc.txt', size: 5 });
+  await flushPromises();
+  expect(wrapper.text()).toContain('doc.txt');
+  expect((await handle.submit()).status).toBe('success');
+  expect(save).toHaveBeenLastCalledWith({
+    files: [{ id: 'u1', name: 'doc.txt', size: 5 }],
+  });
+});
+
+// AI modified: cover concurrent completion and late callbacks after a discarded upload draft.
+test('upload keeps same-tick completions and discards an in-flight upload on reset', async () => {
+  const locked = shallowRef(false);
+  const uploads: { signal: AbortSignal; resolve: (file: UploadedFileItem) => void }[] = [];
+  const upload = (_file: File, { signal }: { signal: AbortSignal }) =>
+    new Promise<UploadedFileItem>((resolve) => uploads.push({ signal, resolve }));
+  const save = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { files: [] },
+    fields: [
+      {
+        name: 'files',
+        label: '附件',
+        control: 'upload',
+        disabled: () => locked.value,
+        submitWhenDisabled: true,
+        props: { upload },
+      },
+    ],
+    protectReset: false,
+    submit: save,
+  });
+  await vi.dynamicImportSettled();
+  const handle = wrapper.vm as unknown as FormHandle;
+  const input = wrapper.get('input[type="file"]').element as HTMLInputElement;
+  function selectFiles(...names: string[]) {
+    Object.defineProperty(input, 'files', {
+      value: names.map((name) => new File(['file'], name)),
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+  }
+
+  selectFiles('first.txt', 'second.txt');
+  // AI modified: disable the included field before completion, then release its buffered uploads.
+  locked.value = true;
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('validation-failed');
+  const firstFile = { id: '1', name: 'first.txt' };
+  const secondFile = { id: '2', name: 'second.txt' };
+  uploads[0]!.resolve(firstFile);
+  uploads[1]!.resolve(secondFile);
+  await flushPromises();
+  expect((await handle.submit()).status).toBe('validation-failed');
+  expect(save).not.toHaveBeenCalled();
+  locked.value = false;
+  await flushPromises();
+  expect(await handle.submit()).toEqual({
+    status: 'success',
+    saved: { files: [firstFile, secondFile] },
+  });
+
+  selectFiles('late.txt');
+  const reset = handle.reset();
+  uploads[2]!.resolve({ id: '3', name: 'late.txt' });
+  expect(await reset).toEqual({ status: 'completed' });
+  await flushPromises();
+  expect(uploads[2]!.signal.aborted).toBe(true);
+  expect(await handle.submit()).toEqual({ status: 'success', saved: { files: [] } });
+});
+
+// AI modified: the shortcut shares the save guard and never submits a table filter.
+test('keyboard save is opt-in, scoped, and ignores repeat and blocked events', async () => {
+  const submit = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { title: 'A' },
+    fields: [{ name: 'title', label: '标题', control: 'input' }],
+    submit,
+  });
+  const input = wrapper.get('input');
+  await input.trigger('keydown', { key: 's', ctrlKey: true });
+  expect(submit).not.toHaveBeenCalled();
+  await wrapper.setProps({ saveShortcut: true });
+  await input.trigger('keydown', { key: 's', metaKey: true });
+  await flushPromises();
+  expect(submit).toHaveBeenCalledTimes(1);
+  await input.trigger('keydown', { key: 's', ctrlKey: true, repeat: true });
+  await wrapper.setProps({ blocked: true });
+  await input.trigger('keydown', { key: 's', ctrlKey: true });
+  await flushPromises();
+  expect(submit).toHaveBeenCalledTimes(1);
+  await wrapper.setProps({ blocked: false });
+  await input.trigger('keydown', { key: 's', ctrlKey: true });
+  await flushPromises();
+  expect(submit).toHaveBeenCalledTimes(2);
+});
+
+test('image upload retains failed drafts, reports progress and retries before saving', async () => {
+  let finishUpload!: (image: { id: string; name: string; url: string }) => void;
+  const uploaded = new Promise((resolve) => {
+    finishUpload = resolve;
+  });
+  const upload = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('连接失败'))
+    .mockImplementationOnce((_file: File, options: { onProgress: (progress: number) => void }) => {
+      options.onProgress(42);
+      return uploaded;
+    });
+  const submit = vi.fn(async (values: unknown) => values);
+  const wrapper = form({
+    initialValues: { images: [] },
+    fields: [
+      {
+        name: 'images',
+        label: '封面',
+        control: 'upload',
+        props: { listType: 'picture', maxCount: 1, accept: 'image/*', upload },
+      },
+    ],
+    submit,
+  });
+  await vi.dynamicImportSettled();
+  const input = wrapper.get('input[type="file"]');
+  Object.defineProperty(input.element, 'files', {
+    value: [new File(['test'], 'cover.png', { type: 'image/png' })],
+    configurable: true,
+  });
+  await input.trigger('change');
+  await flushPromises();
+  expect(wrapper.text()).toContain('连接失败');
+  const handle = wrapper.vm as unknown as FormHandle;
+  expect((await handle.submit()).status).toBe('validation-failed');
+  expect(submit).not.toHaveBeenCalled();
+  await wrapper.get('[aria-label="重试"]').trigger('click');
+  const progress = wrapper.get('[role="progressbar"]');
+  expect(progress.attributes()).toMatchObject({
+    'aria-label': 'cover.png',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': '42',
+  });
+  expect(progress.get('[data-slot="progress-indicator"]').attributes('style')).toContain(
+    'translateX(-58%)',
+  );
+  const image = { id: 'cover', name: 'cover.png', url: '/cover.png' };
+  finishUpload(image);
+  await flushPromises();
+  expect(wrapper.get('img').attributes('src')).toBe('/cover.png');
+  expect(await handle.submit()).toEqual({ status: 'success', saved: { images: [image] } });
+});
+
+test('compact upload blocks duplicate picks and reports bounded progress', async () => {
+  const wrapper = mount(FileUploadTrigger, {
+    props: { compact: true, label: '选择图片', loading: true, progress: 103 },
+  });
+  wrappers.push(wrapper);
+  const button = wrapper.get<HTMLButtonElement>('[data-slot="file-upload-compact"]');
+  expect(button.element.disabled).toBe(true);
+  expect(button.find('[role="progressbar"]').exists()).toBe(false);
+  expect(wrapper.get('[role="progressbar"]').attributes()).toMatchObject({
+    'aria-label': '选择图片',
+    'aria-valuenow': '100',
+  });
+  await wrapper.setProps({ progress: -1 });
+  expect(wrapper.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('0');
+  const pick = vi
+    .spyOn(wrapper.get<HTMLInputElement>('input').element, 'click')
+    .mockImplementation(() => {});
+  await button.trigger('click');
+  expect(pick).not.toHaveBeenCalled();
+  await wrapper.setProps({ loading: false });
+  expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
+  await button.trigger('click');
+  expect(pick).toHaveBeenCalledTimes(1);
 });

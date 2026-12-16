@@ -19,7 +19,13 @@ import { inputSchema, type RecordInput, type ModuleRecord } from '@/api/__NAME__
 type EditorValues = {
   [K in keyof RecordInput]: RecordInput[K] extends number ? number | null : RecordInput[K];
 };
-const { t } = useAppI18n();
+import { labels } from './labels';
+__SESSION_IMPORT__
+
+const { t,locale } = useAppI18n();
+const copy=computed(()=>locale.value==='en-US'?labels['en-US']:labels['zh-CN']);
+__SESSION__
+__FILTERS__
 const runtime = useQueryRuntime();
 const title = computed(() => t('nav.pages.__NAME__'));
 const editOpen = ref(false);
@@ -34,10 +40,10 @@ const columns = computed<readonly DataTableColumn<ModuleRecord>[]>(() => [
 __COLUMNS__
   { id: 'actions', title: t('common.actions'), exportable: false },
 ]);
-const query = (request: TableRequest<Record<string, never>, undefined>) => ({
-  queryKey: [...__QUERY_KEYS__.list(runtime.identity.value?.context ?? ''), request.page, request.pageSize],
+const query = (request: TableRequest<__SEARCH_TYPE__, undefined>) => ({
+  queryKey: [...__QUERY_KEYS__.list(runtime.identity.value?.context ?? ''), request.page, request.pageSize__SEARCH_ARGUMENT__],
   queryFn: ({ signal }: { signal: AbortSignal }) =>
-    listRecords(request.page, request.pageSize, signal),
+    listRecords(request.page, request.pageSize, signal__SEARCH_ARGUMENT__),
 });
 function openEditor(id?: string) {
   context.value = id ? { mode: 'edit', id } : { mode: 'create' };
@@ -63,17 +69,17 @@ async function remove(id: string) {
 </script>
 <template>
   <PageContainer layout="table" class="gap-3">
-    <DataTable ref="table" table-id="__NAME__" :label="title" :columns="columns" :query="query">
+    <DataTable ref="table" table-id="__NAME__" :label="title" :columns="columns" :query="query" __SEARCH_BINDINGS__>
       <template #toolbar
-        ><Button @click="openEditor()">{{ t('common.moduleActions.create') }}</Button></template
+        ><Button __CREATE_IF__ @click="openEditor()">{{ t('common.moduleActions.create') }}</Button></template
       >
       <template #cell-actions="{ row }"
         ><TableRowActions
           :row-label="title"
           :actions="[
-            { id: 'edit', label: t('common.moduleActions.edit'), onClick: () => openEditor(row.id) },
+            { id: 'edit', __EDIT_VISIBLE__ label: t('common.moduleActions.edit'), onClick: () => openEditor(row.id) },
             {
-              id: 'delete',
+              id: 'delete', __DELETE_VISIBLE__
               label: t('common.moduleActions.remove'),
               variant: 'destructive',
               confirm: { title: t('common.moduleActions.confirm') },

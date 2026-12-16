@@ -74,15 +74,8 @@ export function useTableRequest<T extends object, S extends object, C>(
     await nextTick();
     if (!isAlive() || !enabled.value) return { status: 'not-executed' };
     if (run !== currentCommand()) return { status: 'superseded' };
-    // AI modified: join the observer's new-key request instead of issuing a second fast request.
-    if (force) await resource.refetch({ cancelRefetch: false });
-    else if (resource.isFetching.value) {
-      try {
-        await runtime.client.fetchQuery(options.value);
-      } catch {
-        /* QueryCache owns final feedback. */
-      }
-    }
+    // AI modified: join the active observer even when its cached data would satisfy fetchQuery.
+    if (force || resource.isFetching.value) await resource.refetch({ cancelRefetch: false });
     if (!isAlive() || !enabled.value) return { status: 'not-executed' };
     if (run !== currentCommand()) return { status: 'superseded' };
     return { status: resource.isError.value ? 'failed' : 'success' };

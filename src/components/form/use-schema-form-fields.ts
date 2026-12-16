@@ -93,6 +93,8 @@ export function useSchemaFormFields<T extends object>(
     const before = revision();
     const currentValue = readField(values.value, field.name);
     const builtInErrors: string[] = [];
+    if (field.control === 'upload' && drafts.value.has(field.name))
+      builtInErrors.push(t('form.upload.pendingError'));
     if (field.control === 'number' && drafts.value.has(field.name)) {
       builtInErrors.push(t('form.number.invalid'));
     }
@@ -121,7 +123,16 @@ export function useSchemaFormFields<T extends object>(
       // AI modified: errors belonging to removed schema fields cannot block a valid submission.
       props.fields.every((field) => !errors.value[field.name]?.length) &&
       Object.values(crossErrors.value).every((messages) => !messages.length) &&
-      !props.fields.some((field) => participates(field) && drafts.value.has(field.name))
+      !props.fields.some((field) => {
+        if (!drafts.value.has(field.name)) return false;
+        // AI modified: an included upload must finish committing even if editing is locked.
+        if (field.control === 'upload')
+          return (
+            (!state(field.hidden) || field.submitWhenHidden) &&
+            (!state(field.disabled) || field.submitWhenDisabled)
+          );
+        return participates(field);
+      })
     );
   }
   watch(

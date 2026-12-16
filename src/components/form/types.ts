@@ -226,6 +226,29 @@ export interface DateFieldProps {
   nullable?: boolean;
 }
 
+export interface UploadedFileItem {
+  readonly id: string;
+  readonly name: string;
+  readonly url?: string;
+  readonly size?: number;
+  readonly type?: string;
+}
+
+export interface UploadFieldProps {
+  upload(
+    file: File,
+    context: { signal: AbortSignal; onProgress: (percent: number) => void },
+  ): Promise<UploadedFileItem>;
+  accept?: string;
+  maxSize?: number;
+  maxCount?: number;
+  multiple?: boolean;
+  compact?: boolean;
+  listType?: 'list' | 'picture';
+  label?: string;
+  hint?: string;
+}
+
 export type FormColumns = 1 | 2 | 3;
 export type FieldColSpan = 1 | 2 | 3 | 'full';
 
@@ -240,7 +263,7 @@ export type FieldPath<T> = T extends object
   ? {
       [K in keyof T & string]: [T[K]] extends [string | boolean | number | null]
         ? K
-        : [T[K]] extends [readonly (string | number)[]]
+        : [T[K]] extends [readonly (string | number)[] | readonly UploadedFileItem[]]
           ? K
           : T[K] extends object
             ? `${K}.${FieldPath<T[K]>}`
@@ -402,7 +425,9 @@ type ControlForValue<V, T> = [V] extends [boolean]
           ? StringArrayFieldControl<T>
           : [V] extends [readonly number[]]
             ? NumberArrayFieldControl<T>
-            : never;
+            : [V] extends [readonly UploadedFileItem[]]
+              ? { control: 'upload'; props: UploadFieldProps }
+              : never;
 
 export type FormField<T> = {
   [P in FieldPath<T>]: {

@@ -60,7 +60,7 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
   <!-- AI modified: shared shadcn-vue controls preserve the shell interaction contract. -->
   <!-- AI modified: shared content gutters and compact tools keep the header aligned at each viewport width. -->
   <header
-    class="flex h-14 min-w-0 shrink-0 items-center gap-2 bg-card px-3 md:gap-4 md:px-[var(--shell-content-gutter)]"
+    class="flex h-14 min-w-0 shrink-0 items-center gap-1 bg-card px-1.5 sm:gap-2 sm:px-3 md:gap-4 md:px-[var(--shell-content-gutter)]"
   >
     <Button
       variant="ghost"
@@ -96,32 +96,39 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
         <ChevronRight :size="12" aria-hidden="true" class="hidden shrink-0 opacity-60 md:block" />
       </template>
       <template v-if="parentPage"
-        ><RouterLink :to="parentPage.path" class="hover:underline">{{
+        ><RouterLink :to="parentPage.path" class="hidden truncate hover:underline md:inline">{{
           t(parentPage.meta.titleKey)
         }}</RouterLink
-        ><ChevronRight :size="12" aria-hidden="true"
+        ><ChevronRight :size="12" class="hidden shrink-0 md:block" aria-hidden="true"
       /></template>
-      <h1 id="shell-page-title" aria-current="page" class="truncate font-medium text-foreground">
+      <h1
+        id="shell-page-title"
+        aria-current="page"
+        :title="title"
+        class="line-clamp-2 wrap-anywhere whitespace-normal font-medium text-foreground sm:block sm:truncate"
+      >
         {{ title }}
       </h1>
     </nav>
     <!-- AI modified: keep compact spacing across tools so mobile 320px viewports stay overflow-free. -->
     <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:gap-2">
+      <!-- AI modified: size the translated hint and shortcut together to keep adjacent tools clear. -->
       <Button
         variant="ghost"
         type="button"
         data-shell-trigger="menu-search"
         :aria-label="t('nav.search.buttonLabel')"
         :aria-keyshortcuts="isMac ? 'Meta+K' : 'Control+K'"
-        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-[208px] lg:justify-start lg:border-0 lg:bg-secondary lg:px-3 lg:hover:bg-border/70"
+        class="flex size-10 items-center justify-center gap-2 rounded-lg text-[13px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:size-9 lg:mr-1 lg:w-fit lg:min-w-[208px] lg:max-w-72 lg:justify-start lg:border-0 lg:bg-secondary lg:px-3 lg:hover:bg-border/70"
         @click="emit('search')"
       >
-        <Search :size="16" aria-hidden="true" /><span class="hidden lg:inline">{{
+        <Search :size="16" aria-hidden="true" /><span class="hidden min-w-0 truncate lg:inline">{{
           t('nav.search.triggerPlaceholder')
         }}</span
-        ><kbd class="ml-auto hidden pl-2 font-sans text-xs text-muted-foreground/80 lg:block">{{
-          isMac ? '⌘ K' : 'Ctrl K'
-        }}</kbd>
+        ><kbd
+          class="ml-auto hidden shrink-0 pl-2 font-sans text-xs text-muted-foreground/80 lg:block"
+          >{{ isMac ? '⌘ K' : 'Ctrl K' }}</kbd
+        >
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>

@@ -57,7 +57,8 @@ export class ProjectChanges {
       const lines = afterAnchor.split('\n').slice(1);
       const end = lines.findIndex((line) => line.trim() && !line.startsWith(indent));
       if ((end < 0 ? lines : lines.slice(0, end)).includes(addition.slice(1))) return source;
-      return source.replace(anchor, anchor + addition);
+      // AI modified: treat dollar signs in user-provided labels literally.
+      return source.replace(anchor, () => anchor + addition);
     });
   }
   remove(name) {

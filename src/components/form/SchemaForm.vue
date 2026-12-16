@@ -15,7 +15,7 @@ import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui
 import { Button } from '@/components/ui/button';
 import { useForm } from '@tanstack/vue-form';
 import SchemaFormSection from './SchemaFormSection.vue';
-import { useUnsavedGuard } from '@/composables/use-tab-lifecycle';
+import { useTabActive, useUnsavedGuard } from '@/composables/use-tab-lifecycle';
 import { copySnapshot, snapshotKey } from '@/composables/state-snapshot';
 import { useAppI18n } from '@/locales';
 import DiscardDialog from '@/components/modal/DiscardDialog.vue';
@@ -57,6 +57,7 @@ const props = withDefaults(
     protectReset?: boolean;
     protectNavigation?: boolean;
     submitLabel?: string;
+    saveShortcut?: boolean;
     collapsedCount?: number;
     defaultClearable?: boolean;
     columns?: FormColumns;
@@ -449,6 +450,24 @@ onBeforeUnmount(() => {
   alive = false;
   revision++;
 });
+// AI modified: scope save to the focused editor and reuse the normal submission gates.
+const tabActive = useTabActive();
+function saveFromKeyboard(event: KeyboardEvent) {
+  if (
+    !props.saveShortcut ||
+    !props.active ||
+    !tabActive.value ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.altKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.key.toLowerCase() !== 's'
+  )
+    return;
+  event.preventDefault();
+  if (!event.repeat) void submit();
+}
 defineExpose({
   validate,
   submit,
@@ -462,7 +481,7 @@ defineExpose({
 });
 </script>
 <template>
-  <form novalidate @submit.prevent="submit">
+  <form novalidate @submit.prevent="submit" @keydown="saveFromKeyboard">
     <FieldGroup>
       <SchemaFormSection
         v-for="section in sections"
@@ -530,6 +549,8 @@ defineExpose({
             >{{ t('common.reset') }}</Button
           ><Button
             type="submit"
+            :aria-keyshortcuts="saveShortcut ? 'Control+s Meta+s' : undefined"
+            :aria-busy="isSubmitting"
             :disabled="isSubmitting || !active || blocked || hasUnknownOutcome"
             >{{ isSubmitting ? t('common.saving') : resolvedSubmitLabel }}</Button
           >

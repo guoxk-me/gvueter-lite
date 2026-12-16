@@ -11,13 +11,15 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAppI18n } from '@/locales';
-import FormCheckboxGroupField from './FormCheckboxGroupField.vue';
+
 import FormNumberField from './FormNumberField.vue';
 import FormPasswordField from './FormPasswordField.vue';
-import FormRadioGroupField from './FormRadioGroupField.vue';
+
 import FormSelectField from './FormSelectField.vue';
 import type {
   CheckboxGroupFieldProps,
+  UploadFieldProps,
+  UploadedFileItem,
   DateFieldProps,
   DateTimeFieldProps,
   FieldContext,
@@ -30,6 +32,9 @@ import type {
   TimeFieldProps,
 } from './types';
 
+// AI modified: avoid loading optional controls on every CRUD list.
+const FormRadioGroupField = defineAsyncComponent(() => import('./FormRadioGroupField.vue'));
+const FormCheckboxGroupField = defineAsyncComponent(() => import('./FormCheckboxGroupField.vue'));
 export interface RuntimeFormField {
   readonly name: string;
   readonly label: string;
@@ -50,6 +55,8 @@ export interface FieldControlContext<V> extends FieldContext<V> {
   draftRevision: () => number;
 }
 
+// AI modified: keep the uploader out of lightweight forms until the field is requested.
+const FormUploadField = defineAsyncComponent(() => import('./FormUploadField.vue'));
 const FormDateField = defineAsyncComponent(() => import('./FormDateField.vue'));
 const FormDateTimeField = defineAsyncComponent(() => import('./FormDateTimeField.vue'));
 const FormTimeField = defineAsyncComponent(() => import('./FormTimeField.vue'));
@@ -208,6 +215,11 @@ function describedBy(): string | undefined {
     :context="
       context as FieldContext<string | number | null | readonly string[] | readonly number[]>
     "
+  />
+  <FormUploadField
+    v-else-if="field.control === 'upload'"
+    v-bind="field.props as unknown as UploadFieldProps"
+    :context="context as FieldControlContext<readonly UploadedFileItem[]>"
   />
   <FormDateField
     v-else-if="field.control === 'date' || field.control === 'date-range'"

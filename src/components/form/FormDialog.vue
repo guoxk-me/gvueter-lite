@@ -129,6 +129,7 @@ defineExpose({
         </div>
         <SchemaForm
           protect-navigation
+          save-shortcut
           v-else-if="initialValues"
           :key="sessionKey"
           :ref="(instance: unknown) => (formRef = instance as FormHandle<R> | null)"

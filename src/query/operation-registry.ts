@@ -12,6 +12,11 @@ const operationSchema = z
     action: z.string().min(1).max(100),
     target: z.string().min(1).max(200),
     status: z.enum(['pending', 'unknown']),
+    // AI modified: keep only row identifiers for interrupted batches, never row payloads.
+    batchIds: z
+      .array(z.union([z.string(), z.number()]))
+      .readonly()
+      .optional(),
     verificationAttempted: z.boolean(),
   })
   .strict();
@@ -49,6 +54,7 @@ export function createOperationRegistry(
             action: op.action,
             target: op.target,
             status: op.status,
+            batchIds: op.batchIds,
             verificationAttempted: op.verificationAttempted,
           })),
         }),
@@ -109,7 +115,7 @@ export function createOperationRegistry(
   }
   function update(
     operationId: string,
-    patch: Partial<Pick<PendingOperation, 'status' | 'verificationAttempted'>>,
+    patch: Partial<Pick<PendingOperation, 'status' | 'verificationAttempted' | 'batchIds'>>,
   ) {
     pending.value = pending.value.map((op) =>
       op.operationId === operationId ? { ...op, ...patch } : op,

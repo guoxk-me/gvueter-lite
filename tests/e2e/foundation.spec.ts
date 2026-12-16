@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 // AI modified: shell regressions now enter through the Mock login instead of a hard-coded identity.
 test.beforeEach(async ({ page }) => {
   await page.goto('/login');
@@ -45,8 +45,112 @@ for (const platform of ['MacIntel', 'Win32', 'Linux x86_64']) {
     await expect(page.getByRole('combobox', { name: '菜单名称', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(search).toBeFocused();
+
+    // AI modified: a shortcut can overlap the language button without causing document overflow.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const trigger = page.locator('[data-shell-trigger="menu-search"]');
+    for (const language of ['zh-CN', 'en-US']) {
+      if (language === 'en-US') await page.getByRole('button', { name: '切换为 English' }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      const shortcut = trigger.locator('kbd');
+      await expect(shortcut).toBeVisible();
+      const button = (await trigger.boundingBox())!;
+      const hint = (await shortcut.boundingBox())!;
+      expect(hint.x + hint.width).toBeLessThanOrEqual(button.x + button.width);
+      expect(
+        await trigger.locator('span').evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
   });
 }
+
+// AI modified: exercise single, multi-field and compact filters after switching languages.
+for (const resource of ['users', 'roles']) {
+  test(`translated search hints fit narrow and wide layouts on ${resource}`, async ({ page }) => {
+    await page.goto('/system/' + resource);
+    const keyword = page.locator('.table-search input[placeholder]').first();
+    await expect(keyword).toBeVisible();
+    for (const language of ['zh-CN', 'en-US']) {
+      if (language === 'en-US') await page.getByRole('button', { name: '切换为 English' }).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      for (const width of [1440, 1152, 1024, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectPlaceholderToFit(keyword);
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const regions = document.querySelectorAll(
+                '[data-slot="table-toolbar"], #shell-page-title',
+              );
+              return Math.max(
+                ...[document.documentElement, ...regions].map(
+                  (el) => el.scrollWidth - el.clientWidth,
+                ),
+              );
+            }),
+          )
+          .toBeLessThanOrEqual(1);
+      }
+      if (resource === 'users') {
+        await page.locator('[data-shell-trigger="menu-search"]').click();
+        const menu = page.getByRole('dialog').getByRole('combobox');
+        await expect(menu).toBeFocused();
+        await expectPlaceholderToFit(menu);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+      }
+    }
+  });
+}
+
+// AI modified: native input scrollWidth does not reliably include clipped placeholder text.
+async function expectPlaceholderToFit(field: Locator) {
+  await expect
+    .poll(() =>
+      field.evaluate(async (input: HTMLInputElement) => {
+        await document.fonts.ready;
+        const style = getComputedStyle(input);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        const width =
+          input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return context.measureText(input.placeholder).width - width;
+      }),
+    )
+    .toBeLessThanOrEqual(1);
+}
+
+// AI modified: check the actual form and its actions after the drawer finishes opening.
+test('user drawer stays inside the viewport in both languages', async ({ page }) => {
+  await page.goto('/system/users');
+  for (const language of ['zh-CN', 'en-US']) {
+    if (language === 'en-US') await page.getByRole('button', { name: '切换为 English' }).click();
+    const create = page.getByRole('button', {
+      name: language === 'zh-CN' ? '新增用户' : 'New user',
+      exact: true,
+    });
+    await create.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading').first()).toBeVisible();
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(() =>
+          dialog.evaluate((panel) => {
+            const bounds = panel.getBoundingClientRect();
+            return Math.max(
+              -bounds.left,
+              bounds.right - window.innerWidth,
+              panel.scrollWidth - panel.clientWidth,
+            );
+          }),
+        )
+        .toBeLessThanOrEqual(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});
 
 // AI modified: unavailable or rejected fullscreen must explain the failure and never claim to be active.
 test('fullscreen handles browser restrictions without entering a false active state', async ({

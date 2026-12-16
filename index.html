@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-default-theme="system" data-default-locale="auto">
   <head>
     <meta charset="UTF-8" />
     <meta name="color-scheme" content="light dark" />
@@ -10,8 +10,9 @@
         root.dataset.accent = 'neutral';
         root.dataset.density = 'comfortable';
         root.dataset.visualAssist = 'none';
-        var mode = 'system';
-        var locale = '';
+        // AI modified: apply installer defaults before first paint, then honor explicit preferences.
+        var mode = root.dataset.defaultTheme;
+        var locale = root.dataset.defaultLocale;
         try {
           var raw = localStorage.getItem('gvueter.display-preferences.v1');
           if (raw) {
@@ -30,7 +31,11 @@
               ) {
                 mode = parsed.colorMode;
               }
-              if (parsed.locale === 'zh-CN' || parsed.locale === 'en-US') {
+              if (
+                parsed.locale === 'auto' ||
+                parsed.locale === 'zh-CN' ||
+                parsed.locale === 'en-US'
+              ) {
                 locale = parsed.locale;
               }
             }
@@ -44,6 +49,7 @@
           window.matchMedia('(prefers-color-scheme: dark)').matches;
         var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
         document.documentElement.classList.toggle('dark', isDark);
+        if (locale === 'auto') locale = '';
         if (!locale && typeof navigator !== 'undefined') {
           var langs =
             navigator.languages && navigator.languages.length

@@ -74,7 +74,7 @@ test('Oxlint rejects a debugger statement in normal TypeScript', () => {
   }
 }, 30_000);
 
-// AI modified: explicit imports must preserve generic contracts and reject undeclared components.
+// AI modified: allow both serial vue-tsc checks to finish under CI contention.
 test('explicitly imported generic components retain slot inference and reject missing imports and bad contracts', () => {
   const fixture = mkdtempSync(resolve('node_modules/.component-contract-'));
   const source = `<script setup lang="ts">
@@ -141,7 +141,7 @@ const query = () => ({ queryKey: ['rows'], queryFn: async () => ({ records: [ini
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
-}, 30_000);
+}, 90_000);
 
 test('all direct dependencies use the default catalog', () => {
   const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {

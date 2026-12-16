@@ -26,6 +26,7 @@ const { t } = useAppI18n();
 <template>
   <SchemaForm
     class="table-search"
+    :data-filter-count="searchFields.length"
     :class="canCollapseSearch && isSearchCollapsed && 'table-search-collapsed'"
     :ref="(instance: unknown) => emit('form', instance as FormHandle | null)"
     :initial-values="defaults"
@@ -200,18 +201,25 @@ const { t } = useAppI18n();
 .table-search-actions > :deep(button) {
   flex: 1;
 }
-/* AI modified: equal-width fields keep complete date ranges readable without a special column span. */
+/* AI modified: leave space for translated hints while keeping the label visible on phones. */
+@container (max-width: 340px) {
+  .table-search :deep([data-slot='field']:has([data-slot='field-input-wrap'])) {
+    padding-inline: 8px 2px;
+    gap: 4px;
+  }
+  .table-search
+    :deep([data-slot='field']:has([data-slot='field-input-wrap']) [data-slot='field-label']) {
+    gap: 4px;
+  }
+}
+/* AI modified: short filters can use spare columns without squeezing the action buttons. */
 @container (min-width: 520px) {
   .table-search :deep([data-slot='field-group']) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-@container (min-width: 780px) {
-  .table-search :deep([data-slot='field-group']) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .table-search[data-filter-count='1'] :deep([data-slot='field-group']) {
+    grid-template-columns: minmax(0, 360px) 1fr max-content;
   }
-}
-@container (min-width: 520px) {
   .table-search-actions {
     grid-column: auto / -1;
     justify-content: flex-end;
@@ -220,23 +228,35 @@ const { t } = useAppI18n();
     flex: none;
   }
 }
+@container (min-width: 780px) {
+  .table-search :deep([data-slot='field-group']) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .table-search[data-filter-count='2'] :deep([data-slot='field-group']) {
+    grid-template-columns: minmax(0, 360px) minmax(0, 280px) 1fr max-content;
+  }
+}
 @container (min-width: 1040px) {
   .table-search :deep([data-slot='field-group']) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  /* AI modified: when an uncollapsed search form has up to 4 fields, place actions inline on the same row instead of dropping to an empty second line. */
-  .table-search:not(.table-search-collapsed)
-    :deep([data-slot='field-group']:not(:has([data-slot='field']:nth-of-type(5)))) {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  .table-search[data-filter-count='3'] :deep([data-slot='field-group']) {
+    grid-template-columns: minmax(0, 360px) repeat(2, minmax(0, 280px)) 1fr max-content;
   }
-  /* AI modified: give keyword + switch forms room so the keyword placeholder never clips while the switch stays compact. */
-  .table-search
+  .table-search[data-filter-count='4']:not(.table-search-collapsed)
     :deep(
-      [data-slot='field-group']:has([data-slot='field-switch-control']):not(
-          :has([data-slot='field']:nth-of-type(3))
-        )
+      [data-slot='field-group']:has(
+        [data-slot='field']:nth-child(4) [data-slot='field-switch-control']
+      )
     ) {
-    grid-template-columns: minmax(280px, 340px) auto 1fr auto;
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) auto auto;
+  }
+}
+/* AI modified: four full controls need their own row until there is room for the actions too. */
+@container (min-width: 1240px) {
+  .table-search[data-filter-count='4']:not(.table-search-collapsed)
+    :deep([data-slot='field-group']) {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   }
 }
 </style>

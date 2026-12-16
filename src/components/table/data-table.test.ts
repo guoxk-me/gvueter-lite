@@ -17,6 +17,8 @@ interface Row {
 }
 type Request = TableRequest<{ keyword: string }, { team: string }>;
 interface Handle {
+  getRequest: () => Request;
+  goToPage: (page: number) => Promise<TableCommandOutcome>;
   refresh: () => Promise<TableCommandOutcome>;
   submitSearch: () => Promise<TableCommandOutcome>;
   selectedIds: readonly string[];
@@ -561,4 +563,250 @@ test('sortable headers announce the active direction and the next action', async
     await settled();
   }
   expect(header.attributes('aria-sort')).toBe('none');
+});
+
+// AI modified: a consumer must not mutate the live query or submit drafts when navigating.
+test('request snapshots isolate applied filters and support bounded page navigation', async () => {
+  const { wrapper, handle, read } = fixture();
+  await settled();
+  await wrapper.get('input').setValue('pending');
+  const snapshot = handle.getRequest();
+  expect(snapshot.search.keyword).toBe('');
+  snapshot.search.keyword = 'mutated';
+  expect(await handle.goToPage(999)).toEqual({ status: 'not-executed' });
+  expect(handle.getRequest().page).toBe(1);
+  expect(await handle.goToPage(2)).toEqual({ status: 'success' });
+  expect(read.mock.lastCall![0]).toMatchObject({ search: { keyword: '' }, page: 2 });
+  expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('pending');
+});
+
+// AI modified: command completion follows the destination read even if it loses a race.
+test('page navigation awaits a slow read and reports failed and superseded requests', async () => {
+  const { handle, read } = fixture();
+  await settled();
+  let finish!: () => void;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ records: [{ id: '2', name: 'next' }], total: 40 });
+      }),
+  );
+  const done = vi.fn();
+  const slow = handle.goToPage(2).then(done);
+  await settled();
+  expect(done).not.toHaveBeenCalled();
+  finish();
+  await slow;
+  expect(done).toHaveBeenCalledWith({ status: 'success' });
+  const older = handle.goToPage(1);
+  const newer = handle.refresh();
+  expect(await older).toEqual({ status: 'superseded' });
+  expect(await newer).toEqual({ status: 'success' });
+  const fresh = fixture();
+  await settled();
+  fresh.read.mockRejectedValueOnce(new ApiError({ kind: 'http', status: 400, message: 'failed' }));
+  expect(await fresh.handle.goToPage(2)).toEqual({ status: 'failed' });
+});
+
+// AI modified: re-opening a confirmation must not silently retry a lost response.
+test('an unknown batch stays blocked until reviewed and unlocking never submits', async () => {
+  const execute = vi
+    .fn()
+    .mockRejectedValueOnce(new ApiError({ kind: 'unknown', message: 'lost' }))
+    .mockResolvedValue(undefined);
+  const verify = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const { wrapper } = fixture(undefined, {
+    batchActions: [{ id: 'archive', label: '归档', execute, verify }],
+  });
+  await settled();
+  await wrapper.get('[aria-label="选择 1"]').trigger('click');
+  async function choose() {
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '归档')!
+      .trigger('click');
+    await settled();
+  }
+  const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((node) =>
+      node.textContent?.includes(label),
+    )!;
+  await choose();
+  button('确认归档').click();
+  await settled();
+  expect(button('确认归档').disabled).toBe(true);
+  button('取消').click();
+  await settled();
+  await choose();
+  expect(button('确认归档').disabled).toBe(true);
+  expect(verify).toHaveBeenCalledTimes(1);
+  expect(verify).toHaveBeenCalledWith(['1']);
+  button('重新核实结果').click();
+  await settled();
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenCalledTimes(1);
+  await choose();
+  button('确认归档').click();
+  await settled();
+  expect(execute).toHaveBeenCalledTimes(2);
+});
+
+// AI modified: recovery must not prevent unrelated records from being processed.
+test('a lost response blocks only the affected batch rows', async () => {
+  const execute = vi
+    .fn()
+    .mockRejectedValueOnce(new ApiError({ kind: 'timeout', message: 'timeout' }))
+    .mockResolvedValue(undefined);
+  const { wrapper } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: '1', name: 'first' },
+        { id: '2', name: 'second' },
+      ],
+      total: 2,
+    })),
+    { batchActions: [{ id: 'archive', label: '归档', execute }] },
+  );
+  const toggle = (id: string) => wrapper.get('[aria-label="选择 ' + id + '"]').trigger('click');
+  const click = async (text: string) => {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (node) => node.textContent?.trim() === text,
+    );
+    if (button) button.click();
+    else
+      await wrapper
+        .findAll('button')
+        .find((node) => node.text() === text)!
+        .trigger('click');
+    await settled();
+  };
+  await settled();
+  await toggle('1');
+  await click('归档');
+  await click('确认归档');
+  await click('取消');
+  await toggle('1');
+  await toggle('2');
+  await click('归档');
+  expect(document.body.textContent).not.toContain('操作结果未确认');
+  await click('确认归档');
+  expect(execute.mock.calls).toEqual([[['1']], [['2']]]);
+});
+
+test('a partial batch retains failed rows and retries only those IDs', async () => {
+  const execute = vi
+    .fn()
+    .mockResolvedValueOnce({ failures: [{ id: '2', message: '记录被引用' }] })
+    .mockResolvedValueOnce(undefined);
+  const { wrapper, handle } = fixture(
+    vi.fn(async () => ({
+      records: [
+        { id: '1', name: 'a' },
+        { id: '2', name: 'b' },
+      ],
+      total: 2,
+    })),
+    { batchActions: [{ id: 'remove', label: '移除', execute }] },
+  );
+  await settled();
+  for (const id of ['1', '2']) await wrapper.get('[aria-label="选择 ' + id + '"]').trigger('click');
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '移除')!
+    .trigger('click');
+  await settled();
+  function confirm(label: string) {
+    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (el) => el.textContent?.includes(label),
+    );
+    expect(button).toBeDefined();
+    button!.click();
+  }
+  confirm('确认移除');
+  await settled();
+  expect(execute).toHaveBeenCalledWith(['1', '2']);
+  expect(handle.selectedIds).toEqual(['2']);
+  expect(document.body.textContent).toContain('记录被引用');
+  expect(document.body.textContent).toContain('成功 1 条，失败 1 条');
+  confirm('重试失败项');
+  await settled();
+  expect(execute).toHaveBeenLastCalledWith(['2']);
+  expect(handle.selectedIds).toEqual([]);
+});
+
+test('inline actions reserve the label and lock the row until the pending action settles', async () => {
+  let finish!: () => void;
+  const task = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const run = vi.fn(() => task);
+  const wrapper = mount(TableRowActions, {
+    props: {
+      actions: [
+        { id: 'run', label: '处理', onClick: run },
+        { id: 'second', label: '另一个', onClick: run },
+      ],
+    },
+  });
+  cleanups.push(() => wrapper.unmount());
+  const [first, second] = wrapper.findAll('button');
+  await first!.trigger('click');
+  expect(first!.attributes('aria-busy')).toBe('true');
+  expect(first!.text()).toBe('处理');
+  expect(second!.attributes('disabled')).toBeDefined();
+  await second!.trigger('click');
+  expect(run).toHaveBeenCalledTimes(1);
+  finish();
+  await settled();
+  expect(first!.attributes('aria-busy')).toBe('false');
+});
+
+test('image and status cells keep the display size and support error fallback', async () => {
+  const { wrapper } = fixture(undefined, {
+    columns: [
+      { id: 'avatar', title: '头像', type: 'image', read: () => '/avatar.png' },
+      { id: 'status', title: '状态', type: 'status', read: () => '已启用' },
+    ],
+  });
+  await settled();
+  const host = wrapper.get('[data-slot="image-thumbnail"]');
+  expect(host.attributes('style')).toContain('40px');
+  expect(host.get('img').attributes('loading')).toBe('lazy');
+  expect(wrapper.get('[data-slot="badge"]').text()).toBe('已启用');
+  await host.get('img').trigger('error');
+  expect(host.find('img').exists()).toBe(false);
+  expect(host.get('[role="img"]').attributes('aria-label')).toBe('图片加载失败');
+});
+
+test('batch confirmation rejects stale eligibility and unexpected result IDs', async () => {
+  const eligible = shallowRef(true);
+  const execute = vi.fn(async () => ({
+    failures: [{ id: 'foreign', message: 'outside selection' }],
+  }));
+  const { wrapper, handle } = fixture(undefined, {
+    batchActions: [{ id: 'archive', label: '归档', eligible: () => eligible.value, execute }],
+  });
+  await settled();
+  await wrapper.get('[aria-label="选择 1"]').trigger('click');
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === '归档')!
+    .trigger('click');
+  await settled();
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+    (button) => button.textContent?.includes('确认归档'),
+  )!;
+  eligible.value = false;
+  await settled();
+  expect(confirm.disabled).toBe(true);
+  confirm.click();
+  expect(execute).not.toHaveBeenCalled();
+  eligible.value = true;
+  await settled();
+  confirm.click();
+  await settled();
+  expect(execute).toHaveBeenCalledWith(['1']);
+  expect(document.body.textContent).toContain('返回的记录与提交内容不符');
+  expect(confirm.disabled).toBe(true);
+  expect(handle.selectedIds).toEqual(['1']);
 });

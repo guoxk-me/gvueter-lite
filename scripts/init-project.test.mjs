@@ -110,6 +110,51 @@ test('initialization previews both repos, validates inputs, and applies repeatab
       '../../dash # ui',
     );
     assert.equal(run('--backend', '../services/api', '--apply'), '');
+    // AI modified: preview must not install assets or change the current checkout.
+    const brandFlags = [
+      '--frontend-only',
+      '--logo',
+      join(frontend, 'public/logo.svg'),
+      '--theme',
+      'dark',
+      '--locale',
+      'en-US',
+      '--api-target',
+      'https://api.example.org',
+      '--description',
+      'A & "B"',
+    ];
+    const priorHtml = read(front, 'index.html');
+    const preview = execFileSync(
+      process.execPath,
+      [join(frontend, 'scripts/init-project.mjs'), '--interactive', '--frontend-only', '--dry-run'],
+      {
+        cwd: front,
+        encoding: 'utf8',
+        input:
+          'sample-admin\nSample\n\nSample description\n\nen-US\ndark\nhttps://api.example.org\n\n',
+      },
+    );
+    assert.match(preview, /"theme": "dark"/);
+    assert.match(preview, /"locale": "en-US"/);
+    assert.match(preview, /"site": "Sample/);
+    assert.match(run(...brandFlags, '--dry-run'), /"favicon": true/);
+    assert.equal(read(front, 'index.html'), priorHtml);
+    for (const [option, invalid] of [
+      ['--theme', 'invalid'],
+      ['--locale', 'fr'],
+      ['--api-target', 'https://u:p@example.org'],
+      ['--logo', join(front, 'index.html')],
+    ])
+      assert.throws(() => run('--frontend-only', option, invalid, '--apply'));
+    assert.equal(read(front, 'index.html'), priorHtml);
+    run(...brandFlags, '--apply');
+    assert.equal(read(front, 'public/logo.svg'), read(frontend, 'public/logo.svg'));
+    assert.match(read(front, 'index.html'), /data-default-locale="en-US"/);
+    assert.match(read(front, 'index.html'), /data-default-theme="dark"/);
+    assert.match(read(front, 'index.html'), /content=(?:'A &amp; "B"'|"A &amp; &quot;B&quot;")/);
+    assert.match(read(front, 'vite.config.ts'), /https:\/\/api.example.org/);
+    assert.equal(run(...brandFlags, '--apply'), '');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -3,6 +3,8 @@ export { default as FormDialog } from './FormDialog.vue';
 export { default as FormDrawer } from './FormDrawer.vue';
 export type {
   FormField,
+  UploadedFileItem,
+  UploadFieldProps,
   FormGroup,
   FormColumns,
   FieldColSpan,

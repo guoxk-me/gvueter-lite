@@ -1,0 +1,54 @@
+{
+  "name": "products",
+  "label": "商品管理",
+  "labelEn": "Products",
+  "subject": "Product",
+  "group": "catalog",
+  "groupLabel": "商品",
+  "groupLabelEn": "Catalog",
+  "mock": true,
+  "withTest": true,
+  "crudPermissions": true,
+  "fields": [
+    {
+      "key": "title",
+      "type": "string",
+      "label": "商品名称",
+      "labelEn": "Product name",
+      "required": true,
+      "filter": true
+    },
+    {
+      "key": "category",
+      "type": "relation",
+      "label": "分类",
+      "labelEn": "Category",
+      "filter": true,
+      "options": [
+        {
+          "value": "book",
+          "label": "图书",
+          "labelEn": "Books"
+        },
+        {
+          "value": "music",
+          "label": "音乐",
+          "labelEn": "Music"
+        }
+      ]
+    },
+    {
+      "key": "publishedOn",
+      "type": "date",
+      "label": "发布日期",
+      "labelEn": "Release date",
+      "filter": true
+    },
+    {
+      "key": "cover",
+      "type": "image",
+      "label": "封面",
+      "labelEn": "Cover"
+    }
+  ]
+}

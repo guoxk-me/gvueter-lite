@@ -6,6 +6,7 @@ import { createSession, sessionKey } from '../../../auth/session';
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -106,10 +107,20 @@ test('leaving the form cancels pending demo navigation', async () => {
   expect(enterAccount).not.toHaveBeenCalled();
 });
 
+// AI modified: cover both login modes even when CI sets a workspace-wide API mode.
+test('real API login hides demo accounts', async () => {
+  vi.stubEnv('VITE_API_MODE', 'real');
+  const { wrapper } = await openForm();
+  expect(wrapper.find('#demo-accounts-label').exists()).toBe(false);
+});
+
 test('choosing a demo role clears validation and waits for explicit submission', async () => {
+  vi.stubEnv('VITE_API_MODE', 'mock');
   const { wrapper, enterAccount } = await openForm();
   await wrapper.get('form').trigger('submit');
-  await wrapper.get('section button:last-child').trigger('click');
+  const specialist = wrapper.findAll('button').find((button) => button.text().includes('业务专员'));
+  expect(specialist).toBeDefined();
+  await specialist!.trigger('click');
   expect(wrapper.get<HTMLInputElement>('#login-username').element.value).toBe('lin.wei');
   expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('demo-only');
   expect(wrapper.findAll('[role="alert"]')).toHaveLength(0);

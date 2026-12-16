@@ -119,7 +119,7 @@ export default {
       noPermissions: '暂无权限',
       search: {
         keyword: '关键词',
-        keywordPlaceholder: '搜索角色名称、编码或说明',
+        keywordPlaceholder: '角色名称、编码或说明',
       },
       columns: {
         name: '角色',

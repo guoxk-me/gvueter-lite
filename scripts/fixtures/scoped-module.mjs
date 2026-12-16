@@ -6,6 +6,9 @@ import { DataSource } from 'typeorm';
 import { ContractsDemoEntity } from './dist/modules/contracts-demo/contracts-demo.entity.js';
 import { ContractsDemoService } from './dist/modules/contracts-demo/contracts-demo.service.js';
 import { ContractsDemoController } from './dist/modules/identity/contracts-demo.controller.js';
+import { ProductsEntity } from './dist/modules/products/products.entity.js';
+import { ProductsService } from './dist/modules/products/products.service.js';
+import { ProductsController } from './dist/modules/identity/products.controller.js';
 import { DataScopeService } from './dist/modules/identity/data-scope.service.js';
 
 const migrationModule = await import('./dist/database/migrations/' + process.argv[2]);
@@ -17,7 +20,7 @@ const database = new DataSource({
   database: 'postgres',
   username: process.env.TEST_DATABASE_USERNAME ?? 'gnester_lite',
   password: process.env.TEST_DATABASE_PASSWORD ?? 'gnester_lite_local',
-  entities: [ContractsDemoEntity],
+  entities: [ContractsDemoEntity, ProductsEntity],
 });
 await database.initialize();
 try {
@@ -89,6 +92,45 @@ try {
     assert.equal(updated.title, 'edited');
     assert.equal(updated.createdByUserId, member.user.id);
     assert.deepEqual((await controller.remove(req, shared.id)).data, { deleted: true });
+    // AI modified: filters must narrow the existing visibility predicate and escape SQL wildcards.
+    const productModule = await import('./dist/database/migrations/' + process.argv[3]);
+    const [ProductMigration] = Object.values(productModule);
+    const catalog = new ProductMigration();
+    await catalog.up(runner);
+    const products = new ProductsController(new ProductsService(runner.manager), scopes);
+    const book = {
+      title: 'Book 10%',
+      category: 'book',
+      publishedOn: '2026-02-28',
+      cover: '/cover.png',
+    };
+    await products.create(req, book);
+    await products.create({ principal: bao }, book);
+    await products.create({ principal: member }, { ...book, title: 'Book 100', category: 'music' });
+    const count = async (...filters) =>
+      (await products.list(req, '1', '10', ...filters)).data.total;
+    assert.equal(await count('book'), 2);
+    assert.equal(await count('10%'), 1);
+    assert.equal(await count('10_'), 0);
+    assert.equal(await count('BOOK', 'book', '2026-02-28'), 1);
+    assert.equal(await count('BOOK', 'missing'), 0);
+    assert.equal(await count('', 'music', '2026-03-01'), 0);
+    await assert.rejects(products.create(req, { ...book, publishedOn: '2026-02-29' }), /字段无效/);
+    await assert.rejects(
+      products.create(req, { ...book, cover: 'javascript:void(0)' }),
+      /字段无效/,
+    );
+    // AI modified: the controller must reject the entire write with all field errors.
+    await assert.rejects(
+      products.create(req, { ...book, title: ' ', category: 'bad', publishedOn: 'invalid' }),
+      {
+        code: 'VALIDATION_FAILED',
+        status: 400,
+        fieldErrors: { title: '值无效', category: '值无效', publishedOn: '值无效' },
+      },
+    );
+    assert.equal(await count('book'), 2);
+    await catalog.down(runner);
     await migration.down(runner);
     assert.equal(
       (await runner.query("SELECT to_regclass('contracts_demo') AS table"))[0].table,

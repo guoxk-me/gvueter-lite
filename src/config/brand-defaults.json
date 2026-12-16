@@ -1,4 +1,6 @@
 {
   "name": "Gvueter",
-  "edition": "Lite"
+  "edition": "Lite",
+  "description": "",
+  "logoFile": "logo.svg"
 }

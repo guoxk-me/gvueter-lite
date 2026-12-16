@@ -1,5 +1,5 @@
 import { readField, omitField } from './field-path';
-import type { FormField, FieldPath } from './types';
+import type { FormField, FieldPath, UploadedFileItem } from './types';
 import type { RuntimeFormField } from './SchemaFieldControl.vue';
 // AI modified: evaluate submission rules against the intact row before omitting fields from its copy.
 export function omitInactiveFields(
@@ -22,7 +22,8 @@ export type RuntimeFieldValue =
   | boolean
   | null
   | readonly string[]
-  | readonly number[];
+  | readonly number[]
+  | readonly UploadedFileItem[];
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -36,6 +37,20 @@ export function isValidValueForControl(
   control: RuntimeFormField['control'],
   value: unknown,
 ): boolean {
+  // AI modified: form snapshots hold uploaded descriptors, never File objects or pending requests.
+  if (control === 'upload')
+    return (
+      Array.isArray(value) &&
+      value.every(
+        (file: unknown) =>
+          !!file &&
+          typeof file === 'object' &&
+          'id' in file &&
+          typeof file.id === 'string' &&
+          'name' in file &&
+          typeof file.name === 'string',
+      )
+    );
   if (control === 'switch' || control === 'checkbox') return typeof value === 'boolean';
   if (control === 'number') return value === null || isFiniteNumber(value);
   if (control === 'radio-group') {
@@ -72,6 +87,7 @@ export function isCompatibleFieldValue<T extends object>(
       next === null ||
       (Array.isArray(expected) ? Array.isArray(next) : typeof expected === typeof next)
     );
+  if (field.control === 'upload') return Array.isArray(expected);
   if (Array.isArray(expected)) {
     if (!Array.isArray(next)) return false;
     if (
@@ -126,6 +142,7 @@ export function emptyValueForField<T extends object>(
   // AI modified: a custom renderer owns its editing semantics; restore its declared initial value on dependency changes.
   if (field.control === 'custom') return initialVal as RuntimeFieldValue;
   if (field.control === 'switch' || field.control === 'checkbox') return false;
+  if (field.control === 'upload') return [];
   if (field.control === 'number') return null;
   if (field.control === 'multi-select' || field.control === 'checkbox-group') {
     return [];

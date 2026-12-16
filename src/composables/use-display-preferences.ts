@@ -52,7 +52,7 @@ export interface StoredDisplayPreferences {
   collapsed?: boolean;
   showTabs?: boolean;
   colorMode?: ColorMode;
-  locale?: AppLocale;
+  locale?: LocalePreference;
 }
 
 export interface DisplayPreferencesEnvironment {
@@ -84,7 +84,7 @@ function parseStoredPreferences(raw: string | null): StoredDisplayPreferences {
     if (accent) overrides.accent = accent;
     if (density) overrides.density = density;
     if (visualAssist) overrides.visualAssist = visualAssist;
-    const locale = normalizeLocale(record.locale);
+    const locale = record.locale === 'auto' ? 'auto' : normalizeLocale(record.locale);
     if (locale && record.locale === locale) overrides.locale = locale;
     return overrides;
   } catch {
@@ -130,8 +130,12 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
   const visualAssist = shallowRef<VisualAssistMode>(explicitOverrides.visualAssist ?? 'none');
   const collapsed = shallowRef(explicitOverrides.collapsed ?? false);
   const showTabs = shallowRef(explicitOverrides.showTabs ?? true);
-  const colorMode = shallowRef<ColorMode>(explicitOverrides.colorMode ?? 'system');
-  const localePreference = shallowRef<LocalePreference>(explicitOverrides.locale ?? 'auto');
+  // AI modified: storage resets and initial paint share the same installation defaults.
+  const defaults = doc?.documentElement?.dataset;
+  const defaultTheme = isColorMode(defaults?.defaultTheme) ? defaults.defaultTheme : 'system';
+  const defaultLocale = normalizeLocale(defaults?.defaultLocale) ?? 'auto';
+  const colorMode = shallowRef<ColorMode>(explicitOverrides.colorMode ?? defaultTheme);
+  const localePreference = shallowRef<LocalePreference>(explicitOverrides.locale ?? defaultLocale);
 
   const queryMedia =
     env.matchMedia ??
@@ -291,7 +295,7 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
     localePreference,
     (value) => {
       if (isApplyingExternalUpdate) return;
-      if (value === 'auto') {
+      if (value === 'auto' && defaultLocale === 'auto') {
         const next = { ...explicitOverrides };
         delete next.locale;
         explicitOverrides = next;
@@ -330,8 +334,8 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
       visualAssist.value = nextOverrides.visualAssist ?? 'none';
       collapsed.value = nextOverrides.collapsed ?? false;
       showTabs.value = nextOverrides.showTabs ?? true;
-      colorMode.value = nextOverrides.colorMode ?? 'system';
-      localePreference.value = nextOverrides.locale ?? 'auto';
+      colorMode.value = nextOverrides.colorMode ?? defaultTheme;
+      localePreference.value = nextOverrides.locale ?? defaultLocale;
     } finally {
       isApplyingExternalUpdate = false;
     }
@@ -428,8 +432,8 @@ export function createDisplayPreferences(env: DisplayPreferencesEnvironment = {}
       visualAssist.value = 'none';
       collapsed.value = false;
       showTabs.value = true;
-      colorMode.value = 'system';
-      localePreference.value = 'auto';
+      colorMode.value = defaultTheme;
+      localePreference.value = defaultLocale;
       browserLocale.value = readBrowserLocale();
     } finally {
       isApplyingExternalUpdate = false;

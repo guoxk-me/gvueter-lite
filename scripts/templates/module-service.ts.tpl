@@ -11,7 +11,7 @@ export class __MODEL__Service {
     return this.database.getRepository(__MODEL__Entity);
   }
 __SCOPE_WHERE__
-  async list(page: number, pageSize: number__SCOPE_PARAM__) {
+  async list(page: number, pageSize: number__SCOPE_PARAM____FILTER_PARAM__) {
     const [records, total] = await this.repository.findAndCount({__LIST_WHERE__
       order: { id: 'ASC' },
       skip: (page - 1) * pageSize,

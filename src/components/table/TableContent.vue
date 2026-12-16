@@ -1,6 +1,8 @@
 <script setup lang="ts" generic="T extends object">
 import { computed, useTemplateRef, watch, type VNodeChild } from 'vue';
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleHelp, Minus } from '@lucide/vue';
+import { copyText } from '@/composables/clipboard';
+import { toast } from 'vue-sonner';
+import { Copy, ArrowDown, ArrowUp, ArrowUpDown, Check, CircleHelp, Minus } from '@lucide/vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -14,6 +16,8 @@ import {
   TableCell,
 } from '@/components/ui/table';
 import { useAppI18n } from '@/locales';
+import ImageThumbnail from '@/components/media/ImageThumbnail.vue';
+import { Badge } from '@/components/ui/badge';
 import TableCellText from './TableCellText.vue';
 import { readCellValue, cellText } from './table-cell';
 import type { DataTableColumn, TableDensity, TableSort } from './types';
@@ -111,6 +115,11 @@ function textMaxWidth(column: DataTableColumn<T>) {
   if (column.maxWidth !== undefined) return column.maxWidth;
   if (column.width !== undefined) return Math.max(48, column.width - 28);
   return undefined;
+}
+// AI modified: signal success only after the browser accepts the clipboard write.
+async function copyCell(text: string) {
+  if (await copyText(text)) toast.success(t('table.copySuccess'));
+  else toast.error(t('table.copyFailed'));
 }
 </script>
 <template>
@@ -250,24 +259,47 @@ function textMaxWidth(column: DataTableColumn<T>) {
               :data-column="column.id"
               :style="columnStyle(column)"
             >
-              <slot
-                v-if="$slots[`cell-${column.id}`]"
-                :name="`cell-${column.id}`"
-                :row="row"
-                :value="readCellValue(column, row)"
-              />
-              <RenderCell
-                v-else-if="column.render"
-                :content="() => column.render!({ row, value: readCellValue(column, row) })"
-              />
-              <TableCellText
-                v-else
-                :title="column.title"
-                :wrap="column.wrap"
-                :text="cellText(column, row) || column.emptyText || emptyText || '—'"
-                :has-explicit-width="Boolean(column.width)"
-                :max-width="textMaxWidth(column)"
-              /> </TableCell></TableRow
+              <div :class="column.copyable ? 'flex min-w-0 items-center gap-1' : 'contents'">
+                <slot
+                  v-if="$slots[`cell-${column.id}`]"
+                  :name="`cell-${column.id}`"
+                  :row="row"
+                  :value="readCellValue(column, row)"
+                />
+                <RenderCell
+                  v-else-if="column.render"
+                  :content="() => column.render!({ row, value: readCellValue(column, row) })"
+                />
+                <ImageThumbnail
+                  v-else-if="column.type === 'image'"
+                  :src="cellText(column, row)"
+                  :alt="column.imageAlt?.(row) || column.title"
+                  :load="column.loadImage"
+                />
+                <Badge
+                  v-else-if="column.type === 'status'"
+                  :variant="column.statusVariant?.(row) ?? 'secondary'"
+                  >{{ cellText(column, row) || column.emptyText || emptyText || '—' }}</Badge
+                >
+                <TableCellText
+                  v-else
+                  :title="column.title"
+                  :wrap="column.wrap"
+                  :text="cellText(column, row) || column.emptyText || emptyText || '—'"
+                  :has-explicit-width="Boolean(column.width)"
+                  :max-width="textMaxWidth(column)"
+                />
+                <Button
+                  v-if="column.copyable && cellText(column, row)"
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  class="size-7 shrink-0"
+                  data-slot="cell-copy-trigger"
+                  :aria-label="t('table.copyLabel', { name: column.title })"
+                  @click.stop="copyCell(cellText(column, row))"
+                  ><Copy class="size-3.5" aria-hidden="true"
+                /></Button></div></TableCell></TableRow
         ></TableBody>
       </Table></div
   ></TooltipProvider>

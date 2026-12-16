@@ -163,7 +163,7 @@ export default {
         'Search by page name, path or action. Press Enter to open the page or run the action.',
       groupAction: 'Browse {group} menu',
       inputLabel: 'Menu name',
-      inputPlaceholder: 'Search pages, paths or actions',
+      inputPlaceholder: 'Pages, paths or actions',
       clearKeywordLabel: 'Clear search keyword',
       resultsLabel: 'Search results',
       empty: 'No matching menu items',

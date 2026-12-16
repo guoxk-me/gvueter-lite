@@ -150,6 +150,7 @@ const columns = computed<readonly DataTableColumn<AdminUser>[]>(() => [
     id: 'email',
     title: t('pages.system.users.columns.email'),
     field: 'email',
+    copyable: true,
     minWidth: 180,
     emptyText: '—',
   },

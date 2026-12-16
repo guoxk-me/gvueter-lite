@@ -45,6 +45,18 @@ test('reload restores pending writes as unknown only for the confirmed account',
   otherAccount.restore('b');
   expect(otherAccount.pending.value).toHaveLength(0);
 });
+// AI modified: recovered batches must keep the exact row set, including numeric keys.
+test('interrupted batch recovery keeps only unresolved identifiers', () => {
+  const storage = memoryStorage();
+  const registry = createOperationRegistry(storage, vi.fn());
+  const operation = { ...pending(), batchIds: [1, '2', 3] };
+  registry.add(operation);
+  registry.update(operation.operationId, { status: 'unknown', batchIds: [1, '2'] });
+  const resumed = createOperationRegistry(storage, vi.fn());
+  resumed.restore('a');
+  expect(resumed.pending.value[0]?.batchIds).toEqual([1, '2']);
+});
+
 test('invalid markers do not restore or trigger operations', () => {
   const storage = memoryStorage();
   const notify = vi.fn();

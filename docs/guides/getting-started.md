@@ -72,6 +72,43 @@ pnpm run gen:module -- --name contracts --label 合同管理 --subject Contract 
 
 后端运行 `pnpm run openapi:export && pnpm run openapi:check`。前端运行 `vp run verify && vp run test && pnpm run check:contract -- --strict`。本地新增数据表前先检查生成迁移。联动变更先推 `gnester-lite/master`，确认后端 CI 通过后再推 `gvueter-lite/main`。前端的 `paired` 作业检出后端默认分支，测试模块生成和真实浏览器联调。
 
+## 自定义品牌和默认偏好
+
+`pnpm run init:project -- --interactive --dry-run` 逐项询问项目名、站点名称、副标题、描述、Logo、语言、主题和开发代理地址。检查预演的文件清单和 JSON 报告，再用 `--apply` 执行。只初始化前端时加 `--frontend-only`，避免改写相邻的后端仓库。`--report` 可在没有差异时也打印报告。
+
+```sh
+pnpm run init:project -- --name my-admin --frontend-only --brand MyAdmin --edition Pro --description '团队工作台' --logo ./public/logo.svg --locale zh-CN --theme system --api-target http://127.0.0.1:3100 --dry-run
+```
+
+- 使用可信的 SVG 或 PNG 文件。站点 Logo 和 favicon 共用这份资源。自定义品牌时会移除模板的分享链接及预览图，部署前可在 `index.html` 填写自己的地址。
+- 语言可选 `auto`、`zh-CN`、`en-US`，主题可选 `system`、`light`、`dark`。用户选择优先，重置后恢复安装默认值。
+- `--api-target` 只接受 HTTP 或 HTTPS 源地址。开发时 `VITE_API_TARGET` 优先。联动修改后端端口请改用 `--port`，生产环境仍通过同源 `/api/` 反向代理。
+
+## 用双语配置生成模块
+
+从 [商品示例](../../scripts/fixtures/products.json) 复制一份修改。下面的命令直接使用示例，在新项目中运行一次即可。
+
+```sh
+pnpm run gen:module -- --config scripts/fixtures/products.json --dry-run
+pnpm run gen:module -- --config scripts/fixtures/products.json
+pnpm run build
+pnpm exec playwright test --project=development generated-products.spec.ts
+```
+
+- `label` 和 `labelEn` 分别定义菜单、字段和选项的中英文名称，英文缺省时沿用主名称。`groupLabel` 和 `groupLabelEn` 只用于新分组。字段文案随页面加载。
+- `required` 控制必填。`date` 接受有效的 `YYYY-MM-DD`，`image` 使用 HTTP(S) 或站内绝对路径并显示缩略图。`enum` 和 `relation` 使用配置中的固定选项，提交稳定的 `value`。关联选项由项目维护，不自动创建外键或远程查询。
+- `filter: true` 启用筛选，文本按字面做不区分大小写的包含匹配，日期和选择项按值匹配。命令行可用 `--label-en Products --filters title,category`。`--config` 和 `--fields` 二选一。
+- `mock`、`withTest`、`crudPermissions` 对应 `--mock`、`--with-test`、`--crud-permissions`。Mock 数据按用户在内存中隔离，刷新后重置。生成的开发测试覆盖两种语言，启用 Mock 时还会编辑并保存示例记录。
+- 默认沿用 `manage`。分开授权时，页面需要 `read`，操作分别需要 `create`、`update`、`delete`。生成器不会给已有用户授权。
+- 需要后端时，在**首次生成命令**附加 `--with-backend --apply-backend-wiring`，按需加 `--with-data-scope`。先预演并检查迁移。后端位置、覆盖文件和写入授权仅可通过命令行指定。`--force` 会覆盖生成文件，请先保存手工修改；已有表的结构变更仍要单独写迁移。
+
+## 发布与回退
+
+1. 使用 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) 验证模板、临时生成的项目和配套后端。准备发布时保留当前及上一版的前后端镜像标签、构建标识和配置。
+2. 参考 [Dockerfile](../../Dockerfile) 和 [Nginx 配置](../../deploy/nginx.conf)，配合后端仓库的 `compose.prod.yaml`。同源代理保留含端口的 Host。前后端分开发布时先验证新 API 兼容上一版前端，再更新静态资源。
+3. 检查 `/health/live`、`/health/ready`、`/version.json` 和登录页。核对版本标识，确认 HTML 和版本文件未被长期缓存，再用测试账号检查列表和写入操作。
+4. 就绪检查或关键操作失败时停止切流，恢复上一版静态资源和兼容的 API 镜像，再重复健康检查。数据库变更单独评估和备份，避免直接对生产库执行逆向迁移。
+
 ## English quick start
 
 Clone both repositories side by side and run the install commands above. Use the mock login to explore the built-in admin pages. In your project branch, preview initialization and demo cleanup before applying them. Generate the Projects module with backend wiring, migrate your development database and start the real API. Open the frontend with the matching API target and visit `/system/projects` to create, edit and delete a record. Generated modules enforce the registered permission. Add `--with-data-scope` to `--with-backend` for owner-scoped reads and writes. Out-of-scope IDs return 404. Push the backend first and wait for its CI before pushing the frontend.

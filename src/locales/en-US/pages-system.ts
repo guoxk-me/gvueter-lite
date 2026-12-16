@@ -50,7 +50,7 @@ export default {
       mustChangePassword: 'Password reset required',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search username, name, or email',
+        keywordPlaceholder: 'Username, name, email',
         role: 'Role',
         rolePlaceholder: 'All roles',
         enabledOnly: 'Enabled only',
@@ -122,7 +122,7 @@ export default {
       noPermissions: 'No permissions',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Search role name, code, or description',
+        keywordPlaceholder: 'Name, code or notes',
       },
       columns: {
         name: 'Role',

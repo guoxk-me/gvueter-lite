@@ -52,6 +52,8 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem(displayPreferencesKey);
   document.documentElement.classList.remove('dark', 'theme-switching');
+  delete document.documentElement.dataset.defaultTheme;
+  delete document.documentElement.dataset.defaultLocale;
   delete document.documentElement.dataset.themeTransition;
   document.documentElement.lang = 'zh-CN';
   document.querySelector('meta[name="color-scheme"]')?.remove();
@@ -80,6 +82,23 @@ test('startup waits for the latest language if a superseded dictionary fails to 
   finishEnglish();
   await startup;
   expect(ready).toHaveBeenCalledOnce();
+});
+
+// AI modified: explicit browser language must survive a reload on a fixed-language installation.
+test('installed defaults respect user choices and return on reset', () => {
+  document.documentElement.dataset.defaultTheme = 'dark';
+  document.documentElement.dataset.defaultLocale = 'en-US';
+  const preferences = openPreferences();
+  expect(preferences.resolvedColorMode.value).toBe('dark');
+  expect(preferences.resolvedLocale.value).toBe('en-US');
+  preferences.setLocale('auto');
+  preferences.setColorMode('light');
+  const restored = openPreferences();
+  expect(restored.resolvedLocale.value).toBe('zh-CN');
+  expect(restored.resolvedColorMode.value).toBe('light');
+  restored.resetPreferences();
+  expect(restored.resolvedLocale.value).toBe('en-US');
+  expect(restored.resolvedColorMode.value).toBe('dark');
 });
 
 test('persists only explicit overrides and resets by deleting the preference key', () => {

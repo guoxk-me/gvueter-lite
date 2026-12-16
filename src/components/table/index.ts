@@ -20,6 +20,8 @@ export type {
   TableRequest,
   TableSort,
   TableBatchAction,
+  TableBatchResult,
+  TableBatchFailure,
   TableRowAction,
   TableSyncState,
   TableUrlSyncAdapter,

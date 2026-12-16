@@ -68,7 +68,7 @@ const emit = defineEmits<{
   'update:currentRowId': [id: string | number | null];
 }>();
 defineSlots<{
-  toolbar?: (scope: DataTableHandle<T> & { search: S }) => VNodeChild;
+  toolbar?: (scope: DataTableHandle<T, S, C> & { search: S }) => VNodeChild;
   'header-tabs'?: () => VNodeChild;
   waiting?: () => VNodeChild;
   empty?: (scope: {
@@ -306,11 +306,23 @@ async function revealPageStart() {
   await nextTick();
   tableViewport.value?.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'auto' });
 }
-function goToPage(page: number) {
-  if (!Number.isInteger(page) || page < 1 || page > pageCount.value || page === request.value.page)
-    return;
+// AI modified: page commands share search and refresh completion, including superseded reads.
+async function goToPage(page: number): Promise<TableCommandOutcome> {
+  if (
+    !alive ||
+    !enabled.value ||
+    !props.paginated ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > pageCount.value ||
+    page === request.value.page
+  )
+    return { status: 'not-executed' };
+  const previousKey = snapshotKey(options.value.queryKey);
   apply({ page });
   void revealPageStart();
+  const outcome = await waitForQuery(command, previousKey === snapshotKey(options.value.queryKey));
+  return outcome.status === 'success' && contractError.value ? { status: 'failed' } : outcome;
 }
 function setPageSize(size: unknown) {
   const pageSize = Number(size);
@@ -423,7 +435,7 @@ watch([pageCount, () => resource.isFetching.value, () => resource.data.value, en
       exact: true,
       refetchType: 'none',
     });
-    goToPage(pageCount.value);
+    void goToPage(pageCount.value);
   }
 });
 const firstRecord = computed(() =>
@@ -466,7 +478,13 @@ function completeBatch(ids: readonly (string | number)[], label: string) {
   clearSelection(ids);
   runtime.notify(t('table.batch.actionSuccess', { label, count: ids.length }), 'success');
 }
+// AI modified: expose a detached snapshot of the applied filters, never the draft or live state.
+function getRequest() {
+  return copySnapshot(request.value);
+}
 defineExpose({
+  getRequest,
+  goToPage,
   resetLayout,
   density,
   isFullscreen,
@@ -539,6 +557,8 @@ defineExpose({
           <slot
             name="toolbar"
             :search="request.search"
+            :get-request="getRequest"
+            :go-to-page="goToPage"
             :selected-ids="selectedIds"
             :selected-rows="selectedRows"
             :refresh="refresh"
@@ -592,6 +612,7 @@ defineExpose({
           </template> </template
       ></TableToolbar>
       <TableBatchActions
+        :table-id="tableId"
         v-if="selectable && selectionBar && enabled"
         :key="actionScope"
         :actions="batchActions"
@@ -600,6 +621,7 @@ defineExpose({
         :row-id="rowId"
         :disabled="isFetching || Boolean(contractError)"
         @completed="completeBatch"
+        @partial="clearSelection"
         @clear="clearSelection()"
       />
     </div>

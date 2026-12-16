@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { LoaderCircle } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,7 +36,9 @@ const pendingConfirm = computed(() =>
 watch(pendingConfirm, (action) => {
   if (confirmOpen.value && action) confirmSnapshot.value = action;
 });
-const isRunning = shallowRef(false);
+// AI modified: lock the row while identifying the one action that owns the pending feedback.
+const runningId = shallowRef<string>();
+const isRunning = computed(() => runningId.value !== undefined);
 const error = shallowRef('');
 let mounted = true;
 onScopeDispose(() => {
@@ -70,14 +73,14 @@ async function runAction(action: TableRowAction) {
     return;
   }
   if (!result || typeof result.then !== 'function') return;
-  isRunning.value = true;
+  runningId.value = action.id;
   try {
     await result;
   } catch (cause) {
     // AI modified: surface async failures instead of leaking an unhandled rejection.
     if (mounted) toast.error(failureMessage(cause));
   } finally {
-    if (mounted) isRunning.value = false;
+    if (mounted) runningId.value = undefined;
   }
 }
 
@@ -101,7 +104,7 @@ async function confirmAction() {
     error.value = t('table.rowActions.unavailable');
     return;
   }
-  isRunning.value = true;
+  runningId.value = action.id;
   error.value = '';
   try {
     await action.onClick();
@@ -109,7 +112,7 @@ async function confirmAction() {
   } catch (cause) {
     if (mounted) error.value = failureMessage(cause);
   } finally {
-    if (mounted) isRunning.value = false;
+    if (mounted) runningId.value = undefined;
   }
 }
 </script>
@@ -123,16 +126,22 @@ async function confirmAction() {
       type="button"
       variant="ghost"
       size="sm"
-      class="h-auto min-h-8 max-w-full px-2 text-xs whitespace-normal wrap-anywhere"
+      class="relative h-auto min-h-8 max-w-full px-2 text-xs whitespace-normal wrap-anywhere"
       :class="
         action.variant === 'destructive' &&
         'text-destructive hover:bg-destructive/10 hover:text-destructive'
       "
       :disabled="action.disabled || isRunning"
+      :aria-busy="runningId === action.id"
       :aria-label="actionAriaLabel(action)"
       @click="runAction(action)"
     >
-      {{ action.label }}
+      <span :class="runningId === action.id && 'invisible'">{{ action.label }}</span>
+      <LoaderCircle
+        v-if="runningId === action.id"
+        aria-hidden="true"
+        class="absolute size-4 animate-spin motion-reduce:animate-none"
+      />
     </Button>
     <AlertDialog
       v-if="hasConfirmableActions || confirmSnapshot"

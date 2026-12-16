@@ -50,7 +50,7 @@ export default {
       mustChangePassword: 'Password reset required',
       search: {
         keyword: 'Keyword',
-        keywordPlaceholder: 'Username, name, email',
+        keywordPlaceholder: 'Login, name, email',
         role: 'Role',
         rolePlaceholder: 'All roles',
         enabledOnly: 'Enabled only',

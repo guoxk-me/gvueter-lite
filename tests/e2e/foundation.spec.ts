@@ -73,7 +73,10 @@ for (const resource of ['users', 'roles']) {
     for (const language of ['zh-CN', 'en-US']) {
       if (language === 'en-US') await page.getByRole('button', { name: '切换为 English' }).click();
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      for (const width of [1440, 1152, 1024, 768, 390, 320]) {
+      // AI modified: cover the narrowest user inputs as the grid gains a third or fourth column.
+      const widths = [1440, 1152, 1024, 768, 390, 320];
+      if (resource === 'users') widths.push(1086, 1346);
+      for (const width of widths) {
         await page.setViewportSize({ width, height: 800 });
         await expectPlaceholderToFit(keyword);
         await expect

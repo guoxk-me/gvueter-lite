@@ -32,7 +32,11 @@ export const sessionSchema = z.object({
 });
 export type AccountSession = z.infer<typeof sessionSchema>;
 
+// AI modified: only a confirmed reset can clear a pending one-time recovery.
+export const recoveredAccountSchema = z.object({ recovered: z.literal(true) });
+
 export interface LoginCredentials {
+  otpCode?: string;
   username: string;
   password: string;
   remember: boolean;

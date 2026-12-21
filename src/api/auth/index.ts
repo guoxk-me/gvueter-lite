@@ -2,6 +2,7 @@ import { revokeResultSchema } from '../shared/results';
 import { apiClient } from '../client';
 import { ApiError } from '../../http';
 import {
+  recoveredAccountSchema,
   sessionSchema,
   type SessionGateway,
   type ChangePasswordInput,
@@ -48,4 +49,12 @@ export function createRealSessionGateway(): SessionGateway {
         signal,
       }),
   };
+}
+
+export function recoverAccount(username: string, recoveryCode: string, newPassword: string) {
+  return apiClient.post(
+    '/auth/recover',
+    { username, recoveryCode, newPassword },
+    { schema: recoveredAccountSchema },
+  );
 }

@@ -3,9 +3,9 @@ import { format } from 'vite-plus/fmt';
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { ProjectChanges, applyChanges } from './project-changes.mjs';
 
 import { readModuleOptions, readFields, fieldMessages, validation } from './module-config.mjs';
@@ -80,7 +80,6 @@ if (
 const fields = readFields(definition, values.filters, withDataScope);
 const filters = fields.filter((f) => f.filter);
 const crud = values['crud-permissions'];
-const actions = crud ? ['read', 'create', 'update', 'delete'] : ['manage'];
 const modelTitle = values['label-en'] ?? label;
 const model = name
   .split('-')
@@ -106,7 +105,6 @@ const rule = (f) =>
       : f.type === 'boolean'
         ? 'z.boolean()'
         : 'z.number().finite()';
-const fieldType = (f) => (f.choices ? f.choices.map((v) => json(v)).join(' | ') : f.type);
 const initial = (f) =>
   f.type === 'enum'
     ? json(f.choices[0])
@@ -117,13 +115,7 @@ const initial = (f) =>
         : "''";
 const api = 'src/api/' + name;
 const page = 'src/pages/' + group + '/' + name + '/' + model + 'Page.vue';
-if (
-  !values.force &&
-  ['src/router/page-meta.ts', 'src/router/routes.ts'].some((file) =>
-    project.read(file).includes("name: '" + name + "'"),
-  )
-)
-  throw Error('Route already exists: ' + name);
+registerPage();
 create(
   project,
   api + '/contracts.ts',
@@ -132,6 +124,9 @@ export const inputSchema = z.object({
 ${fields.map((f) => '  ' + f.key + ': ' + rule(f) + ',').join('\n')}
 });
 export type RecordInput = z.infer<typeof inputSchema>;
+// AI modified: a patch cannot reset omitted fields or submit an empty change.
+export const updateSchema = inputSchema.partial().refine(changes=>Object.keys(changes).length>0);
+export type UpdateInput = z.infer<typeof updateSchema>;
 export const recordSchema=inputSchema.extend({id:z.string()${withDataScope ? ',createdByUserId:z.uuid(),departmentId:z.uuid().nullable()' : ''}});
 export type ModuleRecord=z.infer<typeof recordSchema>;
 export const listSchema=z.object({records:z.array(recordSchema),total:z.number().int().nonnegative()});`,
@@ -141,14 +136,14 @@ create(
   api + '/index.ts',
   `import {deleteResultSchema} from '../shared/results';
 import {apiClient} from '../client';
-import {listSchema,recordSchema,type RecordInput} from './contracts';
+import {listSchema,recordSchema,type RecordInput,type UpdateInput} from './contracts';
 const endpoint='/${name}';
 export * from './contracts';
 export const ${model[0].toLowerCase() + model.slice(1)}QueryKeys = { list:(context:string)=>[context,'${name}'] as const };
 export const listRecords=(page:number,pageSize:number,signal?:AbortSignal${filters.length ? ', filters?:Record<string,string>' : ''})=>apiClient.get(endpoint,{params:{page,pageSize${filters.length ? ',...filters' : ''}},signal,schema:listSchema});
 export const getRecord=(id:string)=>apiClient.get(endpoint+'/'+encodeURIComponent(id),{schema:recordSchema});
 export const createRecord=(input:RecordInput)=>apiClient.post(endpoint,input,{schema:recordSchema});
-export const updateRecord=(id:string,input:RecordInput)=>apiClient.patch(endpoint+'/'+encodeURIComponent(id),input,{schema:recordSchema});
+export const updateRecord=(id:string,input:UpdateInput)=>apiClient.patch(endpoint+'/'+encodeURIComponent(id),input,{schema:recordSchema});
 export const deleteRecord=(id:string)=>apiClient.delete(endpoint+'/'+encodeURIComponent(id),{schema:deleteResultSchema});`,
 );
 // AI modified: option values remain stable when the display language changes.
@@ -203,19 +198,61 @@ function property(object, key) {
     (entry) => ts.isPropertyAssignment(entry) && entry.name.text === key,
   )?.initializer;
 }
-function replaceEntry(file, source, replacement) {
+// AI modified: inspect route names, paths and owners in the same syntax tree, independent of quotes.
+function registerPage() {
+  const meta = 'src/router/page-meta.ts';
+  const source = project.read(meta);
+  const routePath = '/' + group + '/' + name;
+  const owners = [];
+  let existing;
+  for (const file of [meta, 'src/router/routes.ts']) {
+    const tree = ts.createSourceFile(
+      file,
+      file === meta ? source : project.read(file),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    function visit(node) {
+      const routeName = property(node, 'name')?.text;
+      const path = property(node, 'path')?.text;
+      const permission = property(property(node, 'meta'), 'permission');
+      if (property(permission, 'subject')?.text === subject) owners.push(routeName);
+      if (routeName === name || path === routePath) {
+        if (!values.force || file !== meta || existing || routeName !== name)
+          throw Error('Route already exists: ' + name);
+        if (path !== routePath) throw Error('Cannot move existing route with --force: ' + name);
+        if (property(permission, 'subject')?.text !== subject)
+          throw Error('Cannot change the permission subject with --force: ' + name);
+        existing = permission;
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  const ability = 'src/auth/ability.ts';
+  const registered = new RegExp(`['"]${subject}['"]`).test(project.read(ability));
+  if ((registered || owners.length) && (owners.length !== 1 || owners[0] !== name))
+    throw Error('Permission subject already exists: ' + subject);
+  if (!registered)
+    project.insert(ability, 'export const APP_SUBJECTS = [', "\n  '" + subject + "',");
+  const permission = `{action:'${crud ? 'read' : 'manage'}',subject:'${subject}'}`;
+  if (existing) {
+    project.write(
+      meta,
+      source.slice(0, existing.getStart()) + permission + source.slice(existing.end),
+    );
+  } else {
+    project.insert(
+      meta,
+      'const shellPages = [',
+      `\n  {name: '${name}',path:'${routePath}',meta:{titleKey:'nav.pages.${name}',icon:'table',group:'${group}',permission:${permission},keepAlive:true}},`,
+    );
+  }
+}
+function replaceLabel(file, source, replacement) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const matches = [];
   function visit(node) {
-    if (
-      ts.isObjectLiteralExpression(node) &&
-      property(node, 'name')?.text === name &&
-      property(node, 'path')
-    ) {
-      if (property(node, 'path').text !== '/' + group + '/' + name)
-        throw Error('Cannot move existing route with --force: ' + name);
-      matches.push(property(property(node, 'meta'), 'permission'));
-    }
     if (ts.isExportAssignment(node)) {
       const messages = ts.isAsExpression(node.expression)
         ? node.expression.expression
@@ -235,27 +272,11 @@ function register(owner, file, anchor, addition, needle, replacement) {
   const source = owner.read(file);
   if (needle instanceof RegExp ? needle.test(source) : source.includes(needle)) {
     if (!values.force) throw Error('Registration already exists: ' + needle);
-    if (replacement) owner.write(file, replaceEntry(file, source, replacement));
+    if (replacement) owner.write(file, replaceLabel(file, source, replacement));
     return;
   }
   owner.insert(file, anchor, addition);
 }
-register(
-  project,
-  'src/auth/ability.ts',
-  'export const APP_SUBJECTS = [',
-  "\n  '" + subject + "',",
-  "'" + subject + "'",
-);
-const permission = `{action:'${crud ? 'read' : 'manage'}',subject:'${subject}'}`;
-register(
-  project,
-  'src/router/page-meta.ts',
-  'const shellPages = [',
-  `\n  {name: '${name}',path:'/${group}/${name}',meta:{titleKey:'nav.pages.${name}',icon:'table',group:'${group}',permission:${permission},keepAlive:true}},`,
-  "name: '" + name + "'",
-  permission,
-);
 register(
   project,
   'src/router/routes.ts',
@@ -363,265 +384,24 @@ if (values['with-backend']) {
     resolve(project.root, values['backend-dir'] ?? '../gnester-lite'),
   );
   projects.push(backend);
-  const folder = 'src/modules/' + name;
-  const table = name.replaceAll('-', '_');
-  const scopeColumns = withDataScope
-    ? `
-  @Index('IDX_${table}_created_by')
-  @Column({ name: 'created_by_user_id', type: 'uuid' })
-  createdByUserId!: string;
-
-  @Index('IDX_${table}_department')
-  @Column({ name: 'department_id', type: 'uuid', nullable: true })
-  departmentId!: string | null;`
-    : '';
-  const columns = fields
-    .map(
-      (f) =>
-        `  @Column({name:'${f.key}',type:'${f.type === 'number' ? 'double precision' : f.type === 'boolean' ? 'boolean' : 'varchar'}'${['string', 'enum'].includes(f.type) ? ',length:255' : ''}})\n  ${f.key}!: ${fieldType(f)};`,
-    )
-    .join('\n');
-  create(
-    backend,
-    folder + '/' + name + '.entity.ts',
-    `import {Column,Entity,${withDataScope ? 'Index,' : ''}PrimaryGeneratedColumn} from 'typeorm';
-@Entity({name:'${table}'})
-export class ${model}Entity {
-  @PrimaryGeneratedColumn('uuid') id!: string;
-${columns}${scopeColumns}
-}`,
-  );
-  create(
-    backend,
-    folder + '/' + name + '.types.ts',
-    `import {AppError} from '../../common/app-error.js';
-import {ERROR_CODES} from '../../common/error-codes.js';
-import {asRecord,FieldValidator} from '../../common/request-parsers.js';
-export interface ${model}Input {
-${fields.map((f) => '  ' + f.key + ': ' + fieldType(f) + ';').join('\n')}
-}
-export function read${model}(body:unknown):${model}Input {
- if(!body || typeof body!=='object' || Array.isArray(body))throw new AppError({status:400,code:ERROR_CODES.VALIDATION_FAILED,message:'请求内容无效'});
- const input=asRecord(body);
- // AI modified: collect every field error before accepting the typed input.
- const validator=new FieldValidator();
- const record:${model}Input={${fields.map((f) => f.key + ':' + initial(f)).join(',')}};
-${fields
-  .map((f) => {
-    const field = 'field_' + f.key;
-    const invalid = [];
-    if (f.type === 'enum') {
-      invalid.push(f.choices.map((choice) => field + '!==' + json(choice)).join(' && '));
-    } else {
-      invalid.push(`typeof ${field}!=='${f.type}'`);
-      if (f.type === 'number') invalid.push(`!Number.isFinite(${field})`);
-      if (f.type === 'string') {
-        invalid.push(field + '.length>255');
-        const rule = validation(f, field);
-        if (rule) invalid.push('!' + rule);
-        if (f.required) invalid.push('!' + field + '.trim()');
-      }
-    }
-    return ` const ${field}=input['${f.key}']${f.required ? '' : ' ?? ' + initial(f)};
- if(${invalid.join(' || ')}) validator.errors.${f.key}='值无效';
- else record.${f.key}=${field}${f.type === 'string' ? '.trim()' : ''};`;
-  })
-  .join('\n')}
- validator.assertValid('字段无效');
- return record;
-}`,
-  );
-  create(
-    backend,
-    folder + '/' + name + '.service.ts',
-    render('module-service.ts.tpl', {
-      IN_IMPORT:
-        (withDataScope || filters.some((f) => f.choices) ? ', In' : '') +
-        (filters.some((f) => f.kind === 'string') ? ', ILike' : ''),
-      FILTER_PARAM: filters.map((f) => ', filter_' + f.key + '?: string').join(''),
-      SCOPE_PARAM: withDataScope ? ', allowedUserIds: readonly string[] | undefined' : '',
-      SCOPE_ARG: withDataScope ? ', allowedUserIds' : '',
-      OWNER_INPUT: withDataScope
-        ? ` & Pick<${model}Entity, 'createdByUserId' | 'departmentId'>`
-        : '',
-      SCOPE_WHERE: withDataScope
-        ? `
-  // Apply ownership in the SQL predicate for both reads and writes.
-  private ownership(allowedUserIds: readonly string[] | undefined) {
-    return allowedUserIds === undefined ? {} : { createdByUserId: In([...allowedUserIds]) };
-  }`
-        : '',
-      LIST_WHERE: filters.length
-        ? `
-      where:{${withDataScope ? '...this.ownership(allowedUserIds),' : ''}
-      ${filters
-        .map((f) => {
-          const param = 'filter_' + f.key;
-          const term =
-            f.kind === 'string'
-              ? `ILike('%'+${param}.trim().replace(/[\\\\%_]/g,'\\\\$&')+'%')`
-              : f.choices
-                ? `In((${json(f.choices)} as const).filter(choice=>choice===${param}.trim()))`
-                : param + '.trim()';
-          return `...(typeof ${param}==='string' && ${param}.trim()?{${f.key}:${term}}:{}),`;
-        })
-        .join('\n')}},`
-        : withDataScope
-          ? '\n      where: this.ownership(allowedUserIds),'
-          : '',
-      RECORD_WHERE: withDataScope ? '{ id, ...this.ownership(allowedUserIds) }' : '{ id }',
-    }),
-  );
-  create(
-    backend,
-    folder + '/' + name + '.module.ts',
-    `import {Module} from '@nestjs/common';
-import {${model}Service} from './${name}.service.js';
-@Module({providers:[${model}Service],exports:[${model}Service]}) export class ${model}Module {}`,
-  );
-  const requestParam = withDataScope ? '@Req() req: AuthenticatedRequest, ' : '';
-  const scopeArg = withDataScope ? ', await this.allowedCreators(req)' : '';
-  create(
-    backend,
-    'src/modules/identity/' + name + '.controller.ts',
-    render('module-controller.ts.tpl', {
-      CLASS_PERMISSION: crud ? '' : `@RequirePermission('manage', '${subject}')`,
-      ...Object.fromEntries(
-        ['read', 'create', 'update', 'delete'].map((action) => [
-          action.toUpperCase(),
-          crud ? `@RequirePermission('${action}', '${subject}')` : '',
-        ]),
-      ),
-      FILTER_QUERY: filters.map((f) => `, @Query('${f.key}') filter_${f.key}?: string`).join(''),
-      FILTER_ARG: filters.map((f) => ', filter_' + f.key).join(''),
-      REQ_IMPORT: withDataScope ? ', Req' : '',
-      SCOPE_IMPORTS: withDataScope
-        ? "\nimport { DataScopeService } from './data-scope.service.js';\nimport type { AuthenticatedRequest } from './identity.types.js';"
-        : '',
-      SCOPE_INJECTION: withDataScope
-        ? '\n    @Inject(DataScopeService) private readonly dataScope: DataScopeService,'
-        : '',
-      SCOPE_RESOLUTION: withDataScope
-        ? `
-  private async allowedCreators(req: AuthenticatedRequest) {
-    const scope = await this.dataScope.resolveDataScope(req.principal!);
-    return scope.mode === 'all' ? undefined : (scope.userIds ?? []);
-  }
-`
-        : '',
-      REQUEST: requestParam,
-      SCOPE_ARG: scopeArg,
-      UPDATE_SCOPE_CHECK: withDataScope
-        ? `
-    const allowedCreators = await this.allowedCreators(req);
-    // Resolve visibility before reporting field errors for a record.
-    await this.records.get(id, allowedCreators);`
-        : '',
-      UPDATE_SCOPE_ARG: withDataScope ? ', allowedCreators' : '',
-      CREATE_INPUT: withDataScope
-        ? `{ ...read${model}(body), createdByUserId: req.principal!.user.id, departmentId: req.principal!.user.departmentId }`
-        : `read${model}(body)`,
-    }),
-  );
-  const migrations = 'src/database/migrations';
-  const existing = readdirSync(backend.path(migrations));
-  const suffix = '-Create' + model + 'Table.ts';
-  const previous = existing.find((file) => file.endsWith(suffix));
-  const timestamp = previous
-    ? Number(previous.split('-')[0])
-    : Math.max(Date.now(), ...existing.map((file) => Number(file.split('-')[0]) || 0)) + 1;
-  const tableColumns = fields.map((field) => {
-    const sqlType = {
-      number: 'double precision',
-      boolean: 'boolean',
-      string: 'varchar(255)',
-      enum: 'varchar(255)',
-    }[field.type];
-    return '"' + field.key + '" ' + sqlType + ' NOT NULL';
+  // AI modified: the paired backend owns registration, migrations, schema rules and DTO names.
+  const generator = backend.path('scripts/paired-module.mjs');
+  if (!existsSync(generator))
+    throw Error(
+      'Update gnester-lite to a version with scripts/paired-module.mjs before using --with-backend.',
+    );
+  const { stagePairedModule } = await import(pathToFileURL(generator).href);
+  await stagePairedModule(backend, {
+    name,
+    subject,
+    fields,
+    label,
+    crud,
+    withDataScope,
+    validation,
+    force: values.force,
+    wiring: values['apply-backend-wiring'],
   });
-  if (withDataScope)
-    tableColumns.push('"created_by_user_id" uuid NOT NULL', '"department_id" uuid');
-  const indexSql = withDataScope
-    ? `
-    await queryRunner.query('CREATE INDEX "IDX_${table}_created_by" ON "${table}" ("created_by_user_id")');
-    await queryRunner.query('CREATE INDEX "IDX_${table}_department" ON "${table}" ("department_id")');`
-    : '';
-  const migrationSource = `import type { MigrationInterface, QueryRunner } from 'typeorm';
-export class Create${model}Table${timestamp} implements MigrationInterface {
- async up(queryRunner:QueryRunner) {
-    await queryRunner.query('CREATE TABLE "${table}" (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ${tableColumns.join(', ')})');${indexSql}
- }
- async down(queryRunner:QueryRunner){await queryRunner.query('DROP TABLE "${table}"');}
-}`;
-  // AI modified: an applied migration keeps its identity and contents across forced regeneration.
-  if (previous) {
-    // Compare the template tokens so formatting outside SQL does not prevent regeneration.
-    const migrationTokens = (source) => {
-      const tokens = source.match(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[\w$]+|[^\s]/g) ?? [];
-      return JSON.stringify(
-        tokens.filter((token, index) => token !== ',' || tokens[index + 1] !== ')'),
-      );
-    };
-    if (
-      migrationTokens(backend.read(migrations + '/' + previous)) !==
-      migrationTokens(migrationSource)
-    )
-      throw Error('Changing an existing table requires a new migration.');
-  } else {
-    create(backend, migrations + '/' + timestamp + suffix, migrationSource);
-  }
-  const boundariesSource = backend.read('scripts/check-boundaries.mjs');
-  const boundariesAnchor = [
-    "                  'departments',",
-    "                  'roles',",
-    "                  'access',",
-  ].find((candidate) => boundariesSource.includes(candidate));
-  if (!boundariesAnchor) throw Error('Registration point missing in scripts/check-boundaries.mjs');
-  const wiring = [
-    ['src/database/database.config.ts', '    entities: [', '\n      ' + model + 'Entity,'],
-    ['scripts/check-boundaries.mjs', boundariesAnchor, "\n                  '" + name + "',"],
-    ['scripts/check-boundaries.mjs', 'const moduleNames = [', "\n  '" + name + "',"],
-    [
-      'scripts/check-boundaries.mjs',
-      'const registeredEntities = new Set([',
-      "\n  '" + folder + '/' + name + ".entity.ts',",
-    ],
-    [
-      'src/modules/access/access.types.ts',
-      'export const APP_SUBJECTS = [',
-      "\n  '" + subject + "',",
-    ],
-    ...actions.map((action) => [
-      'src/modules/access/access.types.ts',
-      'export const PERMISSION_CATALOG: readonly PermissionCatalogItem[] = [',
-      `\n  {key:'${action}:${subject}',action:'${action}',subject:'${subject}',label:${json(({ read: '查看', create: '新增', update: '编辑', delete: '删除' }[action] ?? '') + label)},group:'业务管理'},`,
-    ]),
-    ['src/modules/identity/identity.module.ts', '  imports: [', '\n    ' + model + 'Module,'],
-    [
-      'src/modules/identity/identity.module.ts',
-      '  controllers: [',
-      '\n    ' + model + 'Controller,',
-    ],
-  ];
-  const imports = [
-    [
-      'src/modules/identity/identity.module.ts',
-      `import {${model}Module} from '../${name}/${name}.module.js';\nimport {${model}Controller} from './${name}.controller.js';`,
-    ],
-    [
-      'src/database/database.config.ts',
-      `import {${model}Entity} from '../modules/${name}/${name}.entity.js';`,
-    ],
-  ];
-  for (const [file, anchor, addition] of wiring) {
-    if (values['apply-backend-wiring']) backend.insert(file, anchor, addition);
-    else console.log('register ' + file + ': ' + addition.trim());
-  }
-  for (const [file, declaration] of imports) {
-    if (values['apply-backend-wiring'])
-      backend.change(file, (s) => (s.includes(declaration) ? s : declaration + '\n' + s));
-    else console.log('register ' + file + ': ' + declaration);
-  }
 } else if (values['apply-backend-wiring'])
   throw Error('--apply-backend-wiring requires --with-backend');
 // AI modified: preview and apply stage the same readable files, including route registration.

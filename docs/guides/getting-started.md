@@ -100,6 +100,8 @@ pnpm exec playwright test --project=development generated-products.spec.ts
 - `filter: true` 启用筛选，文本按字面做不区分大小写的包含匹配，日期和选择项按值匹配。命令行可用 `--label-en Products --filters title,category`。`--config` 和 `--fields` 二选一。
 - `mock`、`withTest`、`crudPermissions` 对应 `--mock`、`--with-test`、`--crud-permissions`。Mock 数据按用户在内存中隔离，刷新后重置。生成的开发测试覆盖两种语言，启用 Mock 时还会编辑并保存示例记录。
 - 默认沿用 `manage`。分开授权时，页面需要 `read`，操作分别需要 `create`、`update`、`delete`。生成器不会给已有用户授权。
+- `--with-backend` 会加载后端的 `scripts/paired-module.mjs`，请先安装两仓依赖，并将 `--backend-dir` 指向可信的配套版本。预览和写入都会检查权限、路由、实体和 DTO 冲突。`--force` 只能刷新同一模块的权限，不能借用其他模块的权限主体。联合生成时加上 `--apply-backend-wiring --force --crud-permissions` 拆分管理权限。原有授权在角色编辑页显示为四项操作，保存时按所选权限写回。生成器拒绝直接合并为管理权限，避免扩大只读角色的访问范围。
+- 创建时才应用后端默认值。PATCH 至少提交一个可编辑字段，省略的字段保留原值。带数据范围的模块会先确认记录可见，再校验更新内容。
 - 需要后端时，在**首次生成命令**附加 `--with-backend --apply-backend-wiring`，按需加 `--with-data-scope`。先预演并检查迁移。后端位置、覆盖文件和写入授权仅可通过命令行指定。`--force` 会覆盖生成文件，请先保存手工修改；已有表的结构变更仍要单独写迁移。
 
 ## 发布与回退

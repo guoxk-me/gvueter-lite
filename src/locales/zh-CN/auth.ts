@@ -1,5 +1,19 @@
 export default {
   auth: {
+    factors: {
+      otp: '认证器验证码',
+      enterOtp: '请输入认证器中的六位验证码。',
+      invalidOtp: '验证码错误或已使用，请输入新的验证码。',
+      recoveryUncertain:
+        '暂时无法确认密码是否已重置。恢复码可能已使用，请先尝试用刚设置的新密码登录。',
+      recoveryAgain: '新密码登录失败，重新找回',
+      useRecovery: '使用一次性恢复码',
+      recover: '找回密码',
+      description: '输入已保存的恢复码设置新密码，同时解绑认证器并退出所有设备。',
+      code: '一次性恢复码',
+      recovered: '密码已重置，请用新密码登录。',
+      confirm: '确认',
+    },
     login: {
       demoAccounts: {
         label: '演示账号快捷填充',

@@ -1,6 +1,15 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
+import { usePendingRecovery } from './use-pending-recovery';
 
 import { FieldGroup, Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
@@ -26,6 +35,15 @@ const { t } = useAppI18n();
 const session = useSession();
 const username = shallowRef('');
 const password = shallowRef('');
+// AI modified: only the real gateway can consume recovery codes. Never submit them to the demo.
+const canRecover = import.meta.env.VITE_API_MODE === 'real' && import.meta.env.MODE !== 'mock-demo';
+const recovery = usePendingRecovery();
+const rejectedRecoveryUser = shallowRef('');
+const RecoverAccountDialog = defineAsyncComponent(() => import('./RecoverAccountDialog.vue'));
+const hasOpenedRecovery = shallowRef(false);
+const isRecoveryOpen = shallowRef(false);
+const needsOtp = shallowRef(false);
+const otpCode = shallowRef('');
 const isPasswordVisible = shallowRef(false);
 const shouldRemember = shallowRef(false);
 const hasSubmitted = shallowRef(false);
@@ -38,6 +56,19 @@ const isHelpOpen = shallowRef(false);
 const form = useTemplateRef<HTMLFormElement>('form');
 const usernameError = computed(() => hasSubmitted.value && !username.value.trim());
 const passwordError = computed(() => hasSubmitted.value && !password.value);
+
+// AI modified: the challenge belongs to the credentials that started the sign-in attempt.
+watch([username, password], () => {
+  if (needsOtp.value) {
+    needsOtp.value = false;
+    otpCode.value = errorMessage.value = '';
+  }
+});
+function returnToLogin(account: string) {
+  username.value = account;
+  password.value = otpCode.value = errorMessage.value = '';
+  hasSubmitted.value = needsOtp.value = isPasswordVisible.value = false;
+}
 
 // AI modified: compile sample credentials only into builds that start the mock session gateway.
 const demoAccounts =
@@ -64,12 +95,17 @@ function selectDemoAccount(account: (typeof demoAccounts)[number]) {
 // AI modified: await the session gateway before navigating; preserve input on failure and cancel stale UI work.
 onBeforeUnmount(() => session.cancelLogin());
 async function submitLogin() {
-  if (isSubmitting.value) return;
+  if (isSubmitting.value || isRecoveryOpen.value) return;
   hasSubmitted.value = true;
   if (usernameError.value || passwordError.value) {
     await nextTick();
     const input = form.value?.elements.namedItem(usernameError.value ? 'username' : 'password');
     if (input instanceof HTMLInputElement) input.focus();
+    return;
+  }
+  if (needsOtp.value && !hasSession.value && !/^\d{6}$/.test(otpCode.value)) {
+    errorMessage.value = t('auth.factors.enterOtp');
+    form.value?.querySelector<HTMLInputElement>('#login-otp')?.focus();
     return;
   }
   isHelpOpen.value = false;
@@ -82,13 +118,30 @@ async function submitLogin() {
         username: username.value.trim(),
         password: password.value,
         remember: shouldRemember.value,
+        ...(needsOtp.value && { otpCode: otpCode.value }),
       }))
     ) {
+      if (canRecover && recovery.has(username.value)) recovery.set(username.value, false);
+      otpCode.value = '';
       await props.enterAccount();
     }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : t('auth.login.failedFallback');
+    if (
+      error instanceof ApiError &&
+      (error.code === 'TOTP_REQUIRED' || error.code === 'INVALID_TOTP')
+    ) {
+      needsOtp.value = true;
+      otpCode.value = '';
+      errorMessage.value = t(
+        error.code === 'INVALID_TOTP' ? 'auth.factors.invalidOtp' : 'auth.factors.enterOtp',
+      );
+      await nextTick();
+      form.value?.querySelector<HTMLInputElement>('#login-otp')?.focus();
+    }
     if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
+      if (canRecover && recovery.has(username.value))
+        rejectedRecoveryUser.value = username.value.trim();
       await nextTick();
       const input = form.value?.elements.namedItem('password');
       if (input instanceof HTMLInputElement) input.focus();
@@ -205,6 +258,21 @@ async function submitLogin() {
           {{ t('auth.login.passwordRequired') }}
         </p>
       </Field>
+      <Field v-if="needsOtp && !hasSession" class="gap-2">
+        <Label for="login-otp" class="text-[13px] font-medium">{{ t('auth.factors.otp') }}</Label>
+        <Input
+          id="login-otp"
+          name="otpCode"
+          :model-value="otpCode"
+          @update:model-value="otpCode = String($event)"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="6"
+          required
+          :readonly="isSubmitting"
+          class="h-11 px-3 font-mono tracking-widest"
+        />
+      </Field>
     </FieldGroup>
     <div class="flex h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground">
       <div class="flex h-8 items-center gap-2">
@@ -240,6 +308,18 @@ async function submitLogin() {
           <Info :size="16" class="shrink-0" aria-hidden="true" />
           <div>
             <span>{{ t('auth.login.forgotPasswordHelp') }}</span>
+            <Button
+              v-if="canRecover && !hasSession"
+              type="button"
+              variant="link"
+              class="block px-0"
+              @click="
+                isHelpOpen = false;
+                hasOpenedRecovery = true;
+                isRecoveryOpen = true;
+              "
+              >{{ t('auth.factors.useRecovery') }}</Button
+            >
           </div>
         </PopoverContent>
       </Popover>
@@ -287,4 +367,13 @@ async function submitLogin() {
       </div>
     </section>
   </form>
+  <RecoverAccountDialog
+    v-if="hasOpenedRecovery"
+    v-model:open="isRecoveryOpen"
+    :initial-username="username"
+    :recovery="recovery"
+    :rejected-user="rejectedRecoveryUser"
+    @submitted="rejectedRecoveryUser = ''"
+    @sign-in="returnToLogin"
+  />
 </template>

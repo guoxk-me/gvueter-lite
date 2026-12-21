@@ -34,8 +34,10 @@ export class ProjectChanges {
     return this.files.get(name)?.after ?? readFileSync(this.path(name), 'utf8');
   }
   write(name, content, { create = false, force = false } = {}) {
+    // AI modified: later edits and formatting must keep the first snapshot, including a missing file.
     const file = this.path(name),
-      before = existsSync(file) ? readFileSync(file) : null;
+      pending = this.files.get(name),
+      before = pending ? pending.before : existsSync(file) ? readFileSync(file) : null;
     if (create && before && !force) throw Error('File already exists: ' + file);
     if (before?.equals(Buffer.from(content))) {
       this.files.delete(name);

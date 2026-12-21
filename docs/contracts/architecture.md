@@ -94,7 +94,9 @@ src/
   logging/                        # 结构化日志与请求关联
   health/                         # 免登录最小状态存活／就绪探针
   modules/
-    identity/                     # 身份入口与跨模块协调
+    auth/                         # 登录、会话及账号安全接口
+    identity/                     # 身份守卫、数据范围与跨模块协调
+    roles/                        # 角色管理接口
     users/                        # 账号、凭据、状态与角色关联
     sessions/                     # 会话生命周期
     access/                       # 角色、权限与授权能力
@@ -111,7 +113,8 @@ scripts/                          # 边界检查等开发工具，有实现时�
 
 | 归属 | 责任与边界 |
 | --- | --- |
-| identity | HTTP 身份入口与跨模块账号／角色／会话流程；调用公开 Service，不拥有另一套业务实体 |
+| auth／roles | 登录及账号安全接口、角色管理接口分别由所属模块装配 |
+| identity | 身份守卫、数据范围与跨模块账号／角色／会话流程，调用公开 Service |
 | users | 账号、凭据、状态、角色关联；实体与 Repository 私有 |
 | sessions | 会话生命周期、期限、活动与撤销 |
 | access | 角色、权限、授权能力 |
@@ -122,13 +125,13 @@ scripts/                          # 边界检查等开发工具，有实现时�
 | commands | CLI 生命周期与参数，调用公开业务能力；不复制规则 |
 | scripts | 开发检查脚本，不承载业务规则 |
 
-默认 Controller → Service → TypeORM；普通 Module／Service／DTO／实体就近，复杂职责出现才分组。不提前增加自定义 Repository、Facade、逐操作 UseCase 或模块生成器。
+默认 Controller → Service → TypeORM；普通 Module／Service／DTO／实体就近，复杂职责出现才分组。不提前增加自定义 Repository、Facade 或逐操作 UseCase。生成器将控制器和服务写在同一个业务目录，通过 AppModule 注册。
 
 ## 4. 后端依赖、事务与持久化
 
-identity 单向调用 users／sessions／access 的公开能力；这三个叶模块不反依赖 identity，也不相互调用公开 Service 或引用彼此私有实体／仓库，跨模块身份流程由 identity 协调；不能借 EntityManager 绕过数据归属。config／common 不导入具体业务模块或数据库装配入口；共享纯类型也不能成为绕过依赖方向的通道。直接导入允许公开的 Module／Service／类型文件，不设统一 public.ts；源码白名单与 Nest imports／exports 分别检查。
+业务模块装配控制器和所需的编排服务。identity 协调跨模块操作，单向调用 users／sessions／access 等模块的数据服务。复用持久化能力时单独导入数据模块。数据层不引用 identity 编排服务、控制器或其他模块的私有实体与仓库，不能借 EntityManager 绕过数据归属。config／common 不导入具体业务模块或数据库装配入口；共享纯类型也不能成为绕过依赖方向的通道。直接导入允许公开的 Module／Service／类型文件，不设统一 public.ts；源码白名单与 Nest imports／exports 分别检查。
 
-后端 HTTP 默认认证，公开入口显式声明，由根应用装配 identity 的全局认证 Guard；叶模块不为 Guard 反向依赖 identity。请求身份经可信 Guard 校验后显式传入业务 Service，只含必要字段，不包含口令、散列或原始 Cookie；CLI 不伪造 HTTP 会话。跨模块事务由协调流程发起，所有参与者显式复用同一 EntityManager，不能混用全局仓库或另开独立事务。账号／授权的当前业务约束仍须在写事务内重查，不能只依赖请求起始快照。Service 不依赖 Request／Response／Cookie，不使用 ALS 隐式读取身份或传播事务；日志专用上下文不改变这项边界。公开方法返回明确数据类型，不泄漏 Entity／Repository／QueryBuilder。事务提交成功后再处理 Cookie、HTTP 响应及外部副作用。
+后端 HTTP 默认认证，公开入口显式声明，由根应用装配 identity 的全局认证 Guard；数据服务不为 Guard 反向依赖 identity。请求身份经可信 Guard 校验后显式传入业务 Service，只含必要字段，不包含口令、散列或原始 Cookie；CLI 不伪造 HTTP 会话。跨模块事务由协调流程发起，所有参与者显式复用同一 EntityManager，不能混用全局仓库或另开独立事务。账号／授权的当前业务约束仍须在写事务内重查，不能只依赖请求起始快照。Service 不依赖 Request／Response／Cookie，不使用 ALS 隐式读取身份或传播事务；日志专用上下文不改变这项边界。公开方法返回明确数据类型，不泄漏 Entity／Repository／QueryBuilder。事务提交成功后再处理 Cookie、HTTP 响应及外部副作用。
 
 跨模块使用标量 ID 关联，必要引用通过数据库 FK 保证；模型、删除动作、锁点待业务方案确定。普通组合查询由拥有模块在数据库完成过滤／分页，协调层批量补齐本页关联；不逐行查询，不全量读入内存再分页／过滤，也不承诺固定 SQL 条数或天然同一快照。跨模块字段排序／筛选必须在分页前正确处理，有具体需要再审查专用查询，不能只排序拿到的一页。
 

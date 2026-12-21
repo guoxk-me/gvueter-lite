@@ -1,5 +1,20 @@
 export default {
   auth: {
+    factors: {
+      otp: 'Authenticator code',
+      enterOtp: 'Enter the six-digit code from your authenticator.',
+      invalidOtp: 'The code is invalid or already used. Enter a new code.',
+      recoveryUncertain:
+        'The password reset could not be confirmed. Your recovery code may have been used. Try signing in with the new password first.',
+      recoveryAgain: 'Sign-in failed. Start recovery again',
+      useRecovery: 'Use a recovery code',
+      recover: 'Recover account',
+      description:
+        'Enter your saved code to set a new password, remove the authenticator and sign out all devices.',
+      code: 'Recovery code',
+      recovered: 'Password reset. Sign in with your new password.',
+      confirm: 'Confirm',
+    },
     login: {
       demoAccounts: {
         label: 'Demo quick fill',

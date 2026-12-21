@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { ProjectChanges, applyChanges } from './project-changes.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const feature = [
@@ -35,6 +36,21 @@ function command(cwd, program, args) {
     throw Error(String(error.stdout) + '\n' + String(error.stderr));
   }
 }
+test('formatting cannot overwrite a concurrent save or creation', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'scaffold-save-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  for (const exists of [true, false]) {
+    const project = new ProjectChanges(folder);
+    const name = exists ? 'existing.ts' : 'new.ts';
+    if (exists) writeFileSync(project.path(name), 'original');
+    project.write(name, 'planned', { create: !exists });
+    writeFileSync(project.path(name), 'concurrent edit');
+    project.write(name, 'formatted');
+    assert.throws(() => applyChanges([project], true), /File changed during planning/);
+    assert.equal(readFileSync(project.path(name), 'utf8'), 'concurrent edit');
+  }
+});
+
 function copyProject(source, destination) {
   mkdirSync(destination, { recursive: true });
   for (const name of command(source, 'git', ['ls-files', '-co', '--exclude-standard', '-z'])
@@ -84,7 +100,43 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     assert.match(run('gen-module', [...flags, '--dry-run']), /CreateProjectsTable/);
     assert.equal(routes(), original);
     assert.ok(!existsSync(join(front, 'src/api/projects')));
+    // AI modified: an independent backend module must not silently grant access to another feature.
+    command(back, process.execPath, [
+      'scripts/template.mjs',
+      'module',
+      '--name',
+      'invoices',
+      '--subject',
+      'Invoice',
+      '--apply',
+    ]);
+    const grants = () => readFileSync(join(back, 'src/modules/access/access.types.ts'), 'utf8');
+    const beforeConflict = grants();
+    for (const [name, subject, reason] of [
+      ['receipts', 'Invoice', /Subject or entity already exists/],
+      ['profiles', 'Profile', /UpdateProfileDto/],
+      ['type-orm', 'Library', /TypeOrmModule/],
+    ]) {
+      const invalid = flags.map((arg) =>
+        arg === 'projects' ? name : arg === 'Project' ? subject : arg,
+      );
+      for (const extra of [['--dry-run'], [], ['--force']])
+        assert.throws(() => run('gen-module', [...invalid, ...extra]), reason);
+      assert.equal(routes(), original);
+      assert.equal(grants(), beforeConflict);
+      assert.ok(!existsSync(join(front, 'src/api', name)));
+      assert.ok(!existsSync(join(back, 'src/modules', name)));
+    }
     run('gen-module', flags);
+    assert.throws(
+      () =>
+        run('gen-module', [
+          ...flags.map((arg) => (arg === 'projects' ? 'receipts' : arg)),
+          '--force',
+        ]),
+      /Permission subject already exists/,
+    );
+    assert.ok(!existsSync(join(back, 'src/modules/receipts')));
     assert.throws(() => run('gen-module', flags), /exists/);
     // AI modified: compile both flavors together to catch permission and wiring collisions.
     const scoped = [
@@ -132,9 +184,44 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
       file.endsWith('-CreateProjectsTable.ts'),
     );
     const projectsMigrationPath = join(back, 'src/database/migrations', projectsMigration);
-    command(back, 'pnpm', ['exec', 'prettier', '--write', projectsMigrationPath]);
+    command(back, 'pnpm', [
+      'exec',
+      'prettier',
+      '--write',
+      projectsMigrationPath,
+      'src/modules/access/access.types.ts',
+    ]);
+    const originalGrants = grants();
     const originalMigration = readFileSync(projectsMigrationPath, 'utf8');
+    // AI modified: preserve imports while removing the entries that actually enable the module.
+    for (const [file, identifier] of [
+      ['src/app.module.ts', 'ProjectsModule'],
+      ['src/database/database.config.ts', 'ProjectsEntity'],
+    ]) {
+      const path = join(back, file);
+      const before = readFileSync(path, 'utf8');
+      const missing = before.replace(new RegExp('^ +' + identifier + ',$', 'm'), '');
+      assert.notEqual(missing, before);
+      writeFileSync(path, missing);
+    }
+    const pageMeta = join(front, 'src/router/page-meta.ts');
+    const quoted = readFileSync(pageMeta, 'utf8').replace("name: 'projects'", 'name: "projects"');
+    assert.match(quoted, /name: "projects"/);
+    writeFileSync(pageMeta, quoted);
     run('gen-module', [...flags, '--force']);
+    run('gen-module', [...flags, '--force']);
+    assert.equal(routes().match(/name: ['"]projects['"]/g)?.length, 1);
+    assert.equal(routes().match(/path: ['"]\/system\/projects['"]/g)?.length, 1);
+    assert.match(
+      readFileSync(join(back, 'src/app.module.ts'), 'utf8'),
+      /imports: \[\s*ProjectsModule,/,
+    );
+    assert.match(
+      readFileSync(join(back, 'src/database/database.config.ts'), 'utf8'),
+      /entities: \[\s*ProjectsEntity,/,
+    );
+    assert.equal(grants(), originalGrants);
+    assert.equal(grants().match(/manage:Project'/g)?.length, 1);
     assert.equal(readFileSync(projectsMigrationPath, 'utf8'), originalMigration);
     assert.throws(
       () =>
@@ -168,10 +255,21 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     assert.throws(() => run('gen-module', [...products, '--filters', 'missing']), /Unknown filter/);
     assert.match(run('gen-module', [...products, '--dry-run']), /generated-products.spec.ts/);
     assert.ok(!existsSync(join(front, 'src/api/products')));
-    run('gen-module', products);
-    // AI modified: reconfigure a formatted module, then restore the original before compilation.
+    // AI modified: start with a legacy manage role, then split it without editing stored grants.
     const configFile = join(front, 'scripts/fixtures/products.json');
     const initial = readFileSync(configFile, 'utf8');
+    const legacy = JSON.stringify({ ...JSON.parse(initial), crudPermissions: false });
+    writeFileSync(configFile, legacy);
+    run('gen-module', products);
+    // AI modified: formatting the registration files must not duplicate imports on regeneration.
+    command(back, 'pnpm', [
+      'exec',
+      'prettier',
+      '--write',
+      'src/app.module.ts',
+      'src/database/database.config.ts',
+    ]);
+    // AI modified: reconfigure a formatted module, then restore the original before compilation.
     writeFileSync(
       configFile,
       JSON.stringify({
@@ -182,6 +280,8 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
       }),
     );
     run('gen-module', [...products, '--force']);
+    assert.equal(grants().match(/manage:Product'/g)?.length, 1);
+    assert.doesNotMatch(grants(), /(read|create|update|delete):Product'/);
     assert.match(
       routes(),
       /name: 'products',[\s\S]*?permission: \{ action: 'manage', subject: 'Product' \}/,
@@ -196,6 +296,20 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     );
     writeFileSync(configFile, initial);
     run('gen-module', [...products, '--force']);
+    assert.doesNotMatch(grants(), /manage:Product'/);
+    for (const action of ['read', 'create', 'update', 'delete'])
+      assert.equal(grants().split(action + ":Product'").length, 2);
+    const splitCatalog = grants();
+    const splitRoutes = routes();
+    writeFileSync(configFile, legacy);
+    for (const mode of [[], ['--dry-run']])
+      assert.throws(
+        () => run('gen-module', [...products, '--force', ...mode]),
+        /Migrate existing role grants/,
+      );
+    assert.equal(grants(), splitCatalog);
+    assert.equal(routes(), splitRoutes);
+    writeFileSync(configFile, initial);
     assert.equal(routes().match(/name: 'products'/g)?.length, 1);
     assert.match(
       routes(),
@@ -210,8 +324,27 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
       readFileSync(join(back, 'src/modules/products/products.service.ts'), 'utf8'),
       /ownership\(allowedUserIds\)[\s\S]+ILike/,
     );
+    // AI modified: repeated generation must not add routes to the shared identity module.
+    const app = readFileSync(join(back, 'src/app.module.ts'), 'utf8');
+    const featureModule = readFileSync(
+      join(back, 'src/modules/products/products.module.ts'),
+      'utf8',
+    );
+    assert.equal(app.match(/\bProductsModule\b/g)?.length, 2);
+    assert.doesNotMatch(app, /ProductsController/);
+    assert.match(featureModule, /TypeOrmModule\.forFeature\(\[ProductsEntity\]\), IdentityModule/);
+    assert.match(featureModule, /controllers: \[ProductsController\]/);
+    assert.doesNotMatch(
+      readFileSync(join(back, 'src/modules/projects/projects.module.ts'), 'utf8'),
+      /IdentityModule/,
+    );
+    assert.match(
+      readFileSync(join(back, 'src/modules/products/products.service.ts'), 'utf8'),
+      /@InjectRepository\(ProductsEntity\)/,
+    );
+    assert.ok(!existsSync(join(back, 'src/modules/identity/products.controller.ts')));
     const controller = readFileSync(
-      join(back, 'src/modules/identity/products.controller.ts'),
+      join(back, 'src/modules/products/products.controller.ts'),
       'utf8',
     );
     for (const action of ['read', 'create', 'update', 'delete'])
@@ -221,8 +354,36 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     command(back, 'pnpm', ['test']);
     command(back, 'pnpm', ['run', 'openapi:export']);
     // AI modified: exercise compiled parsers, including aggregate errors and valid defaults.
-    const { readProducts } = await import(join(back, 'dist/modules/products/products.types.js'));
-    assert.throws(
+    const { schemaPipe } = await import(join(back, 'dist/common/schema-validation.pipe.js'));
+    const productRules = await import(join(back, 'dist/modules/products/products.schemas.js'));
+    const projectRules = await import(join(back, 'dist/modules/projects/projects.schemas.js'));
+    const body = (schema, payload) => schemaPipe(schema).transform(payload, { type: 'body' });
+    const readProducts = (payload) => body(productRules.createSchema, payload);
+    const readProjects = (payload) => body(projectRules.createSchema, payload);
+    const contract = JSON.parse(readFileSync(join(back, 'openapi.json'), 'utf8'));
+    const requestSchema =
+      contract.paths['/api/projects/{id}'].patch.requestBody.content['application/json'].schema;
+    assert.equal(requestSchema.$ref, '#/components/schemas/UpdateProjectDto');
+    const patch = contract.components.schemas.UpdateProjectDto;
+    assert.deepEqual(Object.keys(patch.properties).sort(), [
+      'budget',
+      'code',
+      'enabled',
+      'name',
+      'status',
+    ]);
+    assert.deepEqual(patch.required ?? [], []);
+    assert.deepEqual(await body(projectRules.updateSchema, { name: '  new  ' }), { name: 'new' });
+    assert.deepEqual(await body(projectRules.updateSchema, { enabled: false, budget: 0 }), {
+      enabled: false,
+      budget: 0,
+    });
+    for (const invalid of [{}, { id: 'changed' }, { name: '' }, { enabled: null }])
+      await assert.rejects(body(projectRules.updateSchema, invalid), {
+        status: 400,
+        code: 'VALIDATION_FAILED',
+      });
+    await assert.rejects(
       () =>
         readProducts({
           title: ' ',
@@ -242,21 +403,24 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
         },
       },
     );
-    assert.deepEqual(readProducts({ title: '  Book  ' }), {
+    assert.deepEqual(await readProducts({ title: '  Book  ' }), {
       title: 'Book',
       category: 'book',
       publishedOn: '',
       cover: '',
     });
-    assert.throws(() => readProducts([]), {
+    await assert.rejects(() => readProducts([]), {
       status: 400,
       code: 'VALIDATION_FAILED',
       safeMessage: '请求内容无效',
     });
-    const { readProjects } = await import(join(back, 'dist/modules/projects/projects.types.js'));
-    assert.throws(() => readProjects({ code: '', name: 42, budget: Infinity, enabled: 'false' }), {
-      fieldErrors: { code: '值无效', name: '值无效', budget: '值无效', enabled: '值无效' },
-    });
+
+    await assert.rejects(
+      () => readProjects({ code: '', name: 42, budget: Infinity, enabled: 'false' }),
+      {
+        fieldErrors: { code: '值无效', name: '值无效', budget: '值无效', enabled: '值无效' },
+      },
+    );
     if (process.env.SCAFFOLD_TEST_POSTGRES === '1') {
       cpSync(join(root, 'scripts/fixtures/scoped-module.mjs'), join(back, 'scoped-module.mjs'));
       const productsMigration = readdirSync(join(back, 'src/database/migrations')).find((file) =>

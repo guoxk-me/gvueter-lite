@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw/http';
-import { inputSchema, type ModuleRecord } from '@/api/__NAME__/contracts';
+import { inputSchema, updateSchema, type ModuleRecord } from '@/api/__NAME__/contracts';
 import { accessSessionServer } from '../auth/mock-store';
 
 // AI modified: keep disposable records separate per signed-in user.
@@ -37,7 +37,16 @@ export const handlers = [
     }
     if(request.method==='DELETE' && record) return HttpResponse.json({data:{deleted:records.delete(id)}});
     if((request.method==='POST' && !id)||(request.method==='PATCH' && record)){
-      const draft=inputSchema.safeParse(await request.json().catch(()=>null));
+      const body=await request.json().catch(()=>null);
+      // AI modified: validate only editable fields and preserve the rest of the saved record.
+      if(record){
+        const changes=updateSchema.safeParse(body);
+        if(!changes.success)return fail(400,'VALIDATION_FAILED');
+        const saved={...record,...changes.data};
+        records.set(record.id,saved);
+        return HttpResponse.json({data:saved});
+      }
+      const draft=inputSchema.safeParse(body);
       if(!draft.success)return fail(400,'VALIDATION_FAILED');
       const saved={...draft.data,id:id||crypto.randomUUID()__OWNER__};
       records.set(saved.id,saved);

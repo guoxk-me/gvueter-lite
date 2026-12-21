@@ -35,6 +35,36 @@ test('first login, RBAC, authenticator challenge and account recovery', async ({
   const {
     data: { authContext },
   } = await session.json();
+  // AI modified: an approved draft must leave the user store unchanged.
+  if (process.env.FULLSTACK_AI === '1') {
+    const headers = { 'X-Auth-Context': authContext };
+    const role = await page.request.post('/api/roles', {
+      headers,
+      data: {
+        code: 'ai_operator',
+        name: '测试专员',
+        description: 'fixture-private-address@example.com',
+        permissions: [],
+      },
+    });
+    expect(role.ok()).toBe(true);
+    await page.locator('#app-sidebar').getByRole('button', { name: 'AI 助手' }).click();
+    await page
+      .getByPlaceholder('描述任务，Enter 发送')
+      .fill('参考测试专员角色，为新成员起草账号 new.user');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect(page.getByText('新成员 (new.user) · 测试专员')).toBeVisible();
+    await page.getByRole('button', { name: '确认草稿' }).click();
+    await expect(page.getByText('草稿已就绪，请在表单中手动保存。')).toBeVisible();
+    await page.getByRole('button', { name: '打开新增表单' }).click();
+    await expect(page.getByRole('dialog', { name: '新增用户' }).getByLabel('用户名')).toHaveValue(
+      'new.user',
+    );
+    const users = await page.request.get('/api/users?keyword=new.user', { headers });
+    expect((await users.json()).data.total).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: '新增用户' })).toBeHidden();
+  } else await expect(page.getByRole('button', { name: 'AI 助手' })).toHaveCount(0);
   const counter = Math.floor(Date.now() / 30_000);
   const bound = await page.request.post('/api/auth/authenticator', {
     headers: { 'X-Auth-Context': authContext },

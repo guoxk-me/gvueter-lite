@@ -2,7 +2,7 @@
 // AI modified: explicit imports expose dependencies to type and boundary checks.
 import { RouterLink } from 'vue-router';
 import type { MenuGroup, ShellPage } from '@/router/page-meta';
-import { computed, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, shallowRef } from 'vue';
 
 import { Button } from '@/components/ui/button';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -20,14 +20,25 @@ import {
 import { useFullscreen } from '@vueuse/core';
 import { toast } from 'vue-sonner';
 import { useAppI18n } from '../locales';
+import type { AiActivity } from '@/features/ai/use-ai-assistant';
+const AiLauncher = __AI_ENABLED__
+  ? defineAsyncComponent(() => import('@/features/ai/AiLauncher.vue'))
+  : undefined;
 defineProps<{
+  aiActivity?: AiActivity;
   title: string;
   parents: MenuGroup[];
   parentPage?: ShellPage;
   isNavigationOpen: boolean;
   showMaximize: boolean;
 }>();
-const emit = defineEmits<{ search: [group?: MenuGroup]; settings: []; menu: []; maximize: [] }>();
+const emit = defineEmits<{
+  assistant: [];
+  search: [group?: MenuGroup];
+  settings: [];
+  menu: [];
+  maximize: [];
+}>();
 const { t } = useAppI18n();
 const { isFullscreen, isSupported, toggle } = useFullscreen();
 // AI modified: advertise the platform's search modifier without changing the existing shortcut behavior.
@@ -132,6 +143,11 @@ defineExpose({ isFullscreen, canFullscreen, toggleFullscreen });
       </Button>
       <!-- AI modified: shared delayed hints support pointer and keyboard users without changing toolbar spacing. -->
       <TooltipProvider :delay-duration="350" ignore-non-keyboard-focus>
+        <AiLauncher
+          v-if="AiLauncher && aiActivity"
+          :activity="aiActivity"
+          @open="emit('assistant')"
+        />
         <Tooltip v-if="showMaximize">
           <TooltipTrigger as-child>
             <Button

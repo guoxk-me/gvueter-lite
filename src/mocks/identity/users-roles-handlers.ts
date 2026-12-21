@@ -17,7 +17,7 @@ import {
 } from './state';
 
 // AI modified: every Lite directory endpoint requires a current, password-verified administrator session.
-async function requireSuperAdmin(request: Request) {
+export async function requireSuperAdmin(request: Request) {
   const lang = resolveRequestLocale(request);
   const session = await accessSessionServer((state) => state.session);
   if (!session || session.expiresAt <= Date.now())

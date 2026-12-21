@@ -19,6 +19,7 @@ export default defineConfig({
         'login.spec.ts',
         'session.spec.ts',
         'system-admin.spec.ts',
+        'ai-assistant.spec.ts',
         'http.spec.ts',
       ],
       use: { ...devices['Desktop Chrome'], locale: 'zh-CN', baseURL: 'http://127.0.0.1:4173' },

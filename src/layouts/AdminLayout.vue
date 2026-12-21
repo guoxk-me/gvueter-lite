@@ -1,6 +1,17 @@
 <script setup lang="ts">
 // AI modified: explicit imports expose dependencies to type and boundary checks.
-import { computed, defineComponent, h, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { userRequestKey, type UserRequest } from '@/features/ai/user-workspace';
+import {
+  computed,
+  provide,
+  defineComponent,
+  defineAsyncComponent,
+  h,
+  nextTick,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 
 import { providePageTab, provideTabLifecycle } from '@/composables/use-tab-lifecycle';
 import { toast } from 'vue-sonner';
@@ -28,6 +39,18 @@ const props = defineProps<{ canRememberPreferences: boolean }>();
 const emit = defineEmits<{ resetPreferences: [] }>();
 const { t } = useAppI18n();
 const session = useSession();
+// AI modified: reset the in-memory handoff with this authenticated workspace.
+if (__AI_ENABLED__) provide(userRequestKey, shallowRef<UserRequest>());
+// AI modified: exclude the gateway and assistant sheet from builds with AI disabled.
+const AiWorkspace = __AI_ENABLED__
+  ? defineAsyncComponent(() => import('./AiWorkspace.vue'))
+  : undefined;
+const aiWorkspace = useTemplateRef<InstanceType<NonNullable<typeof AiWorkspace>>>('aiWorkspace');
+const aiContext = computed(() =>
+  AiWorkspace && session.can({ action: 'read', subject: 'Ai' })
+    ? session.identity.value?.context
+    : undefined,
+);
 const confirmation = useTemplateRef('discardConfirmation');
 const {
   titles: recordTitles,
@@ -168,9 +191,17 @@ useEventListener(document, 'keydown', (event) => {
     void setContentFullscreen(false);
     return;
   }
+  const isAiShortcut =
+    event.key.toLowerCase() === 'j' &&
+    aiWorkspace.value?.activity &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.repeat &&
+    !event.isComposing &&
+    !event.defaultPrevented;
   if (
     (event.metaKey || event.ctrlKey) &&
-    event.key.toLowerCase() === 'k' &&
+    (event.key.toLowerCase() === 'k' || isAiShortcut) &&
     !isNavigationOpen.value &&
     !isPreferencesOpen.value &&
     // AI modified: open editors and confirmation dialogs own their keyboard shortcuts.
@@ -180,7 +211,8 @@ useEventListener(document, 'keydown', (event) => {
     )
   ) {
     event.preventDefault();
-    openSearch();
+    if (isAiShortcut) void aiWorkspace.value?.open();
+    else openSearch();
   }
 });
 </script>
@@ -199,6 +231,8 @@ useEventListener(document, 'keydown', (event) => {
     <!-- AI modified: the seam control shares the animated grid column instead of running a separate position transition. -->
     <div v-if="!isMobile" v-show="!isContentFullscreen" class="relative min-h-0 min-w-0">
       <AppSidebar
+        :ai-activity="aiWorkspace?.activity"
+        @assistant="aiWorkspace?.open()"
         v-model:expanded-groups="expandedGroups"
         :collapsed="collapsed"
         :is-modal-open="isSearchOpen || isPreferencesOpen || isNavigationOpen"
@@ -237,6 +271,8 @@ useEventListener(document, 'keydown', (event) => {
           :parents="parentGroups"
           :parent-page="pageRoutes.find((page) => page.name === currentPage?.meta.parentPage)"
           :show-maximize="!showTabs"
+          :ai-activity="aiWorkspace?.activity"
+          @assistant="aiWorkspace?.open()"
           @maximize="setContentFullscreen(true)"
           :is-navigation-open="isNavigationOpen"
           @menu="isNavigationOpen = true"
@@ -296,13 +332,24 @@ useEventListener(document, 'keydown', (event) => {
       </div>
     </div>
     <MobileNavigation
+      :ai-activity="aiWorkspace?.activity"
+      @assistant="aiWorkspace?.open()"
       v-model:open="isNavigationOpen"
       v-model:expanded-groups="expandedGroups"
       :is-mobile="isMobile"
       :is-modal-open="isSearchOpen || isPreferencesOpen"
     />
     <DiscardDialog ref="discardConfirmation" />
+    <AiWorkspace
+      v-if="AiWorkspace && aiContext"
+      ref="aiWorkspace"
+      :key="aiContext"
+      :context="aiContext"
+      :owner="owner"
+    />
     <MenuSearch
+      :show-ai="!!aiWorkspace?.activity"
+      @assistant="aiWorkspace?.open()"
       :group="searchGroup"
       v-model:open="isSearchOpen"
       :owner="owner"

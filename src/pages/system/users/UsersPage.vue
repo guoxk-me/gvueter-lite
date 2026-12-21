@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { PageContainer } from '@/components/layout';
 import { formatDateTime } from '@/utils';
-import { computed, shallowRef } from 'vue';
+import { userRequestKey, type UserDraft } from '@/features/ai/user-workspace';
+import { computed, inject, watch, shallowRef } from 'vue';
 import { useInfiniteQuery } from '@tanstack/vue-query';
 import { useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
@@ -14,6 +15,8 @@ import {
   type DataTableColumn,
   type TableQuery,
   type TableRequest,
+  type TableUrlSyncAdapter,
+  type TableSyncState,
   type TableRowAction,
 } from '@/components/table';
 import {
@@ -205,7 +208,43 @@ const query = (request: TableRequest<UserSearch, undefined>): TableQuery<AdminUs
     ),
 });
 
+// AI modified: use the table's external state adapter to update both the submitted query and its form.
+const requestFromAssistant = __AI_ENABLED__ ? inject(userRequestKey, null) : null;
+const accountDraft = shallowRef<UserDraft>();
+const externalState = shallowRef<TableSyncState<UserSearch> | null>(null);
+const externalVersion = shallowRef(0);
+const assistantFilters: TableUrlSyncAdapter<UserSearch> | undefined = requestFromAssistant
+  ? {
+      ready: { value: true },
+      get initialState() {
+        return externalState.value ?? {};
+      },
+      externalVersion,
+      externalState,
+      syncedSearchKeys: Object.keys(searchDefaults),
+      // No user searches should be persisted to the URL.
+      write() {},
+    }
+  : undefined;
+if (requestFromAssistant)
+  watch(
+    [requestFromAssistant, isTabActive],
+    ([request, active]) => {
+      if (!request || !active) return;
+      requestFromAssistant.value = undefined;
+      if (request.kind === 'filter') {
+        externalState.value = { search: request.search, page: 1 };
+        externalVersion.value++;
+      } else if (!drawerOpen.value && !tempPasswordDialogOpen.value) {
+        accountDraft.value = request.draft;
+        drawerContext.value = { mode: 'create' };
+        drawerOpen.value = true;
+      }
+    },
+    { flush: 'post', immediate: true },
+  );
 function openCreate() {
+  accountDraft.value = undefined;
   drawerContext.value = { mode: 'create' };
   drawerOpen.value = true;
 }
@@ -305,6 +344,7 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
       :query="query"
       :columns="columns"
       :search-fields="searchFields"
+      :url-sync="assistantFilters"
       :search-defaults="searchDefaults"
       search-summary
       :page-size="20"
@@ -379,6 +419,7 @@ function rowActions(user: AdminUser): readonly TableRowAction[] {
 
     <UserEditDrawer
       v-model:open="drawerOpen"
+      :draft="accountDraft"
       :drawer-context="drawerContext"
       :role-options="roleOptions"
       :default-role-id="

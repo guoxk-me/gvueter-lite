@@ -23,6 +23,8 @@ const cleanups: Array<() => void> = [];
 beforeEach(() => {
   sessionStorage.clear();
   const requests: Record<string, unknown> = {
+    // An opted-in build also checks the gateway before mounting the assistant.
+    '/ai/status': { enabled: false, model: '' },
     '/users': { records: [], total: 0 },
     '/roles/permissions': [],
     '/roles': { records: [], total: 0 },

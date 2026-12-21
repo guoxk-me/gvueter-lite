@@ -16,6 +16,7 @@ export const APP_SUBJECTS = [
   'File',
   'Department',
   'Setting',
+  'Ai',
 ] as const;
 export type AppSubject = (typeof APP_SUBJECTS)[number];
 

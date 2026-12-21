@@ -1,3 +1,4 @@
+import { startSmokeModel } from './ai-smoke-model.mjs';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -37,6 +38,7 @@ const connection = new Client({ ...database, database: 'postgres' });
 await connection.connect();
 let createdDatabase = false;
 let runtimeDirectory;
+let model;
 try {
   // AI modified: each run owns its database, credentials and upload directory, including failed runs.
   await connection.query('CREATE DATABASE "' + databaseName + '"');
@@ -63,6 +65,18 @@ try {
     STORAGE_LOCAL_DIR: join(runtimeDirectory, 'uploads'),
     TRUST_PROXY: 'false',
   };
+  // AI modified: verify AI on the minimal backend, without external credentials or other extensions.
+  if (process.env.FULLSTACK_AI === '1') {
+    model = await startSmokeModel();
+    Object.assign(env, {
+      APP_EXTENSIONS: 'ai',
+      VITE_AI_ENABLED: 'true',
+      AI_BASE_URL: 'http://127.0.0.1:' + model.address().port,
+      AI_API_KEY: 'fixture-only',
+      AI_MODEL: 'fixture',
+      AI_PROVIDER: process.env.AI_PROVIDER ?? 'openai',
+    });
+  }
   // Keep the smoke server independent from concurrent builds in the backend checkout.
   execFileSync(
     process.execPath,
@@ -128,6 +142,7 @@ try {
     if (createdDatabase)
       await connection.query('DROP DATABASE "' + databaseName + '" WITH (FORCE)');
   } finally {
+    model?.close();
     await connection.end();
     if (runtimeDirectory) await rm(runtimeDirectory, { recursive: true, force: true });
   }

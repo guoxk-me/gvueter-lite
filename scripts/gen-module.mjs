@@ -26,6 +26,7 @@ for (const key of [
   'mock',
   'crud-permissions',
   'with-test',
+  'with-ai',
   'dry-run',
   'force',
   'with-backend',
@@ -309,6 +310,27 @@ if (!Object.hasOwn(groupParents, group)) {
         ',',
     );
   }
+}
+// AI modified: opt in per module. Only generated list queries are discoverable, never CRUD writes.
+if (values['with-ai']) {
+  if (['users', 'roles'].includes(name)) throw Error('Reserved assistant tool name');
+  create(
+    project,
+    'src/features/ai/generated/' + name + '.ts',
+    render('module-ai.ts.tpl', {
+      TOOL_NAME: 'gvueter_list_' + name.replaceAll('-', '_'),
+      DESCRIPTION: json(
+        'List ' + label + ' (' + modelTitle + ') records by page. Returns only IDs and the total.',
+      ),
+      FILTERS: filters
+        .map((f) => f.key + ': z.string().trim().min(1).max(255).optional(),')
+        .join(''),
+      FILTER_ARGS: filters.length ? ', ...filters' : '',
+      QUERY: filters.length
+        ? ', Object.fromEntries(Object.entries(filters).filter((entry): entry is [string, string] => entry[1] !== undefined))'
+        : '',
+    }),
+  );
 }
 if (values.mock) {
   const sample = Object.fromEntries(

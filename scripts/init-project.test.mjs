@@ -92,6 +92,12 @@ test('initialization previews both repos, validates inputs, and applies repeatab
     assert.match(read(front, 'vite.config.ts'), /127\.0\.0\.1:3100/);
     assert.match(read(front, 'index.html'), /<title>QA &amp; Ops Pro<\/title>/);
     assert.equal(run(...options, '--apply'), '');
+    // AI modified: both modes should be reversible and an invalid value must never reach the build.
+    assert.throws(() => run('--ai', 'sometimes', '--apply'), /Invalid --ai/);
+    for (const mode of ['true', 'false', 'auto']) {
+      run('--ai', mode, '--apply');
+      assert.ok(read(front, 'vite.config.ts').includes("const aiDefault = '" + mode + "';"));
+    }
     run('--edition', 'Community', '--apply');
     assert.match(read(front, 'index.html'), /<title>QA &amp; Ops Community<\/title>/);
     // AI modified: a valid package name can also be a reserved YAML scalar.

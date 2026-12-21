@@ -51,6 +51,7 @@
     "check:contract": "node scripts/check-api-contract.mjs"
   },
   "dependencies": {
+    "@ai-sdk/vue": "catalog:",
     "@casl/ability": "catalog:",
     "@internationalized/date": "catalog:",
     "@lucide/vue": "catalog:",
@@ -58,10 +59,12 @@
     "@tanstack/vue-query": "catalog:",
     "@tanstack/vue-table": "catalog:",
     "@vueuse/core": "catalog:",
+    "ai": "catalog:",
     "axios": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
     "js-sha256": "catalog:",
+    "markdown-it": "catalog:",
     "reka-ui": "catalog:",
     "vue": "catalog:",
     "vue-i18n": "catalog:",
@@ -72,6 +75,7 @@
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
+    "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vue/test-utils": "catalog:",

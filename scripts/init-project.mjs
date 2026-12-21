@@ -15,6 +15,7 @@ const { values } = parseArgs({
     logo: { type: 'string' },
     locale: { type: 'string' },
     theme: { type: 'string' },
+    ai: { type: 'string' },
     'api-target': { type: 'string' },
     name: { type: 'string' },
     brand: { type: 'string' },
@@ -40,6 +41,7 @@ if (values.interactive) {
       locale: 'Locale (zh-CN/en-US/auto)',
       theme: 'Theme (light/dark/system)',
       'api-target': 'Development API origin',
+      ai: 'AI assistant (auto/true/false)',
     })) {
       if (values[key] !== undefined) continue;
       process.stdout.write(prompt + ' (Enter to keep): ');
@@ -135,6 +137,17 @@ if (theme)
     /data-default-theme="[^"]*"/,
     'data-default-theme="' + theme + '"',
   );
+// AI modified: keep the same template independently buildable with or without the assistant.
+if (values.ai !== undefined) {
+  if (!['auto', 'true', 'false'].includes(values.ai))
+    throw Error('Invalid --ai (auto, true, false)');
+  replaceSetting(
+    frontend,
+    'vite.config.ts',
+    /const aiDefault = '(?:auto|true|false)';/,
+    "const aiDefault = '" + values.ai + "';",
+  );
+}
 if (apiTarget)
   replaceSetting(
     frontend,
@@ -293,6 +306,7 @@ const report = {
   favicon: html.includes('%BASE_URL%' + installed.logoFile),
   locale: html.match(/data-default-locale="([^"]+)"/)?.[1],
   theme: html.match(/data-default-theme="([^"]+)"/)?.[1],
+  ai: frontend.read('vite.config.ts').match(/const aiDefault = '(auto|true|false)'/)?.[1],
   apiTarget: frontend.read('vite.config.ts').match(/VITE_API_TARGET \|\| '([^']+)'/)?.[1],
   backend: backend?.root ?? null,
   templateMetadata: /gvueter/i.test(html.replace(/gvueter[\w.-]*\.display-preferences\.v1/gi, '')),

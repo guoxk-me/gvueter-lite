@@ -33,8 +33,9 @@ const props = defineProps<{
   group?: MenuGroup;
   fullscreen: boolean;
   canFullscreen: boolean;
+  showAi?: boolean;
 }>();
-const emit = defineEmits<{ settings: []; fullscreen: [] }>();
+const emit = defineEmits<{ assistant: []; settings: []; fullscreen: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const restoreFocus = useOverlayFocus(open, 'button[data-shell-trigger="menu-search"]');
 const { t } = useAppI18n();
@@ -102,6 +103,9 @@ watch(
 );
 
 const actions = computed(() => [
+  ...(props.showAi
+    ? [{ name: 'ai', title: t('shell.ai.title'), perform: () => emit('assistant') }]
+    : []),
   {
     name: 'theme',
     title: t('shell.tools.toggleTheme'),
@@ -173,6 +177,8 @@ const matches = computed<MenuEntry[]>(() => {
       section: 'commands',
       groupTitle: '',
     }));
+  // AI modified: typing AI and pressing Enter should win over partial page names like "detail".
+  if (keyword === 'ai') return [...commands, ...pages];
   if (keyword) return [...pages, ...commands];
   const recentPages = recent.value.flatMap((name) => {
     const page = pages.find((item) => item.name === name);
@@ -233,6 +239,11 @@ function choose(entry: MenuEntry) {
       void router.push({ name: entry.name }).finally(() => {
         isChoosing = false;
       });
+    };
+  } else if (entry.name === 'action-ai') {
+    nextOverlay = () => {
+      restoreFocus();
+      entry.perform?.();
     };
   } else if (['action-preferences', 'action-logout'].includes(entry.name)) {
     // AI modified: hand focus to the next overlay only after the search dialog has released its trap.

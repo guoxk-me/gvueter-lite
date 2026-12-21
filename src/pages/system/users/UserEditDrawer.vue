@@ -13,6 +13,7 @@ import type { RoleListResult, RoleRecord } from '@/api/roles';
 import { createUser, getUser, updateUser } from '@/api/users';
 
 const props = defineProps<{
+  draft?: import('@/features/ai/user-workspace').UserDraft;
   drawerContext: EditorContext;
   roleOptions: SelectPaginatedOptionsSource<string, unknown, RoleRecord, number, RoleListResult>;
   defaultRoleId: string;
@@ -104,10 +105,11 @@ async function loadUserForm(context: EditorContext): Promise<UserFormValues> {
   if (context.mode === 'create') {
     // AI modified: elevated roles always require an explicit selection.
     return {
-      username: '',
-      displayName: '',
+      // AI modified: prefill only reviewed fields. Saving and temporary passwords stay in this drawer.
+      username: props.draft?.username ?? '',
+      displayName: props.draft?.displayName ?? '',
       email: '',
-      roleId: props.defaultRoleId,
+      roleId: props.draft?.roleId ?? props.defaultRoleId,
       enabled: true,
     };
   }

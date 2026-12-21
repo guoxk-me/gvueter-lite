@@ -96,10 +96,11 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
         .map((file) => readFileSync(join(front, 'src/router', file), 'utf8'))
         .join('\n');
     const original = routes();
-    const flags = [...feature, '--with-backend', '--apply-backend-wiring'];
+    const flags = [...feature, '--with-ai', '--with-backend', '--apply-backend-wiring'];
     assert.match(run('gen-module', [...flags, '--dry-run']), /CreateProjectsTable/);
     assert.equal(routes(), original);
     assert.ok(!existsSync(join(front, 'src/api/projects')));
+    assert.ok(!existsSync(join(front, 'src/features/ai/generated/projects.ts')));
     // AI modified: an independent backend module must not silently grant access to another feature.
     command(back, process.execPath, [
       'scripts/template.mjs',
@@ -138,6 +139,13 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     );
     assert.ok(!existsSync(join(back, 'src/modules/receipts')));
     assert.throws(() => run('gen-module', flags), /exists/);
+    const assistantTool = readFileSync(
+      join(front, 'src/features/ai/generated/projects.ts'),
+      'utf8',
+    );
+    assert.match(assistantTool, /gvueter_list_projects/);
+    assert.match(assistantTool, /canOpen\('projects'\)/);
+    assert.doesNotMatch(assistantTool, /createRecord|updateRecord|deleteRecord/);
     // AI modified: compile both flavors together to catch permission and wiring collisions.
     const scoped = [
       '--name',
@@ -248,6 +256,7 @@ test('previews, generates and compiles the paired module, in a temporary copy', 
     const products = [
       '--config',
       'scripts/fixtures/products.json',
+      '--with-ai',
       '--with-backend',
       '--with-data-scope',
       '--apply-backend-wiring',

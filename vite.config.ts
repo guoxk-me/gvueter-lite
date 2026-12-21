@@ -40,6 +40,13 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const buildId = crypto.randomUUID();
   const isMockDemo = mode === 'mock-demo';
   const useRealApi = !isMockDemo && env.VITE_API_MODE === 'real';
+  // AI modified: real builds opt in explicitly. A disabled assistant has no lazy entry or status request.
+  const aiDefault = 'auto';
+  const enableAi = env.VITE_AI_ENABLED ?? aiDefault;
+  const isAiEnabled =
+    enableAi === 'true' ||
+    (enableAi === 'auto' &&
+      (isMockDemo || (mode === 'development' && command === 'serve' && !useRealApi && !isPreview)));
   const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:3000';
   return {
     // AI modified: browser tests keep their dependency cache separate from an active dev server.
@@ -61,6 +68,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
       },
     },
     define: {
+      __AI_ENABLED__: JSON.stringify(isAiEnabled),
       __APP_BUILD_ID__: JSON.stringify(buildId),
     },
     cacheDir: `node_modules/.vite-${process.env.GVUETER_E2E ? 'e2e-' : ''}${mode}`,

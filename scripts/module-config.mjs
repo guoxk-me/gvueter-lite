@@ -36,6 +36,7 @@ const config = z.strictObject({
   fields: z.array(field).min(1).max(64),
   mock: z.boolean().optional(),
   withTest: z.boolean().optional(),
+  withAi: z.boolean().optional(),
   crudPermissions: z.boolean().optional(),
 });
 
@@ -48,6 +49,7 @@ export function readModuleOptions(cli) {
     ...spec,
     'label-en': spec.labelEn,
     'with-test': spec.withTest,
+    'with-ai': spec.withAi,
     'crud-permissions': spec.crudPermissions,
     ...cli,
   };

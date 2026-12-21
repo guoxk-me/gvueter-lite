@@ -6,7 +6,9 @@ import { identityHandlers, restoreDemoDirectory } from './identity/handlers';
 
 export async function startMocks() {
   await restoreDemoDirectory();
-  const worker = setupWorker(...authHandlers, ...identityHandlers);
+  // AI modified: disabled installations must not intercept AI requests.
+  const assistant = __AI_ENABLED__ ? (await import('./ai/handlers')).aiHandlers : [];
+  const worker = setupWorker(...authHandlers, ...identityHandlers, ...assistant);
   async function start() {
     await worker.start({
       serviceWorker: { url: import.meta.env.BASE_URL + 'mockServiceWorker.js' },

@@ -10,4 +10,5 @@ interface ImportMetaEnv {
   readonly VITE_CHECK_UPDATES?: string;
 }
 
+declare const __AI_ENABLED__: boolean;
 declare const __APP_BUILD_ID__: string;

@@ -14,6 +14,7 @@ export interface DemoPassword {
   expiresAt?: number;
 }
 export interface MockSessionState {
+  aiConversations?: Record<string, import('@/api/ai/contracts').ConversationDetail[]>;
   passwords?: Record<string, DemoPassword>;
   directory?: { roles: RoleRecord[]; users: AdminUser[] };
   session: AccountSession | null;

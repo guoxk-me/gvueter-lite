@@ -18,10 +18,13 @@ import { useOverlayFocus } from './use-overlay-focus';
 import type { ExpandedMenuGroups } from '../router/page-meta';
 import { useAppI18n } from '../locales';
 
+import type { AiActivity } from '@/features/ai/use-ai-assistant';
 defineProps<{
+  aiActivity?: AiActivity;
   isMobile: boolean;
   isModalOpen?: boolean;
 }>();
+const emit = defineEmits<{ assistant: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 // AI modified: share group choices with desktop navigation while the drawer content is unmounted.
 const expandedGroups = defineModel<ExpandedMenuGroups>('expandedGroups', {
@@ -40,6 +43,19 @@ watch(
     open.value = false;
   },
 );
+// AI modified: release the navigation focus trap before opening the assistant.
+let shouldOpenAssistant = false;
+function chooseAssistant() {
+  shouldOpenAssistant = true;
+  open.value = false;
+}
+function finishClose() {
+  restoreFocus();
+  if (shouldOpenAssistant) {
+    shouldOpenAssistant = false;
+    emit('assistant');
+  }
+}
 function choosePage(event: MouseEvent) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   if (event.target instanceof Element && event.target.closest('a[href]')) open.value = false;
@@ -53,12 +69,14 @@ function choosePage(event: MouseEvent) {
       :show-close-button="false"
       overlay-class="shell-overlay"
       class="shell-theme shell-drawer shell-navigation inset-y-0 left-0 flex h-dvh w-72 max-w-[calc(100%-3rem)] translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-72"
-      @close-auto-focus.prevent="restoreFocus"
+      @close-auto-focus.prevent="finishClose"
     >
       <DialogTitle class="sr-only">{{ t('nav.mobileNavTitle') }}</DialogTitle>
       <DialogDescription class="sr-only">{{ t('nav.mobileNavDescription') }}</DialogDescription>
       <div class="min-h-0 flex-1 [&>aside>a]:pr-12" @click="choosePage">
         <AppSidebar
+          :ai-activity="aiActivity"
+          @assistant="chooseAssistant"
           v-model:expanded-groups="expandedGroups"
           :collapsed="false"
           :is-modal-open="isModalOpen"

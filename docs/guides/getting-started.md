@@ -104,6 +104,36 @@ pnpm exec playwright test --project=development generated-products.spec.ts
 - 创建时才应用后端默认值。PATCH 至少提交一个可编辑字段，省略的字段保留原值。带数据范围的模块会先确认记录可见，再校验更新内容。
 - 需要后端时，在**首次生成命令**附加 `--with-backend --apply-backend-wiring`，按需加 `--with-data-scope`。先预演并检查迁移。后端位置、覆盖文件和写入授权仅可通过命令行指定。`--force` 会覆盖生成文件，请先保存手工修改；已有表的结构变更仍要单独写迁移。
 
+## 接入 AI 助手
+
+本地 Mock 和 `pnpm run build:mock` 默认使用浏览器内的演示脚本，不请求外部模型。用 `admin` 登录后点击「工作空间 → AI 助手」或顶栏星光图标打开面板。也可以按 `⌘/Ctrl + J`，或在命令面板（`⌘/Ctrl + K`）中输入 `AI` 后回车。
+
+收起面板后，未发送的内容会保留，当前任务会继续。图标旁的圆点闪动表示任务正在进行，琥珀色圆点表示等待确认。要结束任务，请在面板中点击「停止」。
+
+选择示例后点击发送。试试“筛选已启用的业务专员，并打开用户列表”和“参考林微的角色，为张三起草账号 zhang.san”。
+
+- 只读模式支持查询、页面导航和筛选。执行模式还可以准备账号草稿。确认草稿后点击“打开新增表单”，核对后手动保存。临时密码仅在管理页面显示。
+- 真实 API 开发与正式构建默认关闭。初始化时可传 `--ai auto`、`--ai true` 或 `--ai false`。该选项设置项目默认值，保留源码和依赖。前端环境变量 `VITE_AI_ENABLED=true` 或 `false` 优先，改动后需重启开发服务或重新构建。关闭时不请求 AI 状态，也不打包助手面板。
+- 真实后端使用 [Gnester Lite 的 AI 扩展](https://github.com/guoxk-me/gnester-lite/blob/master/docs/reference.md#ai-助手)。先按项目流程应用已有迁移。最小配置为 `APP_EXTENSIONS=ai`。已使用其他扩展时把 `ai` 追加到原列表，例如 `all,ai`。将 `AI_API_KEY` 注入后端进程，选择 `AI_PROVIDER=openai` 或 `AI_PROVIDER=deepseek` 并设置可用的 `AI_MODEL`。不要把密钥写入前端变量。
+- 后端启用并且当前账号具备 `read:Ai` 后才显示入口。用户与角色工具还要求对应页面的访问权限。任务内容、页面信息和必要的工具结果会发给模型服务商，请勿输入密码或密钥。反向代理需透传 SSE，关闭响应缓冲。
+
+```sh
+VITE_AI_ENABLED=true VITE_API_MODE=real pnpm dev
+VITE_AI_ENABLED=true VITE_API_MODE=real pnpm run build
+```
+
+### 给新模块添加工具
+
+```sh
+pnpm run gen:module -- --name orders --subject Order --label 订单 --fields 'code:string:required,title:string:required' --filters code --mock --with-ai
+```
+
+也可在模块 JSON 配置中设置 `"withAi": true`。上例生成 `src/features/ai/generated/orders.ts`，由助手自动注册，使用模块路由的权限、已有分页接口和允许的筛选字段。默认只传记录 ID 和总数。需要给模型提供更多字段时，请在工具中显式选取。Mock 模式下发送“查询 orders”可体验此工具。真实 API 还需要对应的业务接口，可按前文说明生成配套后端。
+
+注册器位于 `src/composables/agent-tools/registry.ts`。使用严格的 Zod 参数契约和 `canUse` 权限回调。业务工具仍须使用受保护的业务 API。生成器只生成查询工具，新增写操作需要单独设计预览、确认和防重提交。
+
+可用 `FULLSTACK_AI=1 pnpm run test:e2e:fullstack` 连接本地测试数据库运行全栈回归。模型端使用本地测试响应，不消耗外部额度。
+
 ## 发布与回退
 
 1. 使用 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) 验证模板、临时生成的项目和配套后端。准备发布时保留当前及上一版的前后端镜像标签、构建标识和配置。

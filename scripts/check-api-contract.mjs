@@ -63,6 +63,8 @@ function fetchMethod(options, checker) {
 function requestTarget(node, checker) {
   if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return;
   const callee = node.expression.getText();
+  // AI modified: streaming requests use the same API prefix and OpenAPI snapshot.
+  if (callee === 'streamPost') return { method: 'POST', base: '/api' };
   if (['EventSource', 'window.EventSource', 'globalThis.EventSource'].includes(callee))
     return { method: 'GET', base: '' };
   if (['fetch', 'window.fetch', 'globalThis.fetch'].includes(callee))

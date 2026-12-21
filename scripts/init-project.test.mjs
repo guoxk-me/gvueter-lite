@@ -116,6 +116,55 @@ test('initialization previews both repos, validates inputs, and applies repeatab
       '../../dash # ui',
     );
     assert.equal(run('--backend', '../services/api', '--apply'), '');
+    // AI modified: backend extension presets remain repeatable and Prettier-clean across forms.
+    assert.throws(() => run('--backend', '../services/api', '--extensions', 'unknown', '--apply'));
+    assert.throws(() => run('--frontend-only', '--extensions', 'none', '--apply'));
+    for (const [flag, expected] of [
+      ['none', []],
+      ['dicts,jobs', ['dicts', 'jobs']],
+      ['all', 'all'],
+    ]) {
+      run('--backend', '../services/api', '--extensions', flag, '--apply');
+      assert.deepEqual(parse(read(api, 'config/default.yaml')).extensions, expected);
+      const filepath = join(backend, 'config/default.yaml');
+      assert.ok(
+        await prettier.check(read(api, 'config/default.yaml'), {
+          ...(await prettier.resolveConfig(filepath)),
+          filepath,
+        }),
+        'config/default.yaml (' + flag + ')',
+      );
+    }
+    // AI modified: running from an uninstalled copy still updates index.html without vite-plus.
+    const uninstalled = join(root, 'uninstalled');
+    for (const file of [
+      'package.json',
+      'src/config/brand-defaults.json',
+      'index.html',
+      'vite.config.ts',
+      'scripts/init-project.mjs',
+      'scripts/project-changes.mjs',
+    ]) {
+      mkdirSync(dirname(join(uninstalled, file)), { recursive: true });
+      cpSync(join(frontend, file), join(uninstalled, file));
+    }
+    execFileSync(
+      process.execPath,
+      [
+        join(uninstalled, 'scripts/init-project.mjs'),
+        '--name',
+        'standalone-lite',
+        '--brand',
+        'Standalone',
+        '--locale',
+        'en-US',
+        '--frontend-only',
+        '--apply',
+      ],
+      { cwd: uninstalled, encoding: 'utf8', stdio: 'pipe' },
+    );
+    assert.match(read(uninstalled, 'index.html'), /<title>Standalone Lite<\/title>/);
+    assert.match(read(uninstalled, 'index.html'), /data-default-locale="en-US"/);
     // AI modified: preview must not install assets or change the current checkout.
     const brandFlags = [
       '--frontend-only',

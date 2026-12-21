@@ -1,9 +1,55 @@
-import { format } from 'vite-plus/fmt';
 import { createInterface } from 'node:readline/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ProjectChanges, applyChanges } from './project-changes.mjs';
+
+const standardBackendExtensions = [
+  'departments',
+  'tasks',
+  'dicts',
+  'notifications',
+  'dashboard',
+  'jobs',
+  'system-monitor',
+  'file-management',
+  'imports',
+];
+const supportedBackendExtensions = new Set([...standardBackendExtensions, 'ai']);
+
+function formatBackendExtensions(value) {
+  const trimmed = value.trim();
+  if (trimmed === 'all') return 'extensions: all';
+  if (trimmed === 'none') return 'extensions: []';
+  const rawNames = trimmed.split(',').map((item) => item.trim());
+  if (!rawNames.length || rawNames.some((item) => !item)) throw Error('Invalid --extensions');
+  const expanded = rawNames.flatMap((item) =>
+    item === 'all' ? standardBackendExtensions : [item],
+  );
+  const seen = new Set();
+  for (const item of expanded) {
+    if (!supportedBackendExtensions.has(item) || seen.has(item))
+      throw Error('Invalid --extensions');
+    seen.add(item);
+  }
+  return 'extensions:\n' + expanded.map((item) => '  - ' + item).join('\n');
+}
+
+async function formatHtmlIfAvailable(source) {
+  let format;
+  try {
+    ({ format } = await import('vite-plus/fmt'));
+  } catch (error) {
+    // AI modified: allow scaffolding with --no-install before dependencies are installed.
+    if (error?.code === 'ERR_MODULE_NOT_FOUND' || error?.code === 'MODULE_NOT_FOUND') {
+      return source;
+    }
+    throw error;
+  }
+  const { code, errors } = await format('index.html', source, { singleQuote: true });
+  if (errors.length) throw Error('Cannot format index.html: ' + errors[0].message);
+  return code;
+}
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((arg) => arg !== '--'),
@@ -22,6 +68,7 @@ const { values } = parseArgs({
     edition: { type: 'string' },
     'db-name': { type: 'string' },
     port: { type: 'string' },
+    extensions: { type: 'string' },
     backend: { type: 'string' },
     apply: { type: 'boolean' },
     'dry-run': { type: 'boolean' },
@@ -54,9 +101,12 @@ if (values.interactive) {
     input.close();
   }
 }
-const { name, brand, edition, port, description, logo, locale, theme } = values;
+const { name, brand, edition, port, description, logo, locale, theme, extensions } = values;
 const apiTarget = values['api-target'];
-if (values['frontend-only'] && (port || values.backend || values['db-name']))
+if (
+  values['frontend-only'] &&
+  (port || values.backend || values['db-name'] || extensions !== undefined)
+)
   throw Error('--frontend-only conflicts with backend settings');
 if (locale !== undefined && !['zh-CN', 'en-US', 'auto'].includes(locale))
   throw Error('Invalid --locale');
@@ -98,11 +148,13 @@ if (dbName !== undefined && !/^[a-z_][a-z0-9_]{0,62}$/.test(dbName))
   throw Error('Invalid --db-name');
 if (port !== undefined && (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535))
   throw Error('Invalid --port');
+const formattedExtensions =
+  extensions !== undefined ? formatBackendExtensions(extensions) : undefined;
 const frontend = new ProjectChanges(process.cwd());
 const backendPath = resolve(values.backend ?? '../gnester-lite');
 const backend =
   !values['frontend-only'] && existsSync(backendPath) ? new ProjectChanges(backendPath) : undefined;
-if (!backend && (values.backend || port || dbName))
+if (!backend && (values.backend || port || dbName || extensions !== undefined))
   throw Error('Backend checkout required for these options; use --backend <path>');
 if (backend?.root === frontend.root)
   throw Error('Select separate frontend and backend directories');
@@ -221,7 +273,7 @@ if (
     '<meta property="og:title" content="' + attribute(title) + '" />',
   );
   frontend.change('index.html', (source) =>
-    source.replace(/^\s*<meta\s+property="og:(?:url|image)"\s+content="[^"]*"\s*\/>/gm, ''),
+    source.replace(/^\s*<meta\s+property="og:(?:url|image)"\s+content="[^"]*"\s*\/>\r?\n?/gm, ''),
   );
   replaceSetting(frontend, 'index.html', /<title>[^<]*<\/title>/, '<title>' + title + '</title>');
 }
@@ -267,6 +319,14 @@ if (backend) {
     /^  frontend:\n    build:\n      context: .+$/,
     '  frontend:\n    build:\n      context: ' + quotedContext,
   );
+  if (formattedExtensions) {
+    replaceSetting(
+      backend,
+      'config/default.yaml',
+      /^extensions:(?: [^\n]+|(?:\n  - [^\n]+)+)/,
+      formattedExtensions,
+    );
+  }
   if (dbName) {
     replaceSetting(backend, 'config/default.yaml', /^  name: .+$/, "  name: '" + dbName + "'");
     replaceSetting(backend, '.env.example', /^DATABASE_NAME=.+$/, 'DATABASE_NAME=' + dbName);
@@ -289,11 +349,7 @@ if (backend) {
 }
 // AI modified: a newly installed project must pass the same formatting gate as the template.
 if (frontend.files.has('index.html')) {
-  const { code, errors } = await format('index.html', frontend.read('index.html'), {
-    singleQuote: true,
-  });
-  if (errors.length) throw Error('Cannot format index.html: ' + errors[0].message);
-  frontend.write('index.html', code);
+  frontend.write('index.html', await formatHtmlIfAvailable(frontend.read('index.html')));
 }
 const html = frontend.read('index.html');
 const installed = JSON.parse(frontend.read('src/config/brand-defaults.json'));

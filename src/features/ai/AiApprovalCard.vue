@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref } from 'vue';
 import { FilePenLine, LoaderCircle, ShieldCheck } from '@lucide/vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,8 +10,9 @@ import { formatToolLabel } from './tool-labels';
 const { t } = useAppI18n();
 defineProps<{ changes: Proposal[]; busy: boolean }>();
 const emit = defineEmits<{ decide: [decision: Decision] }>();
-const isEditing = ref(false),
-  reason = ref('');
+// AI modified: retain unsent approval feedback when switching between dock and drawer.
+const isEditing = defineModel<boolean>('editing', { required: true });
+const reason = defineModel<string>('reason', { required: true });
 
 function previewLines(preview: string): string[] {
   return preview.split('\n');

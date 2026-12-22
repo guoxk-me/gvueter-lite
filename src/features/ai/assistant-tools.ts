@@ -37,12 +37,10 @@ async function verifyDraft(input: z.output<typeof userDraft>, signal: AbortSigna
     listUsers({ keyword: input.username, pageSize: 100 }, signal),
   ]);
   signal.throwIfAborted();
-  if (
-    role.isSystem ||
-    role.name !== input.roleName ||
-    users.total > users.records.length ||
-    users.records.some((user) => user.username.toLowerCase() === input.username.toLowerCase())
-  )
+  // AI modified: editing the username is actionable, retrying the same duplicate is not.
+  if (users.records.some((user) => user.username.toLowerCase() === input.username.toLowerCase()))
+    throw new Error('DUPLICATE_USERNAME');
+  if (role.isSystem || role.name !== input.roleName || users.total > users.records.length)
     throw new Error('DRAFT_UNAVAILABLE');
 }
 

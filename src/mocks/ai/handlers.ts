@@ -11,7 +11,8 @@ function frame(event: string, payload: object) {
   return encoder.encode('event: ' + event + '\ndata: ' + JSON.stringify(payload) + '\n\n');
 }
 
-// AI modified: stream the demo over the same SSE path as the real API. A cancelled reply must never enter history.
+// AI modified: keep only the delivered prefix for a stop checkpoint, never the unapproved tool batch.
+const streamingText = new Map<string, string>();
 function stream(run: AiRun, turn: Turn, request: Request) {
   const { calls, text } = demoTurn(run, turn);
   const characters = Array.from(text);
@@ -30,6 +31,7 @@ function stream(run: AiRun, turn: Turn, request: Request) {
       if (offset < characters.length) {
         const part = characters.slice(offset, offset + chunkSize).join('');
         offset += chunkSize;
+        streamingText.set(run.id, characters.slice(0, offset).join(''));
         controller.enqueue(frame('text-delta', { text: part }));
         if (offset < characters.length) return;
       }
@@ -62,8 +64,15 @@ function stream(run: AiRun, turn: Turn, request: Request) {
         current.tools = [...new Set(current.steps.map((step) => step.toolName))];
         current.status = calls.length ? 'waiting' : 'completed';
         chat.updatedAt = nowIso();
+        streamingText.delete(run.id);
+        if (text || calls.length)
+          chat.messages.push({
+            role: 'assistant',
+            content: text,
+            runId: current.id,
+            toolCallIds: calls.map((step) => step.callId),
+          });
         if (text) {
-          chat.messages.push({ role: 'assistant', content: text, runId: current.id });
           current.summary = text;
           current.tags = current.steps.some((step) => step.risk === 'write')
             ? [turn.language === 'en-US' ? 'Account draft' : '账号草稿']
@@ -140,8 +149,17 @@ export const aiHandlers = [
         if (!run) return missing();
         if (method === 'GET') return HttpResponse.json({ data: run });
         const update = body as { kind: string; steps: StepUpdate[] };
-        if (update.kind === 'cancel') run.status = 'cancelled';
-        else
+        if (update.kind === 'cancel') {
+          if (['running', 'interrupted', 'waiting'].includes(run.status)) {
+            const content = streamingText.get(run.id);
+            if (content)
+              chats
+                .find((chat) => chat.id === run.conversationId)
+                ?.messages.push({ role: 'assistant', runId: run.id, content });
+            streamingText.delete(run.id);
+            run.status = 'cancelled';
+          }
+        } else
           for (const change of update.steps) {
             const step = run.steps.find((entry) => entry.callId === change.callId);
             if (!step || step.finishedAt) return fail(409, 'AI_CONFLICT', '任务状态已变化');

@@ -43,6 +43,11 @@ const isRunning = computed(
     (Boolean(props.active) || props.runStatus === 'running' || props.runStatus === 'waiting'),
 );
 const isActivelySpinning = computed(() => isRunning.value && !props.waitingApproval);
+const completedTools = computed(() =>
+  [...new Set(props.steps.map((step) => formatToolLabel(step.toolName, t)))]
+    .slice(0, 2)
+    .join(' · '),
+);
 const isOpen = ref(isRunning.value || hasIssue.value || props.runStatus === 'interrupted');
 
 watch(
@@ -58,16 +63,12 @@ watch(
 </script>
 
 <template>
-  <Collapsible
-    v-model:open="isOpen"
-    class="overflow-hidden rounded-xl border border-border/70 bg-muted/35"
-    :aria-label="t('shell.ai.details')"
-  >
+  <Collapsible v-model:open="isOpen" class="min-w-0" :aria-label="t('shell.ai.details')">
     <CollapsibleTrigger as-child>
       <Button
         variant="ghost"
         type="button"
-        class="flex h-auto min-h-9 w-full items-center justify-between gap-2 rounded-none px-3 py-2 text-left text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+        class="flex h-auto min-h-7 max-w-full items-center justify-start gap-2 px-1 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground"
       >
         <span class="flex min-w-0 items-center gap-2">
           <LoaderCircle
@@ -97,6 +98,9 @@ watch(
                 ? t('shell.ai.stepsRunning', { done: doneCount, total: steps.length })
                 : t('shell.ai.stepsSummary', { done: doneCount, total: steps.length })
             }}
+            <span aria-hidden="true" v-if="!isOpen && completedTools" class="font-normal">
+              · {{ completedTools }}</span
+            >
           </span>
         </span>
         <ChevronDown
@@ -108,7 +112,7 @@ watch(
     </CollapsibleTrigger>
 
     <CollapsibleContent>
-      <ul class="space-y-1.5 border-t border-border/60 px-3 py-2.5 text-xs">
+      <ul class="ml-2.5 space-y-2 border-l border-border/70 py-1.5 pr-1 pl-3 text-xs">
         <li v-for="step in steps" :key="step.callId" class="flex items-center gap-2">
           <Check
             v-if="step.status === 'succeeded'"

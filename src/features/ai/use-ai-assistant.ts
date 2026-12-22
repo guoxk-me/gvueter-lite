@@ -14,6 +14,8 @@ import {
   type AiRun,
   type ConversationDetail,
 } from '@/api/ai';
+import { ApiError } from '@/http';
+import type { LiveTurnBlock } from './timeline';
 import type { Decision, Proposal } from './tool-execution';
 import { useAgentChat } from './use-agent-chat';
 
@@ -34,7 +36,16 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
   >('idle');
   const isBusy = computed(() => phase.value !== 'idle');
   const error = ref('');
-  const { replies, runAssistant, reset, stop: stopChat } = useAgentChat();
+  const recovery = ref<'retry' | 'reload' | 'revise' | 'blocked'>('retry');
+  const frozenBlocksByRunId = shallowRef(new Map<string, LiveTurnBlock[]>());
+  const {
+    liveBlocks,
+    snapshotFrozenBlocks,
+    replies,
+    runAssistant,
+    reset,
+    stop: stopChat,
+  } = useAgentChat();
   const proposals = shallowRef<Proposal[]>([]);
   const conversationPage = ref(1);
   const conversations = useQuery({
@@ -70,8 +81,31 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     void stopChat();
     decide = undefined;
   });
+  // AI modified: keep partial text until the durable reply for this run has arrived.
+  function retainVisibleReply(run: AiRun) {
+    const blocks = snapshotFrozenBlocks();
+    if (blocks.length)
+      frozenBlocksByRunId.value = new Map(frozenBlocksByRunId.value).set(run.id, blocks);
+  }
+  function showConversation(detail: ConversationDetail) {
+    const frozen = frozenBlocksByRunId.value;
+    for (const id of frozen.keys()) {
+      if (
+        !detail.runs.some((run) => run.id === id) ||
+        detail.messages.some(
+          (message) =>
+            message.runId === id && message.role === 'assistant' && !message.toolCallIds?.length,
+        )
+      )
+        frozen.delete(id);
+    }
+    conversation.value = detail;
+    reset();
+  }
   function newConversation() {
     if (isBusy.value) return;
+    recovery.value = 'retry';
+    frozenBlocksByRunId.value.clear();
     conversation.value = undefined;
     draft.value = '';
     error.value = '';
@@ -88,13 +122,14 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     try {
       const detail = await getConversation(id, abort.signal);
       abort.signal.throwIfAborted();
-      conversation.value = detail;
-      draft.value = '';
-      reset();
+      if (conversation.value?.id !== id) draft.value = '';
+      showConversation(detail);
+      recovery.value = 'retry';
       mode.value = detail.runs.at(-1)?.mode ?? 'execute';
       sessionStorage.setItem(remembered, id);
       retryLoad = undefined;
     } catch {
+      recovery.value = 'reload';
       error.value = t('shell.ai.loadError');
       retryLoad = () => open(id);
     } finally {
@@ -114,6 +149,7 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     const run = pending.value;
     if (!run || ['loading', 'writing', 'stopping'].includes(phase.value)) return;
     // AI modified: halt local work even if cancelling on the server fails or takes time.
+    retainVisibleReply(run);
     const cancellation = new AbortController();
     task?.abort();
     task = cancellation;
@@ -123,11 +159,14 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     try {
       await stopChat();
       reset();
+      proposals.value = [];
+      decide = undefined;
       await checkpoint(run.id, null, cancellation.signal);
       run.status = 'cancelled';
       void runtime.client.invalidateQueries({ queryKey: aiQueryKeys.history(context) });
       void runtime.client.invalidateQueries({ queryKey: aiQueryKeys.conversations(context) });
     } catch {
+      recovery.value = 'reload';
       error.value = t('shell.ai.loadError');
       retryLoad = () => open(run.conversationId);
     } finally {
@@ -143,6 +182,7 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     const { signal } = abort;
     phase.value = 'loading';
     error.value = '';
+    recovery.value = 'retry';
     reset();
     retryLoad = undefined;
     try {
@@ -171,6 +211,17 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
         draft.value = '';
       }
       const run = lastRun.value!;
+      // AI modified: resume only the unfinished answer. Earlier tool results stay in their original position.
+      if (resume) {
+        frozenBlocksByRunId.value.delete(run.id);
+        if (run.status === 'interrupted')
+          conversation.value.messages = conversation.value.messages.filter(
+            (message) =>
+              message.runId !== run.id ||
+              message.role !== 'assistant' ||
+              message.toolCallIds?.length,
+          );
+      }
       const finish = await runAssistant(
         {
           run,
@@ -201,13 +252,42 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
       if (finish === 'limit') error.value = t('shell.ai.limit');
     } catch (cause) {
       if (!signal.aborted) {
-        const code = cause instanceof Error ? cause.message : '';
+        if (lastRun.value) retainVisibleReply(lastRun.value);
+        const code =
+          cause instanceof ApiError ? cause.code : cause instanceof Error ? cause.message : '';
+        const denied =
+          code === 'FORBIDDEN' ||
+          code === 'UNAUTHORIZED' ||
+          (cause instanceof ApiError && cause.status === 403);
+        if (denied || code === 'AI_LIMIT') recovery.value = 'blocked';
+        else if (
+          [
+            'APPROVAL_CHANGED',
+            'TOOL_UNAVAILABLE',
+            'DRAFT_UNAVAILABLE',
+            'DUPLICATE_USERNAME',
+            'RECORD_CHANGED',
+          ].includes(code ?? '')
+        )
+          recovery.value = 'revise';
         error.value = t(
-          code === 'WRITE_FAILED'
-            ? 'shell.ai.writeError'
+          denied
+            ? 'shell.ai.permissionError'
             : code === 'AI_LIMIT'
               ? 'shell.ai.limit'
-              : 'shell.ai.runError',
+              : code === 'WRITE_FAILED'
+                ? 'shell.ai.writeError'
+                : code === 'AI_CONFLICT' || code === 'RECORD_CHANGED' || code === 'APPROVAL_CHANGED'
+                  ? 'shell.ai.conflictError'
+                  : code === 'DUPLICATE_USERNAME'
+                    ? 'shell.ai.duplicateError'
+                    : code === 'TOOL_UNAVAILABLE' || code === 'DRAFT_UNAVAILABLE'
+                      ? 'shell.ai.unavailableError'
+                      : code === 'AI_PROVIDER_ERROR'
+                        ? 'shell.ai.providerError'
+                        : cause instanceof TypeError || code === 'STREAM_INTERRUPTED'
+                          ? 'shell.ai.networkError'
+                          : 'shell.ai.runError',
         );
       }
     } finally {
@@ -221,9 +301,9 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
           const detail = await getConversation(id, signal);
           if (!detail.runs.some((run) => run.id === lastRun.value?.id) && !resume)
             draft.value = text;
-          conversation.value = detail;
-          reset();
+          showConversation(detail);
         } catch {
+          recovery.value = 'reload';
           error.value = t('shell.ai.loadError');
           retryLoad = () => open(id);
         }
@@ -232,6 +312,33 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
       }
       if (task === abort) phase.value = 'idle';
     }
+  }
+  // AI modified: regenerating is a new read-only turn. A previous approval never authorizes another action.
+  function canRegenerate(run: AiRun) {
+    return (
+      run.id === lastRun.value?.id &&
+      !isBusy.value &&
+      !pending.value &&
+      !draft.value.trim() &&
+      !run.steps.some((step) => step.risk === 'write')
+    );
+  }
+  async function regenerate(run: AiRun) {
+    if (!canRegenerate(run)) return;
+    // AI modified: a failed regeneration must stay read-only even on manual retry.
+    mode.value = 'read';
+    draft.value = run.goal;
+    await start();
+  }
+  async function editAndResend(run: AiRun) {
+    if (isBusy.value) return;
+    if (pending.value) {
+      if (recovery.value !== 'revise') return;
+      await stop();
+      if (error.value) return;
+    }
+    error.value = '';
+    draft.value = run.goal;
   }
   async function retry() {
     if (isBusy.value) return;
@@ -251,6 +358,12 @@ export function useAiAssistant(isOpen: Ref<boolean>) {
     pending,
     lastRun,
     replies,
+    liveBlocks,
+    frozenBlocksByRunId,
+    canRegenerate,
+    regenerate,
+    editAndResend,
+    recovery,
     error,
     isBusy,
     proposals,

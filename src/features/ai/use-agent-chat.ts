@@ -3,6 +3,7 @@ import { useChat } from '@ai-sdk/vue';
 import { lastAssistantMessageIsCompleteWithToolCalls, type UIMessageChunk } from 'ai';
 import { completeTurn, type AiStep, type Turn } from '@/api/ai';
 import { getCurrentLocale } from '@/locales';
+import type { LiveTurnBlock } from './timeline';
 import { executeBatch, type ToolSession } from './tool-execution';
 
 interface Session extends ToolSession {
@@ -205,18 +206,38 @@ export function useAgentChat() {
       },
     },
   });
-  // Keep each tool turn in its own bubble when the saved transcript replaces the live stream.
+  // Preserve exact chronological interleaving of assistant text and tool batches while streaming.
+  const liveBlocks = computed<LiveTurnBlock[]>(() => {
+    const blocks: LiveTurnBlock[] = [];
+    for (const message of chat.messages.value) {
+      if (message.role !== 'assistant') continue;
+      for (const part of message.parts) {
+        if (part.type === 'text' && part.text) {
+          blocks.push({ kind: 'text', text: part.text, streaming: part.state === 'streaming' });
+        } else if ('toolCallId' in part && typeof part.toolCallId === 'string') {
+          const previous = blocks.at(-1);
+          if (previous?.kind === 'steps') {
+            if (!previous.callIds.includes(part.toolCallId)) previous.callIds.push(part.toolCallId);
+          } else {
+            blocks.push({ kind: 'steps', callIds: [part.toolCallId] });
+          }
+        }
+      }
+    }
+    return blocks;
+  });
   const replies = computed(() =>
-    chat.messages.value
-      .filter((message) => message.role === 'assistant')
-      .flatMap((message) =>
-        message.parts.flatMap((part) =>
-          part.type === 'text' && part.text
-            ? [{ text: part.text, streaming: part.state === 'streaming' }]
-            : [],
-        ),
-      ),
+    liveBlocks.value.flatMap((block) =>
+      block.kind === 'text' ? [{ text: block.text, streaming: block.streaming }] : [],
+    ),
   );
+  function snapshotFrozenBlocks(): LiveTurnBlock[] {
+    return liveBlocks.value.map((block) =>
+      block.kind === 'text'
+        ? { ...block, streaming: false }
+        : { ...block, callIds: [...block.callIds] },
+    );
+  }
   function reset() {
     chat.messages.value = [];
     chat.clearError();
@@ -242,5 +263,5 @@ export function useAgentChat() {
       active = undefined;
     }
   }
-  return { replies, runAssistant, reset, stop: chat.stop };
+  return { liveBlocks, snapshotFrozenBlocks, replies, runAssistant, reset, stop: chat.stop };
 }

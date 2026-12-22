@@ -36,7 +36,12 @@ export const runSchema = z.object({
 });
 export const detailSchema = conversation.extend({
   messages: z.array(
-    z.object({ role: z.enum(['user', 'assistant']), content: z.string(), runId: z.string() }),
+    z.object({
+      role: z.enum(['user', 'assistant']),
+      content: z.string(),
+      runId: z.string(),
+      toolCallIds: z.array(z.string()).optional(),
+    }),
   ),
   runs: z.array(runSchema),
 });

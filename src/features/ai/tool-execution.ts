@@ -1,3 +1,4 @@
+import { ApiError } from '@/http';
 import { checkpoint, type AiRun, type AiStep, type StepUpdate } from '@/api/ai';
 import type { AssistantTool } from '@/composables/agent-tools/registry';
 import { approvalKey, operationIdFor } from '@/composables/agent-tools/approval';
@@ -128,15 +129,27 @@ export async function executeBatch(session: ToolSession, steps: AiStep[]) {
         runId: run.id,
         operationId: step.operationId,
       });
-    } catch {
+    } catch (cause) {
+      // AI modified: expose only known recovery reasons, never raw business errors or model output.
+      const failure =
+        cause instanceof ApiError && cause.status === 403
+          ? 'FORBIDDEN'
+          : cause instanceof ApiError && cause.status === 409
+            ? 'RECORD_CHANGED'
+            : cause instanceof Error &&
+                ['DRAFT_UNAVAILABLE', 'DUPLICATE_USERNAME', 'TOOL_UNAVAILABLE'].includes(
+                  cause.message,
+                )
+              ? cause.message
+              : 'WRITE_FAILED';
       signal.throwIfAborted();
       await checkpoint(
         run.id,
-        [{ callId: step.callId, status: 'failed', output: { error: 'WRITE_FAILED' } }],
+        [{ callId: step.callId, status: 'failed', output: { error: failure } }],
         signal,
       );
       step.status = 'failed';
-      throw new Error('WRITE_FAILED');
+      throw new Error(failure);
     }
     await save(step, { callId: step.callId, status: 'succeeded', output: safeOutput(output) });
   }

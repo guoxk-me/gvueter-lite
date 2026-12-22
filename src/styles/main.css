@@ -216,11 +216,24 @@
 
 /* AI modified: stable rows and mounted labels let interrupted transitions reverse from their current position. */
 .shell-frame {
+  grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr) var(--shell-assistant-width);
   transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
 }
-/* AI modified: switch to the mobile canvas immediately instead of squeezing the header during a sidebar transition. */
+/* AI modified: track pointer movement without queuing grid animations. */
+.shell-frame[data-resizing='true'] {
+  transition: none;
+  user-select: none;
+  cursor: col-resize;
+}
+/* AI modified: use the new canvas width immediately, before reactive media queries catch up. */
+@media (max-width: 1023px) {
+  .shell-frame {
+    grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr) 0;
+  }
+}
 @media (max-width: 767px) {
   .shell-frame {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
     transition: none;
   }
 }

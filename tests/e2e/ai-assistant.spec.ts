@@ -35,6 +35,7 @@ test('streams results, applies filters and recalls a task', async ({ page }) => 
   await expect(page.locator('tbody tr').filter({ hasText: 'lin.wei' })).toBeVisible();
   await expect(page.locator('tbody tr').filter({ hasText: '系统管理员' })).toHaveCount(0);
   await page.keyboard.press('Control+j');
+  await button(page, '会话与任务记录').click();
   await page.getByRole('tab', { name: '历史任务' }).click();
   await button(page, '照这个再做一次').click();
   await expect(input(page)).toHaveValue(/^参考任务 #/);
@@ -73,6 +74,11 @@ test('cancels streaming and rejects a proposal without opening the user editor',
   await send(page, draft);
   await expect(live(page)).toContainText('已核对');
   await button(page, '停止').click();
+  await expect(page.getByText('已停止', { exact: true })).toBeVisible();
+  await expect(page.locator('.ai-markdown')).toContainText('已核对');
+  await page.reload();
+  await toolbar(page).click();
+  await expect(page.locator('.ai-markdown')).toContainText('已核对');
   await expect(page.getByText('已停止', { exact: true })).toBeVisible();
   await expect(button(page, '确认草稿')).toHaveCount(0);
   await send(page, draft);
@@ -213,7 +219,7 @@ test('shares the assistant across sidebar, search, toolbar and shortcut without 
   await expect(page.getByRole('option', { selected: true })).toHaveText('AI 助手');
   await query.press('Enter');
   await expect(input(page)).toHaveValue('保留未发出的任务');
-  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('complementary', { name: 'AI 助手' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
 
@@ -251,4 +257,133 @@ test('keeps streaming while dismissed and waits for an explicit decision', async
   await page.keyboard.press('Escape');
   await expect(sidebar(page)).toHaveAttribute('data-ai-activity', 'idle');
   await expect(toolbar(page)).not.toHaveAttribute('aria-description');
+});
+
+// AI modified: exercise the panel beside a real table, including translations and compact layouts.
+test('resizes the dock, remembers the width and keeps row actions on one line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await login(page);
+  await page.goto('/system/users');
+  const groups = page.locator('td [data-slot="table-row-actions"]');
+  await expect(groups.first()).toBeVisible();
+  const checkActions = async () => {
+    await expect
+      .poll(() =>
+        groups.evaluateAll(
+          (nodes) =>
+            nodes.length > 0 &&
+            nodes.every((group) => {
+              const cell = group.closest('td')!.getBoundingClientRect();
+              const buttons = [...group.querySelectorAll('button')].map((button) =>
+                button.getBoundingClientRect(),
+              );
+              return buttons.every(
+                (button) =>
+                  Math.abs(button.top - buttons[0]!.top) < 1 &&
+                  button.left >= cell.left - 1 &&
+                  button.right <= cell.right + 1,
+              );
+            }),
+        ),
+      )
+      .toBe(true);
+  };
+  await checkActions();
+  await toolbar(page).click();
+  const dock = page.getByRole('complementary', { name: 'AI 助手' });
+  const separator = page.getByRole('separator', { name: '调整 AI 助手宽度' });
+  await expect(separator).toHaveAttribute('aria-valuenow', '420');
+  await separator.press('ArrowLeft');
+  await expect(separator).toHaveAttribute('aria-valuenow', '444');
+  await separator.hover();
+  const bar = (await separator.boundingBox())!;
+  await page.mouse.move(bar.x + 3, bar.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 33, bar.y + 60);
+  await page.mouse.up();
+  await expect(separator).toHaveAttribute('aria-valuenow', '480');
+  await button(page, '宽屏展开').click();
+  await expect(separator).toHaveAttribute('aria-valuenow', '680');
+  await separator.hover();
+  await expect
+    .poll(async () =>
+      page.locator('#main-content').evaluate((element) => element.getBoundingClientRect().right),
+    )
+    .toBeLessThanOrEqual((await dock.boundingBox())!.x + 1);
+  await checkActions();
+  await button(page, '还原宽度').click();
+  await page.reload();
+  await toolbar(page).click();
+  await expect(separator).toHaveAttribute('aria-valuenow', '480');
+  await input(page).fill('跨屏幕保留草稿');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByRole('dialog', { name: 'AI 助手' })).toBeVisible();
+  await expect(input(page)).toHaveValue('跨屏幕保留草稿');
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await expect(dock).toBeVisible();
+  await expect(input(page)).toHaveValue('跨屏幕保留草稿');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+  await button(page, '切换为 English').click();
+  await expect(page.getByRole('complementary', { name: 'AI assistant' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Mode', exact: true })).toHaveText('Execute');
+  await expect
+    .poll(() => page.locator('[data-ai-panel] textarea').evaluate((field) => field.clientHeight))
+    .toBeLessThan(60);
+  await checkActions();
+});
+
+test('copies, regenerates in read mode and edits without sending on IME Enter', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await login(page);
+  await toolbar(page).click();
+  const question = filter;
+  await send(page, question);
+  await expect(button(page, '重新生成')).toBeVisible();
+  await button(page, '复制提问').click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(question);
+  await button(page, '复制回复').last().click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('林微');
+  await button(page, '重新生成').click();
+  await expect(button(page, '复制提问')).toHaveCount(2);
+  await expect(page.getByRole('combobox', { name: '操作模式' })).toContainText('只读');
+  await button(page, '编辑重发').first().click();
+  await expect(input(page)).toHaveValue(question);
+  await input(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input(page)).toHaveValue(question);
+  await input(page).press('Shift+Enter');
+  await expect(input(page)).toHaveValue(question + '\n');
+});
+
+// AI modified: editing a history row must not replace the current conversation or its draft.
+test('renames, searches and deletes a past conversation without losing the active draft', async ({
+  page,
+}) => {
+  await login(page);
+  await toolbar(page).click();
+  await send(page, filter);
+  await expect(input(page)).toBeEnabled();
+  await button(page, '新会话').click();
+  await input(page).fill('待发送的问题');
+  await button(page, '会话与任务记录').click();
+  await button(page, '重命名').click();
+  const title = page.getByRole('textbox', { name: '重命名' });
+  await title.fill('用户筛选');
+  await title.press('Enter');
+  await expect(title).toHaveCount(0);
+  const search = page.getByPlaceholder('搜索本页会话');
+  await search.fill('不匹配');
+  await expect(button(page, '删除会话')).toHaveCount(0);
+  await search.fill('用户筛选');
+  await button(page, '删除会话').click();
+  await expect(page.getByText(/确认删除会话及全部任务/)).toBeVisible();
+  await button(page, '删除会话').click();
+  await expect(button(page, '删除会话')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(input(page)).toHaveValue('待发送的问题');
 });

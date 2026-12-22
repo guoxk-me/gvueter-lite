@@ -1,36 +1,47 @@
-# AGENTS.md
+# Gvueter Lite
 
-## 组件使用
+> 精简版 Vue 3 + TypeScript + Vite+ + Tailwind CSS 4 + shadcn-vue + TanStack Query/Table/Form 管理后台模板（配套 `gnester-lite`）。
+> 本文件与 `.agents/` 面向**业务项目开发**；模板自身维护规范见 [docs/template-maintenance.md](docs/template-maintenance.md)。
 
-- 所有 UI 组件统一使用 shadcn-vue 组件，不直接使用原生 HTML 元素实现组件。
-- 优先复用项目 `src/components/ui` 中已有的 shadcn-vue 组件；缺少所需组件时按项目约定引入，不用原生 HTML 控件替代。
+## 不可违背红线
 
-- 下拉选择统一使用 shadcn-vue `Select`（或适合搜索的 `Combobox`），不得使用 `NativeSelect` 或系统原生下拉菜单替代。验收需展开下拉面板，检查选项样式、键盘操作和移动端点击区域。
+1. **Lite 定位与首屏预算**：仅保留精简管理后台骨架（`auth`/`home`/`profile`/`system`），不擅自引入重型图表、富文本、Excel 等完整版依赖；严格遵守构建预算 **Login JS ≤ 235 KiB、Home JS ≤ 280 KiB、CSS ≤ 24 KiB**（`vp run build && vp run check:production`）。
+2. **显式导入与组件规范**：所有 Vue API 与组件均显式导入（无自动导入插件）；UI 控件统一使用 `src/components/ui` 的 shadcn-vue 组件，禁用原生 HTML 控件与 `NativeSelect`（下拉用 `Select` 或 `Combobox`）。
+3. **依赖与目录边界**：直接依赖统一维护在 `pnpm-workspace.yaml` 默认 `catalog`，`package.json` 仅写 `catalog:`，保持 `catalogMode: strict`；共享层不得依赖 `features/` 或 `pages/`，调整依赖后必过 `vp run check:boundaries`。
+4. **弹窗、数据与双语**：弹窗分离 open 状态与数据快照（关闭动画结束前不卸载）；异步确认用 `Button` 加载防重；缓存键必带 `useQueryRuntime().identity.value?.context ?? ''`；`zh-CN` 与 `en-US` 同步更新；Mock 不得进入生产产物。
+5. **AI 助手编译期开关**：AI 能力受 `__AI_ENABLED__` 控制，关闭态不得把 AI 依赖打入主包。
+6. **生成器默认行为**：本仓 `pnpm run gen:module` **默认直接写入文件**，预览前必须显式加 `--dry-run`。
 
-## 依赖管理
+## 先读后写（任务路由）
 
-- 所有直接依赖（包括 `dependencies` 和 `devDependencies`）的版本统一在 `pnpm-workspace.yaml` 的默认 `catalog` 中维护。
-- `package.json` 中使用 `catalog:` 引用，不直接填写版本号、版本范围或 npm alias；npm alias 也在 catalog 中定义。
-- 新增、升级或移除依赖时，同步维护 catalog、`package.json` 和 `pnpm-lock.yaml`，通过包管理器更新锁文件，不手工修改锁文件。
-- 保持 `catalogMode: strict`，不得通过关闭严格模式绕过 catalog 管理。
+修改代码前，按任务类型先读取对应 `.agents/rules/` 文件（不依赖工具自动加载）：
 
-## 目录与依赖方向
+| 当前任务                                          | 必须先阅读                                                                                                                                     |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 任何代码新增、修改或重构                          | [.agents/rules/coding-standards.md](.agents/rules/coding-standards.md)、[.agents/rules/feature-delivery.md](.agents/rules/feature-delivery.md) |
+| 调整目录结构、公共组件、依赖或首屏体积            | [.agents/rules/architecture-and-boundaries.md](.agents/rules/architecture-and-boundaries.md)                                                   |
+| 开发页面、表格、表单、弹窗或错误反馈              | [.agents/rules/components-and-ui.md](.agents/rules/components-and-ui.md)                                                                       |
+| 接入接口、Zod 契约、查询缓存、权限、AI 或双语文案 | [.agents/rules/api-and-query.md](.agents/rules/api-and-query.md)                                                                               |
+| 编写单测、E2E 或执行交付验收                      | [.agents/rules/testing.md](.agents/rules/testing.md)                                                                                           |
 
-- `src/components/ui/` 保存 shadcn-vue 源码，其他 `components/` 子目录提供业务无关的公共组件。跨页面的业务组件和逻辑放在 `features/<domain>/`，页面私有实现放在 `pages/<group>/<resource>/`。
-- 跨 feature 的通用能力下沉到共享层。共享层不得依赖 feature 或页面。纯函数放在 `src/utils/`，仅依赖 utils 和 types。调整目录依赖后运行 `vp run check:boundaries`。
+## Skills（`.agents/skills/`）
 
-## 数据与页面
+| Skill                                                                  | 触发场景                                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [feature-dev-assistant](.agents/skills/feature-dev-assistant/SKILL.md) | 统筹分析/日常增量/完整业务开发、查阅公共能力清单与收尾 DoD 反查     |
+| [new-crud-module](.agents/skills/new-crud-module/SKILL.md)             | 通过 `gen:module` 新增 Lite 业务模块（支持 `--with-ai` 与联动后端） |
+| [create-data-table](.agents/skills/create-data-table/SKILL.md)         | 实现服务端分页列表、筛选 URL 同步、导出与批量操作                   |
+| [create-form-dialog](.agents/skills/create-form-dialog/SKILL.md)       | 实现 `SchemaForm` 表单弹窗/抽屉、快照生命周期与异步提交             |
+| [integrate-api](.agents/skills/integrate-api/SKILL.md)                 | 新增领域 API Zod 契约、身份隔离查询键、缓存失效与后端契约核对       |
 
-- API 模块的 `contracts.ts` 声明 Zod 契约与类型，`index.ts` 导出契约、HTTP 函数和查询键。页面通过 API 模块请求数据。缓存和失效操作都使用领域查询键，以 `useQueryRuntime().identity.value?.context ?? ''` 隔离身份。
-- 使用 `PageContainer` 选择 table、content 或 split 布局。从 `@/utils` 引用日期、字节、User-Agent 和首字母展示函数，保留页面需要的精度和语言。
+## 核心验证命令
 
-## 弹窗与错误反馈
+- 快速校验（类型 + Oxlint + Oxfmt + 边界 + 契约）：`vp run verify`
+- 单元测试与脚本测试：`vp run test`
+- 生产隔离与 Lite 首屏预算：`vp run build && vp run check:production`
+- 严格后端路由契约检查：`pnpm run check:contract -- --strict`（仅核对方法与路径，字段变更须另核 Zod）
 
-- 弹窗分别维护 open 状态和数据快照。保留快照直到关闭动画完成，避免在 DialogContent 或 AlertDialogContent 上通过数据的 v-if 提前卸载。
-- 异步确认使用 Button，提交期间显示加载态、禁用重复操作并拦截关闭。AlertDialogAction 会自动关闭，只用于同步确认。
-- 查询失败时显示带 `role="alert"` 的错误信息和防重点击的重试按钮。明确处理异常并区分空数据和请求失败。
+## 延伸阅读
 
-## 国际化与验证
-
-- 按 common、shell、pages 等已有命名空间组织文案，同时更新 zh-CN 和 en-US。递归键一致性测试会检查两种语言。
-- 运行 `vp run verify && vp run test` 和受影响的 E2E。跨仓路由变更后运行 `pnpm run check:contract -- --strict` 对照最新的后端快照。
+- 开发文档总入口：[docs/README.md](docs/README.md) · 二开指南：[docs/guides/getting-started.md](docs/guides/getting-started.md)
+- 贡献与提交规范：[CONTRIBUTING.md](CONTRIBUTING.md) · 模板维护：[docs/template-maintenance.md](docs/template-maintenance.md)

@@ -13,7 +13,7 @@ VITE_API_MODE=real vp run dev
 
 ## Review / 提交检查
 
-Use shared shadcn-vue controls, keep shared modules independent of pages and features, and update both locale dictionaries. Keep dialog snapshots through the close animation. Keep demo fixtures out of production bundles. Manage direct dependency versions in the default pnpm catalog. Follow [AGENTS.md](AGENTS.md) for module boundaries and project conventions.
+Use shared shadcn-vue controls, keep shared modules independent of pages and features, and update both locale dictionaries. Keep dialog snapshots through the close animation. Keep demo fixtures out of production bundles. Manage direct dependency versions in the default pnpm catalog. Follow [AGENTS.md](AGENTS.md) and `.agents/` rules/skills for module boundaries, coding standards, and project conventions. Template maintainers see [docs/template-maintenance.md](docs/template-maintenance.md).
 
 ```sh
 vp run verify && vp run test

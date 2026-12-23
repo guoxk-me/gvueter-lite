@@ -1,6 +1,23 @@
 import brand from '../../src/config/brand-defaults.json' with { type: 'json' };
 import { expect, test } from '@playwright/test';
 
+// AI modified: an opaque inner input would cover the password group's rounded corners.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`password field keeps its inner background transparent in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/login');
+    const password = page.locator('#login-password');
+    await page.addStyleTag({ content: '#login-password { transition: none; }' });
+    await password.hover();
+    await expect(password).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await password.click();
+    await expect(password).toBeFocused();
+    await expect(password).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  });
+}
+
 // AI modified: verify standalone entry and form interactions in both dev and production builds.
 test('login supports validation, password visibility and keyboard help without moving fields', async ({
   page,

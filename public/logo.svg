@@ -1,5 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#7C3AED">
-  <rect x="2" y="2" width="9" height="28" rx="2" />
-  <rect x="13" y="2" width="17" height="7" rx="2" />
-  <rect x="13" y="11" width="17" height="19" rx="2" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F1B2E" />
+      <stop offset="52%" stop-color="#151320" />
+      <stop offset="100%" stop-color="#0F0E16" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(64 48) rotate(45) scale(185)">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#7C3AED" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rim" x1="16" y1="16" x2="240" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" stop-opacity="0.44" />
+      <stop offset="45%" stop-color="#A78BFA" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0.14" />
+    </linearGradient>
+    <linearGradient id="white" x1="128" y1="54" x2="128" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EDE9FE" />
+    </linearGradient>
+    <linearGradient id="accent" x1="110" y1="54" x2="202" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" />
+      <stop offset="55%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="252" height="252" rx="58" fill="url(#bg)" />
+  <rect x="2" y="2" width="252" height="252" rx="58" fill="url(#glow)" />
+  <rect x="3.5" y="3.5" width="249" height="249" rx="56.5" stroke="url(#rim)" stroke-width="3" />
+  <!-- Gvueter Lite: matching 3-block dashboard skeleton in airy outline + solid violet topbar -->
+  <rect x="61" y="61" width="30" height="134" rx="10" stroke="url(#white)" stroke-width="14" />
+  <rect x="110" y="54" width="92" height="38" rx="13" fill="url(#accent)" />
+  <rect x="117" y="114" width="78" height="81" rx="10" stroke="url(#white)" stroke-width="14" />
 </svg>
